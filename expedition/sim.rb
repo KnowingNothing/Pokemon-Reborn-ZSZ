@@ -45,18 +45,19 @@ module Azure
       restore(state) if state
       world.nests.each do |u,v,seed|
         z=world.zone(u,v)
-        id=seed==0 ? 'eevee' : pool(z)[seed%4]
-        @wild << Actor.new(id,u,v,seed==0 ? 64 : 68+z*6+seed%17,:wild)
+        id=seed.is_a?(String) ? seed : (seed==0 ? 'eevee' : pool(z)[seed%4])
+        @wild << Actor.new(id,u,v,seed==0 ? 64 : 68+[z,6].min*6+seed.to_i%17,:wild)
       end
       reset_camera
       refresh
     end
 
+    def roster; ISLAND_SPECIES; end
     def required_ids; SPECIES.keys.first(4); end
     def city?; false; end
     def pool(z); POOLS[z]; end
     def level; [1+xp/80,20].min; end
-    def max_hp(id); 104+4*(level-1)+(LEGENDS.value?(id)||id=='mew' ? 42 : 0); end
+    def max_hp(id); 104+4*(level-1)+(LEGENDS.value?(id)||%w[mew celebi latias].include?(id) ? 42 : 0); end
     def zone; world.zone(hero.x,hero.y); end
     def cooldown(slot); [@clocks[pet.id][slot]-time,0.0].max; end
     def heart(id); id==pet.id ? pet.hp : @bag.fetch(id); end
@@ -80,7 +81,7 @@ module Azure
       return false unless s['hp'].is_a?(Integer) && s['hp'].between?(1,hero.max)
       return false unless %w[beacons flags opened].all? { |k| s[k].is_a?(Array) && s[k].uniq==s[k] }
       bag=s['bag']
-      return false unless bag.is_a?(Hash) && bag.key?(s['active']) && (bag.keys-SPECIES.keys).empty?
+      return false unless bag.is_a?(Hash) && bag.key?(s['active']) && (bag.keys-roster.keys).empty?
       return false unless (required_ids-bag.keys).empty?
       return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,222) }
       (s['beacons']-ids).empty? && s['beacons'].include?(0) &&
@@ -196,7 +197,7 @@ module Azure
         sound("Quick Attack")
         @dodge_at=time+(scarf? ? 1.25 : 1.75)
       end
-      move(hero,dx,dy,(k[:run] ? 6.8 : 4.5)*dt*speed(hero))
+      advance_trainer(dt,dx,dy,k[:run])
       if time<@manual
         move(pet,u,v,5.7*dt*speed(pet)) if pet.distance(hero)<5.7 ||
           Math.hypot(pet.x+u*dt-hero.x,pet.y+v*dt-hero.y)<pet.distance(hero)
@@ -208,8 +209,16 @@ module Azure
       elsif @post
         follow_order(dt)
       elsif time>=@manual || pet.distance(hero)>6
-        steer_to(pet,hero.x,hero.y,[5.6+pet.distance(hero),9.5].min*dt*speed(pet),1.04)
-        together if pet.distance(hero)<0.25 && dx==0 && dy==0
+        gap=pet.distance(hero)
+        stride=[5.6+gap,9.5].min*dt*speed(pet)
+        # On a walk, match the trainer's pace without repeatedly stopping
+        # and restarting the sprite animation. Leave both silhouettes visible.
+        if city? && !battle?
+          steer_to(pet,hero.x,hero.y,[stride,gap-1.5].min,1.501)
+        else
+          steer_to(pet,hero.x,hero.y,stride,1.04)
+        end
+        together if gap<0.25 && hero.walk==0
       end
       discover
       interact if k[:use]
@@ -228,6 +237,10 @@ module Azure
         say("营地救援队把你们送回来了。体力已恢复，收集进度保留。",4.2)
       end
       camera(dt)
+    end
+
+    def advance_trainer(dt,dx,dy,run)
+      move(hero,dx,dy,(run ? 6.8 : 4.5)*dt*speed(hero))
     end
 
     def move(a,dx,dy,amount)

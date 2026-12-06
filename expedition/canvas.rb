@@ -22,7 +22,7 @@ module Azure
       @viewport.z=400_001
       @pool=[]; @buttons=[]
       @files={}; @chunks={}; @labels={}; @plates={}
-      @walkers={}
+      @walkers={};@areas={}
       @marks=file("Expedition/art/marks")
       @white=Bitmap.new(4,4)
       @white.fill_rect(0,0,4,4,Color.new(255,255,255))
@@ -32,7 +32,8 @@ module Azure
     end
     def dispose
       @pool.each(&:dispose)
-      [@files,@chunks,@labels,@plates,@walkers].each { |d| d.each_value(&:dispose) }
+      [@files,@chunks,@labels,@plates,@walkers,@areas].each { |d| d.each_value(&:dispose) }
+      @haze.dispose if @haze
       @white.dispose
       @viewport.dispose
     end
@@ -60,6 +61,7 @@ module Azure
           case scene.mode
           when :journal,:log then journal
           when :map then @g.city? ? city_map : chart
+          when :conch then shell
           when :party then team
           when :pause then pause
           end
@@ -71,6 +73,7 @@ module Azure
       end
       (@next...@pool.size).each { |i| @pool[i].visible=false }
       @chunks.shift.last.dispose while @chunks.size>28
+      @areas.shift.last.dispose while @areas.size>5
       @labels.shift.last.dispose while @labels.size>410
       @plates.shift.last.dispose while @plates.size>160
     end
@@ -191,10 +194,10 @@ module Azure
       put(b,x,y-frame_h*scale*0.46,frame_w*scale,frame_h*scale,z,[frame*w,dir*h,w,h],nil,alpha)
     end
     def world_point(x,y)
-      [@g.view_x+(x-W*0.5)/@cell,@g.view_y+(y-H*@anchor)/@cell]
+      [@vx+(x-W*0.5)/@cell,@vy+(y-H*@anchor)/@cell]
     end
-    def sx(x); W*0.5+(x-@g.view_x)*@cell; end
-    def sy(y); H*@anchor+(y-@g.view_y)*@cell; end
+    def sx(x); W*0.5+(x-@vx)*@cell; end
+    def sy(y); H*@anchor+(y-@vy)*@cell; end
     def degrees(u,v); -Math.atan2(v,u)*180/Math::PI; end
   end
 end

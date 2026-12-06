@@ -86,7 +86,7 @@ def bake_island(name='island'):
     painter = ROOT / 'tools' / (name + '.cpp')
     sources = [painter, ROOT/'tools/paint.h']
     if name == 'city':
-        sources.append(ROOT/'expedition/city/topology.rb')
+        sources = [ROOT/'expedition/city/topology.rb', ROOT/'expedition/city/routes.txt']
     root = ROOT / 'build'
     key = hashlib.sha256(b"".join(p.read_bytes() for p in sources)).hexdigest()[:16]
     cached = root / (name + '-' + key)
@@ -95,16 +95,15 @@ def bake_island(name='island'):
         with tempfile.TemporaryDirectory(dir=root, prefix='paint-') as d:
             output = Path(d) / 'land'
             output.mkdir()
-            exe = Path(d) / 'painter'
-            sdk = Path(subprocess.check_output(['xcrun','--show-sdk-path'], text=True).strip())
-            headers = sdk / 'usr/include/c++/v1'
-            flags = ['-nostdinc++','-isystem',headers] if headers.is_dir() else []
-            subprocess.run(['/usr/bin/clang++',*flags,'-std=c++17','-O3','-lz',painter,'-o',exe], check=True)
             if name == 'city':
-                subprocess.run(['/usr/bin/ruby','-EUTF-8',sources[2]],cwd=output,check=True)
-            subprocess.run([exe],cwd=output,check=True)
-            if name == 'city':
-                (output / 'layout.txt').unlink()
+                subprocess.run(['/usr/bin/ruby','-EUTF-8',sources[0]],cwd=output,check=True)
+            else:
+                exe = Path(d) / 'painter'
+                sdk = Path(subprocess.check_output(['xcrun','--show-sdk-path'], text=True).strip())
+                headers = sdk / 'usr/include/c++/v1'
+                flags = ['-nostdinc++','-isystem',headers] if headers.is_dir() else []
+                subprocess.run(['/usr/bin/clang++',*flags,'-std=c++17','-O3','-lz',painter,'-o',exe], check=True)
+                subprocess.run([exe],cwd=output,check=True)
             output.rename(cached)
     return cached
 

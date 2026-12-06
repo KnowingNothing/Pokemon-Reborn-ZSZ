@@ -1,9 +1,14 @@
 module Azure
   class Canvas
     def hud
-      companion
-      @g.city? ? city_tracker : minimap
-      commands
+      if @g.city?
+        city_tracker
+        @g.battle? ? commands : city_bar
+      else
+        companion
+        minimap
+        commands
+      end
       if @g.note && @now<@g.note_until
         text=@g.note
         width=[924,[338,text.length*20+80].max].min
@@ -35,6 +40,8 @@ module Azure
     def box_prompt(action,key,line)
       w=[180,line.length*23+89].max
       u=W/2-w/2; v=H-201
+      v=H-65 if @g.city? && sy(@g.hero.y).between?(v-15,v+92) && (sx(@g.hero.x)-W/2).abs<w/2+50
+      v=H-330 if @g.city? && sy(@g.hero.y).between?(v-15,v+127) && (sx(@g.hero.x)-W/2).abs<w/2+50
       hot=button(action,u,v,w,54)
       panel(u,v,w,54,INK,hot ? WHITE : GOLD)
       tag(u+32,v+27,key,UI+5,GOLD)
@@ -97,7 +104,7 @@ module Azure
         mark(:arrow,x+24,y+176,21,24,GOLD,UI+5,255,rot)
         label(x+44,y+176,n<6 ? "已到达#{PLACES[@g.pin]}" : "#{PLACES[@g.pin]}   #{n} 格",16,GOLD)
       else
-        label(u,y+176,"已收集   #{@g.bag.length} / #{SPECIES.size} 种",16,GOLD,:center)
+        label(u,y+176,"已收集   #{@g.bag.length} / #{@g.roster.size} 种",16,GOLD,:center)
       end
       mark(:disc,ax,ay,18,18,INK,UI+6)
       mark(:arrow,ax,ay,16,18,WHITE,UI+7,255,degrees(*hero.forward))

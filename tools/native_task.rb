@@ -96,9 +96,10 @@ elsif RebornTask::JOB.fetch('task').start_with?('close-')
       @click=:city if @count==3 && scenario!='title'
       @click=:advance if scenario=='dialogue' && @count==6
       if @count==10
-        if scenario=='play'
+        if %w[play map].include?(scenario)
           game.complete while game.event
           resume
+          open_atlas(true) if scenario=='map'
           game.avatar=2 # deliberately dirty, no periodic save before close
         end
         raise "Wrong scene #{mode}" unless mode.to_s==scenario

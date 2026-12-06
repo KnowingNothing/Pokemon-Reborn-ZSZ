@@ -175,7 +175,7 @@ module Azure
     def heal
       return false if time<item_at
       if potions<=0
-        say('没有伤药了，去信标补给或找宝箱。'); return false
+        say(city? ? '在 M 地图返回去过的城区，可以补足伤药。' : '没有伤药了，去信标补给或找宝箱。'); return false
       end
       party=[hero,pet].select { |a| a.hp<a.max }
       if party.empty?
@@ -203,7 +203,7 @@ module Azure
       return false if time<item_at
       w=capture_target
       unless w && balls>0
-        say(balls==0 ? '没有精灵球了，去信标补给。' : '靠近未收服的伙伴，体力降到一半或击败后投球。')
+        say(balls==0 ? '没有精灵球了，请先补给。' : '靠近未收服的伙伴，体力降到一半或击败后投球。')
         return false
       end
       award(w) unless w.down

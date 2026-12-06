@@ -11,18 +11,23 @@ module Azure
     HEIGHTS=[2.82,3.25,3.04,2.87,1.2,1.08,1.62,2.2,4.18,3.12,4.5,3.54,2.64,1.4,0.97,1.94]
 
     def landscape
-      @cell=(@g.city? ? 45 : 58)*@g.zoom
+      @cell=(@g.city? ? 41 : 58)*@g.zoom
       @anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
       @now=@g.time
       x,y=@g.view_x,@g.view_y
-      l,r=((x+0.5-W*0.5/@cell)/16).floor,((x+0.5+W*0.5/@cell)/16).floor
-      t,b=((y+0.5-H*@anchor/@cell)/16).floor,((y+0.5+H*(1-@anchor)/@cell)/16).floor
-      box(0,0,W,H,0x2076a2,0)
-      (t..b).each do |j|
-        (l..r).each do |i|
-          next if i<0 || j<0 || i*16>=@g.world.width || j*16>=@g.world.height
-          # A one pixel overlap prevents cracks at fractional camera scales.
-          put(chunk(i,j),sx(i*16+7.5),sy(j*16+7.5),@cell*16+1.6,@cell*16+1.6,1)
+      @vx=x; @vy=y
+      if @g.city?
+        draw_district
+      else
+        l,r=((x+0.5-W*0.5/@cell)/16).floor,((x+0.5+W*0.5/@cell)/16).floor
+        t,b=((y+0.5-H*@anchor/@cell)/16).floor,((y+0.5+H*(1-@anchor)/@cell)/16).floor
+        box(0,0,W,H,0x2076a2,0)
+        (t..b).each do |j|
+          (l..r).each do |i|
+            next if i<0 || j<0 || i*16>=@g.world.width || j*16>=@g.world.height
+            # A one pixel overlap prevents cracks at fractional camera scales.
+            put(chunk(i,j),sx(i*16+7.5),sy(j*16+7.5),@cell*16+1.6,@cell*16+1.6,1)
+          end
         end
       end
       @monsters=@g.near.select { |w| visible?(sx(w.x),sy(w.y),@cell*1.8) }

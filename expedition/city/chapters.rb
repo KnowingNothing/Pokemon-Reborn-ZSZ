@@ -1,7 +1,8 @@
+require_relative 'discoveries'
 module Azure
   module City
     CHAPTERS=['序章   夜车','一   失踪的乘客','二   工厂的底带','三   铁管另一端',
-              '四   黑曜石之根','五   旧线地图','六   十三个人','尾声   早班车','街坊委托','街谈']
+              '四   黑曜石之根','五   旧线地图','六   十三个人','尾声   早班车','街坊委托','街谈','沿途发现']
     # chapter, location key, speaker on map, title / objective, next beat
     BEATS={
       train:[0,:wreck,:ame,"抵达景观车站",:brake],
@@ -45,6 +46,7 @@ module Azure
       trade:[8,:market,:clerk,"去广场寻找车铃"],
       bell_done:[8,:railman,:elder,"把车铃交给老师傅"],
       light:[8,:stand,:clerk,"热了三次的饭盒"],
+      years:[[:celebi,500]],flight:[[:latias,445]],
       short:[8,:light,:tech,"找到抄电表的小柯"],
       light_done:[8,:light,:tech,"夜市亮灯"],
       doctor:[9,:nurse,:nurse,"接受诊疗"],
@@ -52,7 +54,7 @@ module Azure
       porter:[9,:ticket,:guard,"询问出行"],diner:[9,:stand,:clerk,"和摊主说话"],
       local:[9,:light,:tech,"询问街坊"], report0:[9,:ticket,:guard,"聊聊新闻"],
       report1:[9,:ticket,:guard,"聊聊通知"],bridge:[9,:quay,:amaria,"邀请蔚蓝岛的伙伴"]
-    }.freeze
+    }.merge(EXTRA_BEATS).freeze
     # Local trainer portraits and walking sheets have DIFFERENT indices.
     CAST={
       ame:["艾米",17,181],julia:["朱莉娅",15,93],cain:["凯恩",23,83],vic:["维多利亚",18,84],
@@ -84,13 +86,10 @@ module Azure
       factory:[[:solrock,150],[:lunatone,140]],gym:[[:emolga,100],[:electrode,218]],
       park:[[:tangrowth,410]],school:[[:cradily,285],[:leafeon,115]],
       east:[[:magneton,235],[:garbodor,230]],west:[[:houndour,220],[:garbodor,265]],
+      years:[[:celebi,500]],flight:[[:latias,445]],
       short:[[:joltik,63],[:joltik,68]]
     }
     SUPPORT={factory: :budew,east: :emolga,west: :popplio}
-    WILD=[%w[shinx eevee mareep joltik],%w[ralts abra eevee growlithe],
-          %w[geodude houndour joltik shinx],%w[leafeon lotad vulpix growlithe],
-          %w[vaporeon lotad cubchoo eevee],%w[glaceon leafeon ralts cubchoo],
-          %w[abra growlithe mareep sneasel],%w[houndour geodude vulpix sneasel]]
     EVIDENCE={
       wreck:"半张铁路家属票",clinic:"播音员的证词",depot:"演习底带",
       ledger:["值班簿原件","值班簿拓片"],volt:"伏特徽章",answer:"沈禾的回音",
@@ -98,10 +97,10 @@ module Azure
       bell_done:"疾风围巾",light_done:"夜市的灯"
     }
     ENDINGS=['写进地图的站','灯下留一席']
-    def self.parse
+    def self.parse(file)
       scenes={}
       node=nil
-      File.foreach(File.join(__dir__,'story.txt'),encoding:'UTF-8') do |row|
+      File.foreach(File.join(__dir__,file),encoding:'UTF-8') do |row|
         line=row.strip
         next if line.empty?
         if line.start_with?('[')
@@ -126,7 +125,7 @@ module Azure
       end
       scenes
     end
-    SCRIPT=parse.freeze
+    SCRIPT=parse('story.txt').merge(parse('trails.txt')).freeze
     def self.lines(key,record)
       SCRIPT.fetch(key)[:lines].select { |_,_,tag,value| !tag || record[tag]==value }
     end

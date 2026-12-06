@@ -55,7 +55,7 @@ class CityTest < Minitest::Test
         assert_includes 0...[1,SCRIPT.fetch(tag.to_sym)[:options].size].max,option
       end
     end
-    [0,8].each do |origin|
+    LOC.each_index do |origin|
       start=LOC[origin]
       queue=[start]
       seen={start=>true}
@@ -66,8 +66,12 @@ class CityTest < Minitest::Test
           queue<<p
         end
       end
+      GATES[origin].each do |z,cell|
+        assert GATES[z][origin]
+        assert seen[cell]
+      end
       (LOC+POINT.values+PADS.values.flatten(1)+@w.nests.map { |p| p.first(2) }).each do |cell|
-        assert_equal(@w.zone(*cell)==8 ? origin==8 : origin==0,!!seen[cell],cell.inspect)
+        assert_equal(@w.zone(*cell)==origin,!!seen[cell],cell.inspect)
       end
     end
   end
@@ -100,7 +104,7 @@ class CityTest < Minitest::Test
     tick
     fight if @g.battle?
     if @g.portal?
-      assert_includes %i[ascend descend],@g.station
+      assert_equal @g.next_exit,@g.station
       tick(use:true)
       return visit(id,on_foot)
     end
@@ -121,7 +125,7 @@ class CityTest < Minitest::Test
   def play(route,walk)
     assert_equal %w[pikachu],@g.required_ids
     opts={train:route,hall:route==0 ? 0 : 2,cain:route,case:route,ledger:route,uplink:route,broadcast:route}
-    assert !@w.open?(136,77) && !@w.open?(38,84)
+    refute @w.open?(*Grid::ROOTS[1])
     110.times do
       if @g.battle_key
         fight
@@ -144,7 +148,7 @@ class CityTest < Minitest::Test
           refute @g.travel(0)
         end
         assert_nil @g.escort if id==:quay
-        assert @w.open?(136,77) if id==:uplink
+        assert @w.open?(*Grid::ROOTS[1]) if id==:uplink
       else
         visit(@g.step,walk)
       end
@@ -154,7 +158,7 @@ class CityTest < Minitest::Test
     assert_equal ENDINGS[route],@g.ending
     assert_equal 2,@g.badge_count
     assert_equal route==1,@g.done?(:retry)
-    assert @g.morning? && @w.open?(38,84)
+    assert @g.morning? && @g.barrier(0,8).nil?
     assert_includes @g.evidence,route==0 ? '播音员的证词' : '演习底带'
     assert_includes @g.evidence,route==0 ? '值班簿原件' : '值班簿拓片'
     visit(@g.step,walk)
@@ -204,7 +208,7 @@ class CityTest < Minitest::Test
     assert_equal @g.hero.max,@g.hero.hp
     assert_equal :cain,@g.step
     visit(:cain)
-    @g.move_party(*@w.nearest(109,83))
+    @g.move_party(*POINT[:blanket])
     tick
     assert_nil @g.battle_key
     assert_equal :cain,@g.step
@@ -227,5 +231,128 @@ class CityTest < Minitest::Test
       broken['story']['record']={'case'=>-1}
       assert_raises(RuntimeError) { Run.new(@w,{},broken) }
     end
+  end
+  def test_legacy_progress_and_map
+    3.times { @g.complete(0) }
+    @g.begin_event(:bell);@g.complete
+    old=JSON.parse(JSON.generate(@g.snapshot))
+    old.delete('chart')
+    old['x']=96.0; old['y']=43.0; old['beacons']=[0,1,6]
+    migrated=Run.new(Grid.new(MAP),{},old)
+    assert_equal LOC[6],[migrated.hero.x,migrated.hero.y]
+    assert_equal :trade,migrated.current
+    assert_equal :wreck,migrated.step
+    refute migrated.guided
+    assert_equal 96.0,old['x']
+    assert_equal old['story']['record'],migrated.record
+    @g=migrated
+    @g.mark_destination(2,POINT[:depot])
+    reload_game
+    assert @g.guided
+    assert_equal POINT[:depot],@g.destination
+    assert_equal GATES[6][2],@g.waypoint
+    assert @g.seen?(6,LOC[6])
+    refute @g.seen?(2,POINT[:depot])
+  end
+  def explore(id)
+    @g.mark_destination(@w.zone(*POINT[id]),POINT[id])
+    # Traverse intermediate districts using the same exits as the player.
+    12.times do
+      break unless @g.portal?
+      dest=@g.next_exit
+      walk_route(@g.waypoint)
+      assert_equal dest,@g.station
+      tick(use:true)
+      assert_equal dest,@g.zone
+    end
+    walk_route(POINT[id])
+    assert_equal @g.landmark_id(id),@g.station,id.to_s
+    tick(use:true)
+    assert @g.event
+    @g.complete
+  end
+  def test_all_discoveries_fully_reachable_without_fast_travel
+    play(0,false)
+    %i[gull melody conch].each { |key| explore(key) }
+    assert @g.barrier(4,0)
+    [0,1,2,1].each { |n| @g.note_input(n) }
+    assert_empty @g.notes
+    SONG.each { |n| @g.note_input(n) }
+    assert_equal :ferryman,@g.event
+    @g.complete
+    assert_nil @g.barrier(0,4)
+    assert @g.bag.key?('lapras')
+    refute_nil @g.barrier(9,15)
+    {prism:'mudkip',coil:'pikachu',root:'bulbasaur',ice:'cyndaquil'}.each do |key,id|
+      explore(key)
+      50.times { tick }
+      @g.swap(id)
+      tick(0=>true)
+      assert_equal :"#{key}_on",@g.event
+      @g.complete
+      assert @g.activated?(key)
+    end
+    assert_nil @g.barrier(9,15)
+    %i[plume shadow braid masked seedling seed gloves blanket].each { |k| explore(k) }
+    assert_operator @g.balls,:>=,12
+    assert_operator @g.potions,:>=,8
+    %i[sky years].each do |key|
+      explore(key)
+      fight
+      @g.complete
+    end
+    (SITES.keys.reject { |k| @g.inspected?(k) }).each { |k| explore(k) }
+    reload_game
+    assert SITES.keys.all? { |k| @g.inspected?(k) && @g.seen?(@w.zone(*POINT[k]),POINT[k]) }
+    assert_equal LOC.size,@g.beacons.size
+    assert_empty Azure::CITY_SPECIES.keys-@g.bag.keys
+    assert @g.done?(:home)
+    assert_equal 2,@g.badge_count
+  end
+  def test_click_npc_and_cross_gate
+    3.times { @g.complete }
+    @g.approach(:wreck,POINT[:wreck])
+    145.times { tick }
+    assert_equal :wreck,@g.event
+    assert_in_delta 1.5,@g.hero.at(*POINT[:wreck]),0.23
+    @g.complete
+    @g.approach(1,GATES[0][1])
+    490.times { tick }
+    assert_equal 1,@g.zone
+    assert_nil @g.walking
+  end
+  def test_mouse_and_keyboard_keep_a_moving_partner_in_step
+    3.times { @g.complete }
+    @g.land(16)
+    [:mouse,:keyboard].each do |controls|
+      @g.move_party(*Azure::City.position(16,430,280))
+      assert @g.walk_to(*Azure::City.position(16,540,270)) if controls==:mouse
+      30.times { tick(controls==:mouse ? {} : {walk:[1,0]}) }
+      assert_operator @g.pet.walk,:>,0.4
+      assert_operator @g.hero.walk,:>,3
+      assert_operator @g.pet.x,:<,@g.hero.x-1.1
+      assert_in_delta 1.5,@g.pet.distance(@g.hero),0.1
+    end
+  end
+
+  def test_mouse_routes_to_all_exits
+    3.times { @g.complete }
+    # Keep a quiet map to isolate navigation from combat interruption.
+    @g.wild.clear
+    GATES.each_with_index do |exits,z|
+      exits.each_value do |xy|
+        @g.move_party(*LOC[z])
+        assert @g.walk_to(*xy)
+        1300.times do
+          tick(run:true)
+          break unless @g.walking
+        end
+        assert_operator @g.hero.at(*xy),:<,0.1,"Missed exit #{xy} in #{DISTRICTS[z]}"
+      end
+    end
+    @g.land(0)
+    @g.walk_to(*POINT[:wreck])
+    tick(walk:[-1,0])
+    refute @g.walking
   end
 end

@@ -67,14 +67,15 @@ module Azure
       known=@g.bag.key?(id)
       col=TYPES[type][1]
       panel(52,40,1336,784,INK,EDGE,MENU+1,252,22)
-      heading(86,94,:feather,"伙伴手册","已收集  #{@g.bag.size} / #{SPECIES.size}     ·     队伍等级  #{@g.level}",1268)
-      SPECIES.keys.each_with_index do |key,i|
-        u=84+i%6*135; v=154+i/6*143
+      heading(86,94,:feather,"伙伴手册","已收集  #{@g.bag.size} / #{@g.roster.size}     ·     队伍等级  #{@g.level}",1268)
+      stride=@g.city? ? 115 : 143
+      @g.roster.keys.each_with_index do |key,i|
+        u=84+i%6*135; v=154+i/6*stride
         found=@g.bag.key?(key)
-        hot=button([:select,i],u,v,125,133)
-        panel(u,v,125,133,i==idx ? 0x255361 : PANEL,i==idx ? GOLD : hot ? WHITE : found ? EDGE : PANEL,MENU+4)
-        icon(key,u+63,v+38,91,MENU+5,!found)
-        label(u+62,v+104,SPECIES[key][0],18,found ? WHITE : MUTE,:center,MENU+6)
+        hot=button([:select,i],u,v,125,stride-9)
+        panel(u,v,125,stride-9,i==idx ? 0x255361 : PANEL,i==idx ? GOLD : hot ? WHITE : found ? EDGE : PANEL,MENU+4)
+        icon(key,u+63,v+(@g.city? ? 29 : 38),(@g.city? ? 74 : 91),MENU+5,!found)
+        label(u+62,v+stride-36,SPECIES[key][0],18,found ? WHITE : MUTE,:center,MENU+6)
         mark(:gem,u+106,v+16,14,14,AQUA,MENU+7) if key==@g.pet.id
       end
       label(92,763,"方向键  选择     回车  上阵     ·     探险已暂停",18,MUTE,:left,MENU+6)
@@ -111,6 +112,7 @@ module Azure
              (id==@g.pet.id ? '当前伙伴' : '切换冷却中，稍后再试')
         if @g.city? && !known
           desc='通关后可在码头邀请岛上伙伴' if LEGENDS.value?(id) || id=='mew'
+          desc='调查街坊的传闻' if CITY_SPECIES.key?(id)
           desc='在联盟大厅登记后加入' if SPECIES.keys.first(4).include?(id)
         end
         label(1132,729,desc,20,known ? AQUA : GOLD,:center,MENU+6,true)
@@ -127,9 +129,9 @@ module Azure
       label(490,741,"G    切换全屏",18,hot ? GOLD : AQUA,:center,MENU+6)
       if @g.city?
         label(223,242,@g.chapter,25,GOLD,:left,MENU+5,true)
-        label(223,293,"按 N 打开案件簿，查看线索",20,WHITE,:left,MENU+6)
-        label(223,327,"和街坊委托。沿发光的路线走，",20,WHITE,:left,MENU+6)
-        label(223,361,"按 F 交谈，M 乘救援巴士。",20,WHITE,:left,MENU+6)
+        label(223,293,"M 地区总图，X 查看本区街道。",20,WHITE,:left,MENU+6)
+        label(223,327,"H 开关指路，N 追踪任务或回看。",20,WHITE,:left,MENU+6)
+        label(223,361,"靠近门口或发现物后按 F。",20,WHITE,:left,MENU+6)
       else
         label(223,242,'三色羽毛与失落的灯塔',25,GOLD,:left,MENU+5,true)
         label(223,293,'去峡谷、雪山和雷鸣遗迹的石坛',20,WHITE,:left,MENU+6)
@@ -144,7 +146,7 @@ module Azure
         ["WASD  /  Shift","训练家移动  /  按住奔跑"],
         ["方向键  /  R","单独移动伙伴  /  恢复跟随"],
         ["J  K  L","点攻、直线、范围  ·  可按住"],
-        ["鼠标左键","点敌人锁定，再点一次取消"],
+        ["鼠标左键",@g.city? ? "行动时点地面走，交战时点敌人锁定" : "点敌人锁定，再点一次取消"],
         ["鼠标右键","点空地让伙伴驻守，R 召回"],
         ["空格","双方闪避，短暂无敌"],
         ["Q  /  E","伤药治疗双方  /  投球收服"],

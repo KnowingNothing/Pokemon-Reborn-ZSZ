@@ -201,8 +201,8 @@ def build(command, all_data=False, debug=False, probe=False):
         if command == 'close-test' or probe:
             call('/usr/bin/clang', '-bundle', '-framework', 'Cocoa', TOOLS / 'window_close.m',
                  '-o', stage / 'window_close.bundle')
-            save = stage / 'profile/RebornCity.json'
-            for mode in ('title','dialogue','play'):
+            save = stage / 'profile/RebornAtlas.json'
+            for mode in ('title','dialogue','play','map'):
                 report = engine_task(app,'close-'+mode)
                 if Path(report['profile']).resolve() != stage/'profile' or report['mode'] != mode:
                     raise ValueError('关闭窗口测试目录或场景不符。')
@@ -211,7 +211,7 @@ def build(command, all_data=False, debug=False, probe=False):
                     raise ValueError('关闭窗口耗时过长或创建了意外存档。')
                 if mode!='title':
                     state=read(save)
-                    if (mode=='dialogue' and state['story']['page']!=1) or (mode=='play' and state['avatar']!=2):
+                    if (mode=='dialogue' and state['story']['page']!=1) or (mode in ('play','map') and state['avatar']!=2):
                         raise ValueError('关闭时进度没有写入。')
                     save.unlink() # isolated temporary profile
                 print(f'Mac 关闭窗口 {mode}，{elapsed:.2f} 秒退出。',flush=True)

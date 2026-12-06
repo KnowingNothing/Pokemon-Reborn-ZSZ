@@ -10,8 +10,8 @@ module Azure
       @slots={}
       setup_slot(:island, Game, @world, 'AzureIsland.json')
       grid=City::Grid.new('Expedition/streets/city.json')
-      setup_slot(:city, City::Run, grid, 'RebornCity.json')
-      setup_slot(:city_b, City::Run, City::Grid.new('Expedition/streets/city.json'), 'RebornCity-B.json')
+      setup_slot(:city, City::Run, grid, 'RebornAtlas.json','RebornCity.json')
+      setup_slot(:city_b, City::Run, City::Grid.new('Expedition/streets/city.json'), 'RebornAtlas-B.json','RebornCity-B.json')
       @city_slot=:city
       choose_slot(@city_slot)
       @clock=@next_save=0.0
@@ -70,7 +70,11 @@ module Azure
     end
     def poll
       @mouse=Input.mouse_in_window? ? [Input.mouse_x,Input.mouse_y] : [-1,-1]
-      @click=Input.trigger?(Input::MOUSELEFT) ? @canvas.click(*mouse) : nil
+      @click=nil
+      if mouse[0]>=0 && Input.trigger?(Input::MOUSELEFT)
+        @click=@canvas.click(*mouse)
+        @click=[:walk,@canvas.world_point(*mouse)] if !@click && mode==:play && game.city?
+      end
     end
     def tap(key); Input.triggerex?(key); end
     def held(key); Input.pressex?(key); end
@@ -119,19 +123,32 @@ module Azure
         dialogue_input(back,enter,dx,dy)
       when :journal,:log
         journal_input(back,enter,dx,dy)
+      when :conch
+        if back
+          game.note_input(nil)
+        else
+          n=[:J,:K,:L].index { |key| tap(key) }
+          n=@click.last if @click.is_a?(Array) && @click.first==:note
+          if n
+            play_note("note#{n}")
+            game.note_input(n)
+            @miss_until=clock+2.0 if game.notes && game.notes.empty?
+          end
+        end
+        resume unless game.notes
       when :party
         return resume if back || tap(:P)
-        @index=(index+dx+dy*6)%SPECIES.size
+        @index=(index+dx+dy*6)%game.roster.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:select
         game.avatar=(game.avatar+1)%AVATARS.size if tap(:C) || @click==:avatar
         chosen=SPECIES.keys[index]
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
       when :map
+        return atlas_input(back,enter,dx,dy) if game.city?
         return resume if back || tap(:M)
         @index=(index+dy+dx)%game.world.places.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:place
         if enter || @click==:pin
-          return if game.city? && index==8 && !game.done?(:arch)
           game.pin=game.pin==index ? nil : index
           resume
         elsif (tap(:F) || @click==:travel) && game.travel(index)
@@ -153,15 +170,26 @@ module Azure
       end
     end
     def resume
-      menu(:play)
+      menu((game.city? && game.notes) ? :conch : :play)
       show_event if game.city? && game.event
       persist
     end
     def play(dt)
       return menu(:journal,game.task) if game.city? && (tap(:N) || @click==:journal)
       return menu(:pause) if tap(:ESCAPE) || @click==:pause
-      return menu(:map,game.pin || game.zone) if tap(:M) || @click==:map
+      if game.city?
+        if tap(:H) || @click==:guide
+          game.guided=!game.guided
+          game.say(game.guided ? '已显示指路点。' : '已收起指路点。',1.35)
+          persist
+        end
+        return open_atlas(tap(:X) || @click==:streetmap) if tap(:M) || tap(:X) || [:map,:streetmap].include?(@click)
+      elsif tap(:M) || @click==:map
+        return menu(:map,game.pin || game.zone)
+      end
       return menu(:party,SPECIES.keys.index(game.pet.id)) if tap(:P) || @click==:party
+      game.approach(@click[1],@click[2]) if @click.is_a?(Array) && @click.first==:visit
+      game.walk_to(*@click.last) if @click.is_a?(Array) && @click.first==:walk
       game.lock(@click.last) if @click.is_a?(Array) && @click.first==:lock
       k={walk:[axis(:A,:D),axis(:W,:S)], steer:[axis(:LEFT,:RIGHT),axis(:UP,:DOWN)],
          run:held(:LSHIFT) || held(:RSHIFT), swap:tap(:TAB), dodge:tap(:SPACE),

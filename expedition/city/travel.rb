@@ -1,0 +1,233 @@
+module Azure
+  module City
+    class Run
+      attr_reader :marker,:paths,:entered,:mapped,:walking
+      attr_accessor :guided
+      def clear_walk?(x,y,u,v)
+        steps=(Math.hypot(u-x,v-y)*9).ceil
+        (1..steps).all? do |i|
+          f=i.to_f/steps
+          world.walk?(x+(u-x)*f,y+(v-y)*f)
+        end
+      end
+      def approach(id,xy)
+        if walk_to(*xy)
+          @wanted=[id,xy]
+        end
+      end
+      def walk_to(x,y)
+        @wanted=@walking=nil
+        return false if battle? || event
+        p=world.nearest(x.round,y.round)
+        return false unless p && world.zone(*p)==zone
+        cells=[[hero.x.round,hero.y.round]]+world.trail(hero,p,400)
+        return false if cells.last!=p
+        @walking=[]
+        x,y=hero.x,hero.y
+        # Smooth cardinal paths to diagonal segments where corners permit.
+        until cells.empty?
+          n=[cells.length-1,12].min
+          n-=1 while n>0 && !clear_walk?(x,y,*cells[n])
+          x,y=cells[n]
+          @walking<<[x,y]
+          cells.shift(n+1)
+        end
+        true
+      end
+      def advance_trainer(dt,dx,dy,run)
+        walking ? advance_walker(dt,run) : super
+      end
+      def advance_walker(dt,run)
+        x,y=walking.first
+        length=[hero.at(x,y),dt*speed(hero)*(run ? 6.8 : 4.5)].min
+        moved=move(hero,x-hero.x,y-hero.y,length)
+        walking.shift if hero.at(x,y)<0.025
+        @walking=nil if walking.empty? || (length>0.01 && moved<0.0001)
+        moved
+      end
+      def load_map(state)
+        @guided=false
+        @paths={}
+        @mapped=0
+        return unless state
+        chart=state['chart']
+        unless chart
+          # Read the old slots without rewriting them. Preserve tasks, party,
+          # choices and region. An old conversation resumes at its new venue.
+          z=City.legacy_area(state.fetch('x'),state.fetch('y'))
+          xy=event && ![:train,:brake,:crash].include?(event) ? location(event) : LOC[z]
+          state=state.merge('x'=>xy[0].to_f,'y'=>xy[1].to_f)
+          @migrated=true
+          return state
+        end
+        raise '无法识别地区地图' unless chart.fetch('v')==1
+        @paths=chart.fetch('paths').dup
+        valid=@paths.all? do |s,tiles|
+          z=s.to_i;w,h=City.size(z)
+          z.to_s==s && z.between?(0,LOC.size-1) &&
+            tiles.size==w*h && /\A[01]*\z/.match?(tiles)
+        end
+        raise '无法识别探索记录' unless valid
+        @guided=chart['guided']==true
+        xy=chart['marker']
+        @marker=xy if xy.is_a?(Array) && xy.size==2 && xy.all? { |u| u.is_a?(Integer) } &&
+                      City.area(*xy).between?(0,LOC.size-1)
+        state
+      end
+      def survey
+        z=zone
+        ox,oy=City.origin(z)
+        u,v=hero.x.round-ox,hero.y.round-oy
+        return if @last_tile==[z,u,v]
+        @last_tile=[z,u,v]
+        w,h=City.size(z)
+        cells=@paths[z.to_s]||='0'*(w*h)
+        (v-6..v+6).each do |j|
+          next unless j>=0 && j<h
+          (u-6..u+6).each do |i|
+            next unless i>=0 && i<w && (i-u)**2+(j-v)**2<=36
+            next if cells.getbyte(j*w+i)==49
+            cells.setbyte(j*w+i,49)
+            @mapped+=1
+          end
+        end
+      end
+      def seen?(z,xy)
+        area=paths[z.to_s]
+        x,y=City.origin(z)
+        !!(area && area.getbyte((xy[1]-y)*City.size(z)[0]+xy[0]-x)==49)
+      end
+      def routes(z=zone); GATES[z]; end
+      def barrier(z,dest)
+        return '旧线入口封闭，等学校查明路线后再来。' if dest==8 && !done?(:arch)
+        if dest==15 && ready_keys!=3
+          return "三线校时仪  #{ready_keys} / 3。去北货场、潮汐岛和森林寻找停摆的钟。"
+        end
+        if ((z==0 && dest==4) || (z==4 && dest==0)) && !done?(:ferryman)
+          return '渡口停航。灯塔守望人知道怎样找回领航的宝可梦。'
+        end
+      end
+      def next_exit
+        finish=world.zone(*destination)
+        key=[zone,finish,done?(:arch),ready_keys,done?(:ferryman)]
+        return @via if @route_key==key
+        @via=nil;@route_key=key
+        return if finish==zone
+        queue=[zone];prior={zone=>zone}
+        queue.each do |s|
+          routes(s).each_key do |z|
+            next if prior.key?(z) || barrier(s,z)
+            prior[z]=s==zone ? z : prior[s]
+            return @via=prior[z] if z==finish
+            queue<<z
+          end
+        end
+        nil
+      end
+      def waypoint
+        next_exit ? routes.fetch(next_exit) : destination
+      end
+      def portal?; !!next_exit; end
+      def destination; marker || (pin ? LOC[pin] : location(current)); end
+      def clear_marker; @marker=@pin=nil; end
+      def mark_destination(z,xy=nil)
+        clear_marker
+        @pin=z
+        @marker=xy.dup if xy
+        @guided=true
+        @saving=true
+      end
+      def entry_name(dest)
+        return '旧拱门' if dest==8
+        return '林中的门' if dest==15 && !beacons.include?(15)
+        return '搭船去潮汐岛' if dest==10
+        return '返回珊瑚港' if zone==10
+        return '渡湖去'+DISTRICTS[dest] if [0,4].include?(zone) && [0,4].include?(dest)
+        return '攀登风脊' if dest==16
+        (OUTER[dest] ? '进入' : '前往')+DISTRICTS.fetch(dest)
+      end
+      def crossing(to)
+        locked=barrier(zone,to)
+        return say(locked,4) if locked
+        x,y=GATES[to].fetch(zone)
+        # Crossing to a neighbour is walking. No supply or health reset.
+        @wild.each { |w| reset_wild(w) if w.aggro }
+        @ground.clear;@fx.clear;@focus=nil
+        move_party(x,y)
+        hero.face(LOC[to][0]-x,LOC[to][1]-y)
+        stage_escort if escort
+        @entered=time;@saving=true
+        discover
+      end
+      def can_travel?(i)
+        REGION.key?(i) && beacons.include?(i) && !battle? && !battle_key && step!=:quay
+      end
+      def travel(i)
+        return false unless can_travel?(i)
+        land(i);clear_marker
+        say("已抵达#{STOPS[i]}，队伍已休整。")
+        true
+      end
+      def land(i)
+        super
+        @wanted=@walking=@battle_key=@ally=@surge=nil
+        @entered=time
+        stage_escort if step==:quay
+        discover
+      end
+      def move_party(x,y)
+        @wanted=@walking=nil
+        hero.x,hero.y=x.to_f,y.to_f
+        together;reset_camera;refresh
+      end
+      def discover
+        survey
+        unless beacons.include?(zone)
+          @beacons<<zone
+          @saving=true
+          @entered=time
+        end
+        if pin && hero.at(*destination)<1.35
+          clear_marker; say('已抵达标记处。')
+        end
+      end
+      def objective_text
+        return '自由探索或接取街坊委托' if free?
+        return '击退对手，注意红色预警' if battle_key
+        pin ? (marker ? '前往自选标记' : "前往#{STOPS[pin]}") : objective
+      end
+      def station
+        return if battle_key
+        p=([current]+targets).uniq.find { |id| hero.at(*location(id))<2.16 }
+        return p if p
+        key=sites.find { |k| hero.at(*POINT[k])<2.16 }
+        return landmark_id(key) if key
+        routes.each { |dest,xy| return dest if hero.at(*xy)<2.26 }
+        nil
+      end
+      def instruction(id)
+        return entry_name(id) if id.is_a?(Integer)
+        return '查看踏板说明' if PADS.key?(id)
+        return '重新挑战' if WAVES.key?(id) && done?(id)
+        return SITES[BEATS[id][1]][0] if EXTRA_BEATS.key?(id)
+        BEATS[id][3]
+      end
+      def interact
+        id=station
+        return if !id || event || battle?
+        if id.is_a?(Integer)
+          crossing(id)
+        elsif done?(id) && WAVES.key?(id)
+          contest(id)
+        else
+          begin_event(id)
+        end
+      end
+      # Even in the packed grid only actors in this room participate.
+      def refresh
+        super
+        @near.select! { |a| world.zone(a.x,a.y)==zone }
+      end
+    end
+  end
+end

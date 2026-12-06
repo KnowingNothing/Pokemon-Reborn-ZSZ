@@ -40,7 +40,7 @@ class IslandTest < Minitest::Test
       assert [[x-1,y],[x+1,y],[x,y-1],[x,y+1]].any? { |p| seen[p] }, "isolated landmark #{i}"
     end
     ids=@g.bag.keys+@g.wild.map(&:id)+Azure::LEGENDS.values+['mew']
-    assert_equal Azure::SPECIES.keys.sort,ids.uniq.sort
+    assert_equal Azure::ISLAND_SPECIES.keys.sort,ids.uniq.sort
   end
 
   def test_separate_movement_and_obstacle_avoidance

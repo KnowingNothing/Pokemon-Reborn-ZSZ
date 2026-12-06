@@ -4,7 +4,9 @@ module Azure
       attr_reader :surge,:squad
       def contest(key)
         supply
-        @battle_key=key;@task=(key==:short ? 2 : 0);@pin=nil
+        @battle_key=key
+        @task=(key==:short ? 2 : 0) unless EXTRA_BEATS.key?(key)
+        clear_marker
         @surge=nil; @squad=[]
         x,y=location(key)
         # Open courtyards. Opponents enter the player's current map; each
@@ -22,7 +24,7 @@ module Azure
           @ally.ready=time+1.6
         end
         @wild.concat(@squad)
-        @next_surge=time+2.7
+        @next_surge=time+2.7; @season=0
         @won_at=nil
         refresh
       end
@@ -63,10 +65,12 @@ module Azure
           deposit(surge[:type],:wild,surge[:x],surge[:y],surge[:rad],2.8)
           emit(:switch,surge[:x],surge[:y],0.48,color:TYPES[surge[:type]][1])
           @surge=nil
-        elsif !surge && time>=@next_surge && [:gym,:school,:park].include?(battle_key)
-          @surge={type:battle_key==:gym ? :electric : :grass,x:hero.x,y:hero.y,
-                  start:time,end:time+1.15,slot:2,rad:battle_key==:park ? 2.18 : 1.6}
-          @next_surge=time+4.85
+        elsif !surge && time>=@next_surge && [:gym,:school,:park,:years,:flight].include?(battle_key)
+          weather={gym: :electric, flight: :psychic, years: %i[grass fire rock ice][@season%4]}
+          @season+=1
+          @surge={type:weather.fetch(battle_key,:grass),x:hero.x,y:hero.y,
+                  start:time,end:time+1.15,slot:2,rad:[:park,:years,:flight].include?(battle_key) ? 2.42 : 1.6}
+          @next_surge=time+(battle_key==:years ? 3.4 : 4.85)
         end
       end
       def settle(won)
@@ -82,8 +86,8 @@ module Azure
         end
         award(@squad.first)
         supply
-        if key==:short
-          begin_event(:light_done)
+        if key==:short || EXTRA_BEATS.key?(key)
+          begin_event(key==:short ? :light_done : BEATS[key][4])
         else
           set_step(BEATS[key][4],true)
         end

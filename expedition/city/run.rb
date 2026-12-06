@@ -1,16 +1,20 @@
 module Azure
   module City
     class Grid < World
+      # Story changes clear the narrow past the greenhouse. There is always
+      # a longer path through the lower square.
+      ROOTS=[418,428].flat_map { |u| [190,200,210].map { |v| City.position(3,u,v) } }
       def repair(record)
-        @props.each do |x,y,i,_|
-          next unless i==17 || (i==20 && x<45)
-          @solid[y][x]=record.key?(i==17 ? 'uplink' : 'home') ? '0' : '1'
-        end
+        @roots ||= ROOTS.select { |x,y| open?(x,y) }
+        @roots.each { |x,y| @solid[y][x]=record.key?('uplink') ? '0' : '1' }
         @goal=nil
       end
+      def zone(x,y); City.area(x,y); end
+      def wet?(x,y); false; end
       # Reverse breadth-first search once per destination. Start at any cell
       # without recomputing a city-sized path each time the player moves.
       def trail(a,cell,count)
+        return [] unless zone(a.x,a.y)==zone(*cell)
         unless @goal==cell
           @goal=cell
           dest=cell[0]+cell[1]*width
@@ -74,7 +78,11 @@ module Azure
             @page.is_a?(Integer) && @page>=0 && [0,1,2].include?(@task)
         end
         world.repair(@record)
-        super
+        state=load_map(state)
+        super(world,power,state)
+        clear_marker if marker && (!world.open?(*marker) || City.area(*marker)!=pin)
+        survey
+        say("旧档已接续，当前位置为#{STOPS[zone]}。按 M 查看新地图。",4.8) if @migrated
         @pin=nil unless state
         if state && state['story']['battle']
           supply
@@ -83,12 +91,13 @@ module Azure
         stage_escort if step==:quay
       end
       def snapshot
-        super.merge(story:{step:step.to_s,event:event && event.to_s,page:page,
+        super.merge(chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker},
+                    story:{step:step.to_s,event:event && event.to_s,page:page,
                            task:task,record:record.dup,battle:!!battle_key})
       end
       def required_ids; done?(:hall) ? super : ["pikachu"]; end
       def city?; true; end
-      def pool(z); WILD[z]; end
+      def roster; SPECIES; end
       def region; DISTRICTS[zone]; end
       def scarf?; done?(:bell_done); end
       def done?(id); record.key?(id.to_s); end
@@ -107,7 +116,7 @@ module Azure
       end
       def track(i)
         return unless i==0 || side(i)
-        @pin=nil; @task=i; @saving=true
+        clear_marker; @task=i; @saving=true
       end
       def story_goal
         if done?(:home) && done?(step) && !done?(:bridge)
@@ -120,19 +129,6 @@ module Azure
       def free?; task==0 && !pin && done?(:home) && done?(step) && done?(:bridge) && !battle_key; end
       def chapter; CHAPTERS[BEATS[step][0]]; end
       def objective; BEATS[current][3]; end
-      def destination; pin ? LOC[pin] : location(current); end
-      def portal?
-        (world.zone(*destination)==8)!=(zone==8)
-      end
-      def waypoint
-        portal? ? POINT[zone==8 ? :entrance : :arch] : destination
-      end
-      def objective_text
-        return '自由探索或接取街坊委托' if free?
-        return '击退对手，注意红色预警' if battle_key
-        return zone==8 ? '先从西侧楼梯返回地面' : '先从旧拱门进入地下' if portal?
-        pin ? "前往#{STOPS[pin]}" : objective
-      end
       def evidence
         EVIDENCE.map { |k,v| (v.is_a?(Array) ? v[record[k.to_s]] : v) if done?(k) }.compact
       end
@@ -144,75 +140,12 @@ module Azure
         list<<:diner unless side(2)==:light
         list.compact.uniq
       end
-      def station
-        return nil if battle_key
-        ([current]+targets).uniq.each do |id|
-          return id if hero.at(*location(id))<2.22
-        end
-        return :descend if done?(:arch) && hero.at(*POINT[:arch])<2.4
-        return :ascend if hero.at(*POINT[:entrance])<2.5
-        world.each_prop(hero.x,hero.y,3) do |x,y,i,_|
-          return :aid if i==12 && hero.at(x,y)<2.8
-        end
-        nil
-      end
-      def instruction(id)
-        return '治疗与补给' if id==:aid
-        return '返回地面' if id==:ascend
-        return '走下旧楼梯' if id==:descend
-        return '查看踏板说明' if PADS.key?(id)
-        return '重新挑战' if WAVES.key?(id) && done?(id)
-        BEATS[id][3]
-      end
       def begin_event(key)
+        @wanted=@walking=nil
         @event=key
         @page=0
         @saving=true
         @note=nil
-      end
-      def interact
-        id=station
-        return if !id || event || battle?
-        case id
-        when :descend then land(8)
-        when :ascend then land(0);move_party(*POINT[:arch])
-        when :aid then supply;say('已恢复体力，补足伤药和精灵球。')
-        else
-          if done?(id) && WAVES.key?(id)
-            contest(id)
-          else
-            begin_event(id)
-          end
-        end
-      end
-      def can_travel?(i)
-        beacons.include?(i) && !battle? && !battle_key && step!=:quay
-      end
-      def travel(i)
-        return false unless can_travel?(i)
-        land(i)
-        @pin=nil
-        say("已抵达#{STOPS[i]}，队伍已休整。")
-        true
-      end
-      def land(i)
-        super
-        @battle_key=@ally=@surge=nil
-        stage_escort if step==:quay
-      end
-      def move_party(x,y)
-        hero.x,hero.y=x.to_f,y.to_f
-        together;reset_camera;refresh
-      end
-      def discover
-        if !beacons.include?(zone)
-          @beacons<<zone
-          @saving=true
-          say("#{region}   ·   已开通#{STOPS[zone]}站",1.9)
-        end
-        if pin && hero.at(*LOC[pin])<2
-          @pin=nil; say('已抵达，恢复任务指引。')
-        end
       end
       def stage_escort
         @escort=Actor.new('luo',hero.x,hero.y,1,:trainer)
@@ -237,12 +170,14 @@ module Azure
         return unless id
         opts=SCRIPT[id][:options]
         raise '无效的选项' if !opts.empty? && !pick.between?(0,opts.size-1)
+        fresh=!done?(id)
         @record[id.to_s]=pick
         @event=nil; @page=0; @saving=true
         if WAVES.key?(id) && (id!=:cain || pick==0)
           contest(id)
           return
         end
+        return finish_finding(id,pick,fresh) if EXTRA_BEATS.key?(id)
         next_id=BEATS[id][4]
         auto=false
         case id
@@ -295,14 +230,26 @@ module Azure
         end
       end
       def tick(dt,keys={})
-        return if event
+        return if event || notes
         @was_fighting=battle_key
+        # Click-to-walk shares the actual collision/terrain simulation.
+        # Taking manual control or entering a fight stops the route.
+        manual=keys[:walk] && keys[:walk]!=[0,0]
+        @wanted=@walking=nil if manual || keys[:dodge] || keys[:use] || battle?
         super
+        if @wanted && !battle? && station==@wanted.first && hero.at(*@wanted.last)<=1.6
+          x,y=@wanted.last
+          hero.face(x-hero.x,y-hero.y)
+          @walking=nil
+          interact
+        end
+        @wanted=nil unless @walking
         if @was_fighting && battle_key.nil?
           say('救援队把你们送回车站。进度保留，可以回到原地再试。',4)
         elsif @note && @note.start_with?('营地救援队')
           say('已回到景观车站，队伍体力已恢复。',3.5)
         end
+        survey
         follow_escort(dt) if escort
         pad_tick(dt) if PADS.key?(step) && !event && !battle?
         battle_tick(dt) if battle_key
@@ -314,3 +261,4 @@ module Azure
     end
   end
 end
+require_relative 'travel'

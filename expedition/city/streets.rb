@@ -1,116 +1,13 @@
 module Azure
   class Canvas
-    BUILDINGS=[
-      [4,5,412,403],[428,6,398,399],[838,7,412,397],
-      [8,417,400,388],[419,418,414,389],[840,416,411,391],
-      [6,824,406,413],[421,839,409,400],[837,821,415,416]
-    ]
-    UTILITIES=[
-      [5,117,303,162],[351,16,249,269],[648,53,275,237],[959,9,295,277],
-      [83,325,160,284],[401,318,145,289],[642,325,273,283],[944,416,313,151],
-      [10,636,296,256],[322,653,303,235],[641,693,289,179],[972,664,265,208],
-      [11,916,293,313],[328,933,292,281],[650,1008,268,180],[949,913,304,303]
-    ]
-    SIZES=[6.3,3.5,3.5,2.15,1.65,1.54,2.05,3.7,2.45,2.21,1.87,1.82,2.71,3.66,1.9,3.38]
     WINDOWS=[0x57939a,0x544796,0xe39d76,0x349078,0xe2bdd9,0xb1bee6,0x164277]
     CITY_ART='Expedition/city/art/'
-    def streets
-      city_population
-      @g.world.each_prop(@g.view_x,@g.view_y,W*0.5/@cell+7) { |p| city_prop(*p) }
-      draw_people
-      if @g.ally
-        creature(@g.ally)
-        mark(:gem,sx(@g.ally.x),sy(@g.ally.y)-89*@g.zoom,15,15,AQUA,44990)
-      end
-      warning(@g.surge) if @g.surge
-      case @g.step
-      when :park
-        pulse_sprite(sx(164.3),sy(77.6),depth(77.6)) unless @g.battle_key
-      when :uplink
-        walker('pkmn_tangrowth',0,0,sx(162.1),sy(78.5),1.97*@g.zoom,depth(78.5))
-      when :volt
-        if @g.pet.id!='pikachu' && @scene.mode==:dialogue
-          walker('pkmn_pikachu',1,0,sx(35),sy(54.7),1.78*@g.zoom,depth(54.7))
-        end
-      end
-      waiting_room if @g.done?(:home)
-      dock_rescue if @g.step==:quay || @g.step==:radio
-      if @scene.mode==:play
-        guide_trail unless @g.battle? || @g.free?
-        pad_lights if City::PADS[@g.step]
-      end
-    end
-
     def pulse_sprite(x,y,z)
       return unless visible?(x,y,@cell*4)
       b=file('Graphics/Battlers/tangrowth_1')
       h=@cell*(2.75+0.05*Math.sin(@clock*4.7))
       mark(:glow,x,y-h*0.4,h*1.6,h*1.6,0xc464fc,z-2,107,0,true)
       put(b,x,y-0.47*h,h*b.width/b.height,h,z)
-    end
-
-    # Leave a physical trace of the ending where the family settled.
-    def waiting_room
-      open=@g.record['broadcast']==0
-      a,b=open ? [96,27] : [77,170]
-      return unless visible?(sx(a),sy(b),@cell*3)
-      y=sy(b)-@cell*(open ? 2.88 : 1.77)
-      z=depth(b)+4
-      panel(sx(a)-100,y,200,52,NIGHT,open ? GOLD : AQUA,z)
-      mark(:ring,sx(a)-66,y+26,30,32,open ? GOLD : AQUA,z+1)
-      label(sx(a)+20,y+26,open ? '零号候车室' : '夜间候车室',22,WHITE,:center,z+2,true)
-      [[-4,2],[4,2],[-4,5]].each_with_index do |(dx,dy),i|
-        x,v=@g.world.nearest(a+dx,b+dy)
-        next if @g.hero.at(x,v)<1.6
-        citizen(x,v,[34,56,120][i],i%3,0)
-      end
-    end
-
-    def city_prop(x,y,i,span,variant)
-      return if (i==17 || (i==20 && x<45)) && @g.world.open?(x,y)
-      u,v=sx(x),sy(y)+0.43*@cell
-      large=i<9
-      rect=large ? BUILDINGS[i] : UTILITIES[i-9]
-      w=@cell*(large ? span+0.5 : [span+0.12,SIZES[i-9]].max)
-      h=w*rect[3]/rect[2]
-      h*=variant==0 ? 0.74 : 0.88+variant%4*0.12 if large
-      return if v< -@cell || u+w/2< -@cell || u-w/2>W+@cell || v-h>H+@cell
-      cover=@actors.any? do |a|
-        a.y<y && (a.x-x).abs*@cell<w*0.47+10 && (y-a.y+0.28)*@cell<h
-      end
-      z=depth(y)
-      mark(:glow,u,v-15,w*1.51,w*0.45,0x010914,300,208)
-      b=file(CITY_ART+(large ? 'citybuild' : 'cityprop'))
-      s=put(b,u,v-h/2,w,h,z,rect,nil,cover ? 65 : 255)
-      if variant>0
-        tint=WINDOWS[(variant-1)%WINDOWS.size]
-        s.color.set(tint>>16,(tint>>8)&255,tint&255,45)
-      end
-      return if cover
-      return if i==13 && ((y>160 && x>51 && !@g.done?(:shelter) && @g.step!=:shelter) ||
-                            (x==120 && y==127 && !@g.done?(:light_done)))
-      if [0,1,2,3,5,6,8,9,10,11,12,13,14,15,22,24].include?(i)
-        light=[1,12,15,22].include?(i) ? 0x4cd5ff : i==24 ? 0xcd61f9 : 0xffa657
-        light=RED if i==14 && !@g.morning?
-        return if i==24 && @g.done?(y<160 ? :uplink : :last)
-        a=large ? 66 : 102
-        r=large ? w*0.44 : @cell*3.87
-        yy=v-(i==13 || i==12 ? h*0.74 : large ? h*0.18 : h*0.51)
-        mark(:glow,u,yy,r,r,light,z+2,a*0.67,0,true)
-        mark(:glow,u,v+22,r*1.2,r*0.68,light,312,a,0,true)
-        # Damp road reflects the windows as short, irregular ribbons.
-        mark(:glow,u,v+56,r*0.31,r*0.76,light,313,53,0,true)
-      end
-      if i==9 && y==78 && !@g.done?(:volt)
-        dx=u+0.42*w;dy=v-0.25*h
-        mark(:glow,dx,dy,142,153,0xff5a13,z+3,198,0,true)
-        9.times do |n|
-          age=(@clock*(0.42+0.14*(n%4))+n*0.51)%1
-          k=dx+Math.sin(n*7)*19+age*30
-          mark(:glow,k,dy-160*age-35,55+age*120,83,0x1c1325,z+4,102*(1-age))
-          mark(:spark,k,dy-115*age,12,20,GOLD,z+6,230*(1-age))
-        end
-      end
     end
 
     CHATTER=[
@@ -124,24 +21,10 @@ module Azure
       ["摊位费涨了，还是没电。","面饼分半份也卖。","再熬一晚。"]
     ]
     def city_population
-      @residents ||= begin
-        rows=[]
-        rnd=Random.new(6)
-        11.step(185,11) do |x|
-          15.step(145,13) do |y|
-            dx=x+rnd.rand(-3..3);dy=y+rnd.rand(-4..4)
-            next unless [-1,0,1].all? { |s| @g.world.walk?(dx+s,dy) }
-            next if City::POINT.values.any? { |u,v| Math.hypot(dx-u,dy-v)<4 }
-            sheet=[6,19,28,34,35,44,50,56,120,130][rnd.rand(10)]
-            rows<<[dx,dy,sheet,rnd.rand(3)]
-          end
-        end
-        rows
-      end
       @people=[]
       @g.targets.each do |key|
         x,y=@g.location(key)
-        next unless visible?(sx(x),sy(y),@cell*4.2)
+        next unless City.area(x,y)==@g.zone && visible?(sx(x),sy(y),@cell*4.2)
         a=City::BEATS[key][2]
         if key==:breaker
           @people << [x+1.58,y-0.12,a,key]
@@ -168,17 +51,6 @@ module Azure
       walker(format("trchar%03d",idx),dir,frame,u,v,1.68*@g.zoom,depth(y)+2)
     end
     def draw_people
-      @residents.each do |u,v,idx,n|
-        next if !visible?(sx(u),sy(v),110) || (@g.battle? && @g.hero.at(u,v)<5)
-        t=@clock*0.52+u+v
-        x=u+0.9*Math.sin(t)
-        moving=n!=2
-        citizen(moving ? x : u,v,idx,moving ? (Math.cos(t)>0 ? 2 : 1) : 0,moving ? (@clock*3).to_i%4 : 0)
-        if @g.hero.at(x,v)<2.5 && @scene.mode==:play && !@g.battle?
-          line=@g.morning? ? ['回去睡一觉，醒来接着修。','先抬木板，你抬那头。','失物招领搬到广场啦。'][n] : CHATTER[@g.world.zone(u,v)][n]
-          label(sx(u),sy(v)-90,line,16,WHITE,:center,45002,false,true)
-        end
-      end
       @people.each do |x,y,a,key|
         n=City::CAST.fetch(a)
         important=key && (@g.current==key || @g.step==key)
@@ -200,8 +72,11 @@ module Azure
           citizen(x,y,n[1],d<3.5 ? face : 0,frame)
         end
         next unless @scene.mode==:play && !@g.battle? && key
+        if !City::PADS.key?(key)
+          button([:visit,key,@g.location(key)],sx(x)-29,sy(y)-100,58,103)
+        end
         tint=important ? GOLD : (City::BEATS[key][0]==8 ? AQUA : WHITE)
-        yy=sy(y)-90*@g.zoom
+        yy=[sy(y)-90*@g.zoom,39].max
         mark(:gem,sx(x),yy-23+3*Math.sin(@clock*3),20,20,tint,44996) if important || tint==AQUA
         label(sx(x),yy,n[0],18,tint,:center,44998,true,true) if important || @g.hero.at(x,y)<5
       end
@@ -215,7 +90,8 @@ module Azure
         else
           0
         end
-      x,y=154-t*1.34,136.0-t*4.19
+      cx,cy=City::POINT[:quay]
+      x,y=cx-3.35+t,cy+5.83-t*4.75
       mark(:disc,sx(x),sy(y),68,30,0x967049,510)
       walker("pkmn_popplio",2,0,sx(x),sy(y)-3+2*Math.sin(@clock*3),1.72,depth(y)+5)
       walker("pkmn_grimer",1,0,sx(x)-57,sy(y)+14,1.53,depth(y)+20) if @scene.mode==:dialogue && @scene.page>=3
@@ -236,19 +112,210 @@ module Azure
         label(sx(x),sy(y)+@cell*1.05,i==0 ? '伙伴' : '训练家',17,c,:center,43001,true,true)
       end
     end
-    def city_weather
-      return if @g.zone==8
-      if @g.morning?
-        mark(:glow,230,51,1920,1200,0xffce8b,53001,41,0,true)
-        return
+    def paper(z)
+      @areas[z]=@areas.delete(z) || Bitmap.new("Expedition/city/atlas/#{z}.png")
+    end
+    def draw_district
+      z=@g.zone
+      w,h=City.size(z)
+      x,y=City.origin(z)
+      # Keep the HUD clear of the player at the extreme edges. Never reveal
+      # the next room in the packed simulation grid.
+      @vx=@vx.clamp(x+W*0.5/@cell,x+w-W*0.5/@cell)
+      # Allow room below only when the dialogue would cover the cast.
+      lo=y+H*@anchor/@cell
+      margin=@scene.mode==:dialogue ? [H-472-(y+h-@g.hero.y)*@cell,0].max : 0
+      hi=y+h-(H*(1-@anchor)-margin)/@cell
+      @vy=@vy.clamp(lo,hi)
+      box(0,0,W,H,0x111a2a,0)
+      put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
+    end
+    def streets
+      z=@g.zone
+      city_population
+      draw_people
+      if @g.ally
+        creature(@g.ally)
+        mark(:gem,sx(@g.ally.x),sy(@g.ally.y)-89*@g.zoom,15,15,AQUA,44990)
       end
-      59.times do |i|
-        u=(i*431.73-@clock*(168+i)-@g.view_x*@cell)%W
-        v=(i*733.54+@clock*(590+i*8)-@g.view_y*@cell)%H
-        mark(:streak,u,v,12+i%17,7,0xcae8ff,53001,86,-105)
-        next unless i%5==0
-        p=(@clock*1.4+i*0.82)%1
-        mark(:ring,(i*227-@g.view_x*@cell)%W,(i*189-@g.view_y*@cell)%H,54*p,22*p,0xb1efff,305,175*(1-p))
+      warning(@g.surge) if @g.surge
+      if z==3
+        x,y=City::POINT[:park]
+        if @g.step==:park && !@g.battle_key
+          pulse_sprite(sx(x+3),sy(y),depth(y))
+        elsif @g.step==:uplink || @g.done?(:uplink)
+          walker("pkmn_tangrowth",0,0,sx(x+2),sy(y+1),1.94*@g.zoom,depth(y+1))
+        end
+        unless @g.done?(:uplink)
+          x,y=City::Grid::ROOTS[1]
+          put(file(CITY_ART+'cityprop'),sx(x+0.47),sy(y)-22,@cell*2.5,@cell*3.2,depth(y+1),[10,636,296,256])
+        end
+      end
+      if z==4 && [:quay,:radio].include?(@g.step)
+        dock_rescue
+      end
+      if @g.done?(:home)
+        a=@g.record['broadcast']==0
+        x,y=City::POINT[a ? :bench : :shelter]
+        placard(x,y-2,a ? '零号候车室' : '夜间候车室',GOLD) if z==City.area(x,y)
+      end
+      City::DETAIL[z].each { |u,v,k| ambiance(u,v,k) if visible?(sx(u),sy(v),175) }
+      discoveries
+      return unless @scene.mode==:play && !@g.battle?
+      if @g.walking
+        x,y=@g.walking.last
+        mark(:target,sx(x),sy(y),61,39,AQUA,895,230,@clock*18)
+      end
+      guide_trail if @g.guided && !@g.free?
+      pad_lights if City::PADS[@g.step] && @g.hero.at(*@g.location(@g.step))<14
+      @g.routes.each do |dest,(x,y)|
+        d=@g.hero.at(x,y)
+        next if d>11 || (dest==8 && @g.step==:arch)
+        col=@g.barrier(z,dest) ? MUTE : (@g.guided && @g.next_exit==dest ? GOLD : AQUA)
+        mark(:glow,sx(x),sy(y),134,67,col,420,180,0,true)
+        mark(:ring,sx(x),sy(y),65,34,WHITE,421,220)
+        mark(:gem,sx(x),sy(y),18,13,col,422)
+        placard(x,y,@g.entry_name(dest),col) if d>2.25
+        button([:visit,dest,[x,y]],sx(x)-35,sy(y)-25,70,43)
+        if d>2.25
+          w=32+@g.entry_name(dest).size*19
+          xx=sx(x).clamp(12+w/2,W-12-w/2)
+          button([:visit,dest,[x,y]],xx-w/2,(sy(y)-77).clamp(25,H-25)-17,w,34)
+        end
+      end
+    end
+    def placard(x,y,text,color)
+      length=32+text.size*19
+      u=sx(x).clamp(12+length/2,W-12-length/2);v=(sy(y)-77).clamp(25,H-25)
+      panel(u-length/2,v,length,34,INK,color,45001,229,9)
+      label(u,v+17,text,18,color,:center,45002)
+    end
+    def discoveries
+      @g.sites.each do |id|
+        x,y=City::POINT[id]
+        u,v=sx(x),sy(y);h=@g.hero.at(x,y)
+        next unless visible?(u,v,95)
+        a=City::CAST[City::SITES[id][1]][1]
+        special=City::ASPECTS[id]
+        name={shadow:'absol',years:'celebi',sky:'latias',gloves:'lucario',conch:'lapras'}[id]
+        name=nil if (id==:sky && !@g.activated?(:ice)) || (id==:conch && !@g.done?(:ferryman))
+        name='zorua' if id==:masked && @g.done?(:fox)
+        if name && !@g.battle_key && @g.pet.id!=name
+          mark(:disc,u,v,55,19,INK,940,140)
+          walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,1.65*@g.zoom,depth(y))
+        elsif a
+          dir=h<3 && @g.hero.y<y ? 3 : 0
+          citizen(x,y,a,dir,0)
+        elsif special
+          col=TYPES[special][1]
+          glow=@g.activated?(id) ? 222 : 99+46*Math.sin(@clock*3)
+          mark(:field,u,v-11,102,93,col,860,glow)
+          mark(:disc,u,v-18,50,50,NIGHT,861,210)
+          mark(:ring,u,v-18,54,54,col,862)
+          mark(special,u,v-18,35,35,col,865)
+        end
+        next if @scene.mode!=:play || @g.battle? || h>9.5
+        button([:visit,@g.landmark_id(id),[x,y]],u-30,v-90,60,98)
+        y0=[v-((a || name) ? 84 : 36)*@g.zoom,49].max
+        found=@g.done?(@g.landmark_id(id)) && (!special || @g.activated?(id))
+        col=found ? AQUA : 0xffe5a6
+        k=0.7+Math.cos(@clock*3.7+x)*0.3
+        mark(:glow,u,y0,91,86,col,44031,193*k,0,true)
+        mark(:spark,u,y0,25,29,WHITE,44032,250*k)
+        if h<4.4
+          label(u,y0-25,found ? City::SITES[id][0] : '调查',17,col,:center,44035,true,true)
+        end
+        if !found && h.between?(3.0,6.6)
+          b=@g.pet;xx=sx(b.x);yy=sy(b.y)-79
+          mark(:disc,xx,yy,34,34,INK,44051)
+          label(xx,yy,'!',22,GOLD,:center,44052,true)
+        end
+      end
+    end
+    def ambiance(x,y,key)
+      u,v=sx(x),sy(y)
+      h=@cell
+      t=@clock+x*9.6+y
+      case key
+      when 'water','waterfall'
+        12.times do |i|
+          a=(i*1.917+t*(key=='water' ? 0.43 : 1.14))%1
+          dx=(i*527%83-42)*0.012*h
+          if key=='water'
+            mark(:spark,u+dx*2.8,v+Math.sin(i*5)*h,8,10,WHITE,42,180*Math.sin(Math::PI*a),0,true)
+          else
+            mark(:streak,u+dx,v+a*h*2,46,9,AQUA,42,118,90,true)
+          end
+        end
+      when 'blossom','gold'
+        15.times do |i|
+          age=(t*0.19+0.3189*i)%1
+          a=(age*1.64+Math.sin(i+t*1.4)*0.47+3.46*Math.sin(i*30))*h
+          mark(:petal,u+a,v+h*(4*age-0.7),11,8,key=='gold' ? GOLD : 0xffabd8,44810,
+               196*Math.sin(Math::PI*age),i*52+t*108)
+        end
+      when 'smoke'
+        12.times do |i|
+          f=(t*0.22+i*0.194)%1
+          d=h*(0.64+f*2.1)
+          mark(:glow,u+h*(f*f*1.87+0.25*Math.sin(i+t)),v-h*f*5,d,d,0xc5c3cf,39,112*(1-f))
+        end
+      when 'beam','spark','lamps','reactor','furnace','wheel'
+        return if key=='reactor' && @g.zone==3 && @g.done?(:uplink)
+        return if key=='furnace' && !@g.done?(:light_done)
+        color=key=='reactor' ? (@g.zone==3 ? 0xe17cff : AQUA) : GOLD
+        color=RED if key=='spark' && !@g.morning?
+        k=Math.sin(t*2)
+        mark(:glow,u,v,h*4,h*3.6,color,56,100+34*k,0,true)
+        if key=='beam'
+          mark(:streak,u,v,h*24,42,0xffd588,58,78,Math.sin(t*0.36)*26,true)
+        elsif key=='reactor' || key=='wheel'
+          mark(:ring,u,v,h*2.3,h*2.3,color,58,66,0,true)
+          mark(:spark,u+h*Math.cos(t),v+h*Math.sin(t),23,23,WHITE,59,219,0,true)
+        end
+      else
+        return if @g.battle? && @g.hero.at(x,y)<6.4
+        return if @people.any? { |l,m,_,_| (l-x)**2+(m-y)**2<4 }
+        n=key.to_i
+        near=@g.hero.at(x,y)<2.4
+        path=(!near && n.even? && @g.world.open?(x+1,y) && @g.world.open?(x-1,y))
+        dir=path ? (Math.cos(t)>0 ? 2 : 1) : (near && @g.hero.y<y ? 3 : 0)
+        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? (t*4).to_i%4 : 0)
+        if near && @scene.mode==:play && !@g.battle?
+          line=if @g.morning?
+            ['再抬一块木板，咱们就歇一会儿。','今天起得早，坐到第一班车了。','早上好，调查员。'][n%3]
+          elsif @g.zone==10
+            ['退潮啦，快捡海螺去！','怪事，这儿的钟又慢了一分钟。','雨停了，可以看见对岸的灯塔了。'][n%3]
+          else
+            CHATTER[City.outer(@g.zone)%8][(n+x)%3]
+          end
+          label(u,v-91,line,17,WHITE,:center,45002,false,true)
+        end
+      end
+    end
+    def city_weather
+      z=@scene.mode==:title ? 0 : @g.zone
+      t=@clock
+      if [0,2,7].include?(z) && !@g.morning?
+        49.times do |i|
+          u=(i*431.73-t*(168+i)-@g.view_x*@cell)%W
+          v=(i*733.54+t*(590+i*8)-@g.view_y*@cell)%H
+          mark(:streak,u,v,20,7,0xd6ebff,53001,117,-105)
+          p=(t*1.45+i*0.83)%1
+          mark(:ring,(i*227-@g.view_x*@cell)%W,(i*189-@g.view_y*@cell)%H,54*p,22*p,WHITE,305,166*(1-p)) if i%6==0
+        end
+      else
+        color=z==16 ? WHITE : ([3,9,15].include?(z) ? AQUA : GOLD)
+        31.times do |i|
+          u=(i*427.83+Math.sin(i+t*0.89)*30+t*27-@g.view_x*@cell)%W
+          v=(i*337.21+t*(z==16 ? 65 : -23)-@g.view_y*@cell)%H
+          mark(:glow,u,v,13+i%5,16,color,53001,153+67*Math.sin(t*2+i),0,true)
+        end
+        mark(:glow,92,50,1640,1160,0xffcd94,53001,46,0,true) if @g.morning? || z==9
+      end
+      if @scene.mode==:play && @g.entered
+        f=@g.time-@g.entered
+        box(0,0,W,H,NIGHT,53501,235*(1-f/0.36)) if f<0.36
       end
     end
   end

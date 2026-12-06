@@ -32,51 +32,14 @@ module Azure
 
     def city_origin(id)
       return '联盟大厅' if SPECIES.keys.first(4).include?(id)
+      if CITY_SPECIES.key?(id)
+        k=City::LOOT.key(id)
+        return City::DISTRICTS[City.outer(@g.world.zone(*@g.location(k)))]
+      end
       mon=@g.wild.find { |w| w.id==id && !w.trial }
       mon ? City::DISTRICTS[@g.world.zone(*mon.home)] : '蔚蓝岛'
     end
 
-    def city_tracker
-      panel(24,170,315,96,NIGHT,button(:journal,24,170,315,96) ? GOLD : EDGE)
-      c=(@g.task==0 ? GOLD : AQUA)
-      head=@g.task==0 ? (@g.done?(:home) ? '卷一完' : @g.chapter) : "街坊委托"
-      mark(:gem,50,197,18,18,c,UI+4)
-      label(70,197,head,18,c,:left,UI+6,true)
-      label(319,196,'N  案件簿',16,MUTE,:right)
-      label(43,237,@g.objective_text,20,WHITE,:left,UI+6,true)
-      if City::PADS[@g.step] && @g.hero.at(*@g.location(@g.step))<6 && !@g.battle?
-        panel(W/2-266,26,532,76,NIGHT,EDGE)
-        label(W/2,55,'右键指挥伙伴踩青色圆环，自己站在金色圆环内',20,WHITE,:center)
-        bar(W/2-235,82,470,6,@g.charge,AQUA)
-      elsif @g.step==:wreck && !@g.battle?
-        panel(W/2-235,26,470,48,NIGHT,EDGE)
-        label(W/2,50,'WASD 移动    ·    沿金色路标靠近后按 F',20,WHITE,:center)
-      end
-      x=W-275; y=24
-      panel(x,y,251,185,NIGHT,button(:map,x,y,251,185) ? GOLD : EDGE)
-      label(x+17,y+24,@g.region,20,WHITE,:left,UI+6,true)
-      label(x+231,y+24,"M  地图",17,MUTE,:right)
-      b=file('Expedition/streets/map')
-      a=@g.hero
-      cx=(a.x*3).round.clamp(62,b.width-62)
-      cy=(a.y*3).round.clamp(27,b.height-27)
-      u=x+125;v=y+96
-      put(b,u,v,230,100,UI+2,[cx-62,cy-27,124,54])
-      hx=u+(a.x*3-cx)*230/124
-      hy=v+(a.y*3-cy)*100/54
-      px,py=@g.waypoint
-      make=lambda do |coords,col|
-        l=hx+(coords[0]-a.x)*5.55;k=hy+(coords[1]-a.y)*5.55
-        mark(:gem,l,k,10,10,col,UI+5) if (l-u).abs<109 && (k-v).abs<45
-      end
-      @g.near.each { |w| make.call([w.x,w.y],RED) unless w.down }
-      make.call([px,py],GOLD) unless @g.free?
-      mark(:disc,hx,hy,22,22,INK,UI+6)
-      mark(:arrow,hx,hy,18,18,WHITE,UI+7,255,degrees(*a.forward))
-      return label(x+126,y+166,'按 M 选择目的地',16,GOLD,:center) if @g.free?
-      mark(:arrow,x+29,y+165,24,23,GOLD,UI+5,255,degrees(px-a.x,py-a.y))
-      label(x+49,y+166,"#{City::DISTRICTS[@g.world.zone(px,py)]}   ·   #{a.at(px,py).round} 格",16,GOLD)
-    end
     def cinematic(key)
       cut=[:train,:brake,:shelter,:account].include?(key)
       if cut || @scene.replay
@@ -178,62 +141,6 @@ module Azure
       if key==:crash && s.impact_at
         t=@clock-s.impact_at
         box(0,0,W,H,0xffebbe,MENU+14,185*(1-t/0.82)) if t<0.82
-      end
-    end
-
-    def city_map
-      idx=@scene.index
-      z=MENU
-      panel(58,32,1324,800,NIGHT,EDGE,z+1,253,23)
-      heading(95,81,:compass,'重生市交通图',@g.chapter+'    ·    '+@g.objective_text,1246)
-      base=file('Expedition/streets/map')
-      put(base,487,424,768,608,z+3,[0,0,576,456])
-      box(103,730,768,67,GLASS,z+3)
-      put(base,480,764,416,64,z+4,[42,501,312,48])
-      label(129,763,"地下铁路网",18,@g.done?(:arch) ? WHITE : MUTE,:left,z+5)
-      label(847,763,@g.done?(:arch) ? "旧线已开放" : "主线开放",17,GOLD,:right,z+5)
-      project=lambda { |x,y| y>160 ? [216+x*4,732+4*(y-167)] : [103+x*4,120+y*4] }
-      trail=@g.free? ? [] : @g.world.trail(@g.hero,@g.waypoint,400)
-      trail.each_with_index do |(a,b),i|
-        next unless i%2==0
-        u,v=project.call(a,b)
-        mark(:disc,u,v,5,5,GOLD,z+6)
-      end
-      @g.world.places.each_with_index do |xy,i|
-        u,v=project.call(*xy)
-        col=@g.beacons.include?(i) ? AQUA : WHITE
-        line=i==idx ? GOLD : EDGE
-        if i!=8
-          panel(u-68,v-62,136,36,INK,line,z+6,240,10)
-          label(u,v-44,City::DISTRICTS[i],19,i==idx ? GOLD : WHITE,:center,z+7,true)
-        end
-        mark(:disc,u,v,23,23,NIGHT,z+7)
-        mark(:gem,u,v,19,19,col,z+8)
-        mark(:ring,u,v,39,39,GOLD,z+8) if i==idx
-        button([:place,i],u-65,i==8 ? v-22 : v-62,130,i==8 ? 46 : 80)
-        yy=128+i*52
-        hot=button([:place,i],913,yy,424,45)
-        panel(913,yy,424,45,i==idx ? GLASS : INK,hot ? WHITE : line,z+3,255,10)
-        mark(:gem,939,yy+23,17,17,col,z+5)
-        label(966,yy+22,City::STOPS[i],20,WHITE,:left,z+5,i==idx)
-        label(1310,yy+22,@g.beacons.include?(i) ? "已开通" : "未到访",16,col,:right,z+5)
-      end
-      u,v=project.call(*@g.destination)
-      mark(:pin,u,v-13,36,36,GOLD,z+10) unless @g.free?
-      u,v=project.call(@g.hero.x,@g.hero.y)
-      mark(:disc,u,v,27,27,INK,z+10)
-      mark(:arrow,u,v,28,28,WHITE,z+11,255,degrees(*@g.hero.forward))
-      label(914,613,'白箭头为当前位置    ·    金色为当前目标',18,MUTE,:left,z+6)
-      if idx!=8 || @g.done?(:arch)
-        choice(:pin,913,646,424,57,@g.pin==idx ? "回车   恢复任务指引" : '回车   指路到此站',false)
-      else
-        label(914,675,"完成学校调查后开放旧线。",19,MUTE,:left,z+6)
-      end
-      if @g.can_travel?(idx)
-        choice(:travel,913,717,424,63,"F    乘救援巴士并补给",true)
-      else
-        s= @g.step==:quay ? '罗婶同行时，需步行去码头。' : '脱战后可前往已到访的城区。'
-        label(914,752,s,19,GOLD,:left,z+5)
       end
     end
 

@@ -27,3 +27,16 @@ def write_knocks(folder):
         with wave.open(str(folder / (filename + '.wav')), 'wb') as out:
             out.setparams((1, 2, hz, 0, 'NONE', 'not compressed'))
             out.writeframes(array('h', (round(n * 29600 / peak) for n in buffer)).tobytes())
+
+    # The harbour melody uses the same three notes as the playable shell.
+    for filename, notes in [('note0',[0]), ('note1',[1]), ('note2',[2]), ('horn',[0,2,1,0])]:
+        buffer = [0.] * (len(notes)*hz//2+hz)
+        for j, note in enumerate(notes):
+            for i in range(hz):
+                t = i/hz
+                tone = 2*pi*t*(293.66,349.23,440.0)[note] + 0.085*sin(32*t)
+                sound = (sin(tone)+0.22*sin(2*tone)+0.12*sin(3*tone)) * min(1,t*25)*exp(-t*4)
+                buffer[j*hz//2+i] += sound
+        with wave.open(str(folder/(filename+'.wav')), 'wb') as out:
+            out.setparams((1, 2, hz, 0, 'NONE', 'not compressed'))
+            out.writeframes(array('h', (round(n*16200) for n in buffer)).tobytes())

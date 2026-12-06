@@ -33,7 +33,7 @@ module RebornTask::CityDriver
     super
     @mouse=[-1,-1]; @click=@press=nil; @down=[]
     @frames+=1
-    raise "Stalled #{@phase.inspect}" if @frames>3050
+    raise "Stalled #{@phase.inspect}" if @frames>4200
     phase=[mode,game.current,game.battle_key,game.event,choice_open,city_slot]
     @t=phase==@phase ? @t+1 : 0
     @phase=phase
@@ -59,6 +59,9 @@ module RebornTask::CityDriver
       next_page
     when :play
       next_goal
+    when :conch
+      photo('conch') if @t==2
+      @press=[:J,:L,:K,:J][@t]
     when :pause
       @click=:title
     end
@@ -111,15 +114,19 @@ module RebornTask::CityDriver
         @journal=true
         @press=:N
         @actions=[[:journal,:TAB,'journal'],[:log,:RETURN,'log'],[:dialogue,:ESCAPE],
-                  [:log,:ESCAPE],[:play,:M],[:map,:M,'map'],[:play,:P],[:party,:P,'party']]
+                  [:log,:ESCAPE],[:play,:M],[:map,:TAB,'map'],[:map,:X,'local'],[:play,:P],[:party,:P,'party']]
       else
         aftercare
       end
+    elsif game.portal?
+      game.move_party(*game.waypoint)
+      raise "Door blocked at #{id}" unless game.station==game.next_exit
+      @press=:F;@phase=nil
     elsif @t==0
       x,y=game.waypoint
-      game.move_party(*game.world.nearest(x,y+1.45))
+      game.move_party(*game.world.nearest(x,y+1.2))
       game.hero.dir=3
-    elsif @t>=5
+    elsif @t>=13
       raise "Unexpected interaction #{game.station} at #{id}" unless game.station==id
       photo(id.to_s) if %i[hall gym factory park school quay shelter].include?(id)
       @press=:F
@@ -130,8 +137,8 @@ module RebornTask::CityDriver
     if id
       if @t==0
         u,v=game.location(id)
-        game.move_party(*game.world.nearest(u,v+1.5))
-      elsif @t>=4
+        game.move_party(*game.world.nearest(u,v+1.16))
+      elsif @t>=13
         raise "Cannot visit #{id}" unless game.station==id
         photo(id.to_s) if [:after0,:after1].include?(id)
         @press=:F
@@ -139,7 +146,32 @@ module RebornTask::CityDriver
     else
       raise 'Missing side quest' unless game.scarf? && game.done?(:light_done)
       raise 'Ferry failed' unless (slots[:island][:game].bag.keys-game.bag.keys).empty?
-      finish_route
+      @run==0 ? fieldwork : finish_route
+    end
+  end
+  def fieldwork
+    sequence=[:blanket,:seedling,:seed_home,:melody,:ferryman,:plume,:foresight,:braid,
+              :fox,:boxer,:ice_on,:wings,:coil_on,:root_on,:prism_on,:ages]
+    id=sequence.find { |k| !game.done?(k) }
+    unless id
+      raise 'Missing local partners' unless (Azure::CITY_SPECIES.keys-game.bag.keys).empty?
+      return finish_route
+    end
+    k=Azure::City::FINDINGS.fetch(id,id)
+    actor={ice:'cyndaquil',coil:'pikachu',root:'bulbasaur',prism:'mudkip',years:'cyndaquil',sky:'zorua'}[k]
+    if @t==0
+      game.move_party(*Azure::City::POINT[k])
+      game.hero.dir=3
+      game.supply
+    elsif actor && game.pet.id!=actor
+      game.swap(actor)
+    elsif @t>=14
+      photo("path-#{k}")
+      if Azure::City::ASPECTS.key?(k)
+        @down=[:J]
+      else
+        @press=:F
+      end
     end
   end
   def finish_route

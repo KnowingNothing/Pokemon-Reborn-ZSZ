@@ -1,10 +1,11 @@
 module Azure
   class Scene
     attr_reader :slots,:city_slot,:script_id,:lines,:page,:opts,:choice_open,:replay,:changed_at,:impact_at
-    def setup_slot(key,klass,world,file)
+    def setup_slot(key,klass,world,file,legacy=nil)
       store=Save.new(RTP.getSaveFolder,file)
       slot=@slots[key]={store:store}
       state=store.read
+      state=Save.new(RTP.getSaveFolder,legacy).read if !state && legacy
       slot[:game]=klass.new(world,@power,state)
       slot[:started]=!!state
     rescue JSON::ParserError, KeyError, RuntimeError, TypeError, SystemCallError, NoMethodError => e
@@ -18,7 +19,13 @@ module Azure
       @read_only=!!@error
       @replay=@impact_at=nil
     end
+    attr_reader :miss_until
+    def play_note(name)
+      Audio.se_play("Expedition/city/art/#{name}.wav",($Settings.sevolume*0.86).ceil,100) if game.music && $Settings.sevolume>0
+    end
     def line_cue
+      play_note('horn') if script_id==:melody && page==2
+      play_note('note2') if script_id==:ice_on && page==0
       cue=lines.fetch(page)[4]
       if [:ask,:answer].include?(cue) && game.music && $Settings.sevolume>0
         Audio.se_play("Expedition/city/art/#{cue}.wav",($Settings.sevolume*0.85).ceil,100)
@@ -128,13 +135,15 @@ module Azure
     def city_music
       b=game.battle_key
       return 'Battle- Rival' if b==:cain
+      return 'Battle- Legendary' if [:years,:flight].include?(b)
       return 'Battle- Gym' if [:gym,:school].include?(b)
       return 'Battle- Meteor Admin' if b==:park
       return 'Battle- Meteor' if [:factory,:east,:west].include?(b)
       return 'Atmosphere- Breath' if [:train,:brake].include?(game.step)
       return 'Atmosphere- Triumph' if game.event==:home
       return 'Atmosphere- Reconnect' if [:shelter,:account,:last].include?(game.event)
-      return 'Atmosphere- Smoke' if game.zone==8
+      rooms=%w[Smoke Pine Waves Flux Majesty Copper Serenity Mirage Peaks]
+      return 'Atmosphere- '+rooms.fetch(game.zone-8) if game.zone>=8
       z=%w[Peridot Opal Peridot Obsidia Coral Onyx Lapis Obsidia][game.zone]
       stem=game.morning? && %w[Peridot Opal Obsidia].include?(z) ? 'White' : 'Reborn'
       "#{stem}- #{z}"

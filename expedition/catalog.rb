@@ -4,7 +4,7 @@ module Azure
   PLACES = %w[蔚蓝营地 花信林海 炽叶峡谷 霜晶山 雷鸣遗迹 潮汐海岸]
   LEGENDS = {2=>"moltres", 3=>"articuno", 4=>"zapdos"}
   AVATARS = %w[boy girl nb boy2 girl2 nb2]
-  SPECIES = {
+  ISLAND_SPECIES = {
     "pikachu"=>["皮卡丘", :electric], "bulbasaur"=>["妙蛙种子", :grass],
     "cyndaquil"=>["火球鼠", :fire], "mudkip"=>["水跃鱼", :water],
     "eevee"=>["伊布", :normal], "shinx"=>["小猫怪", :electric],
@@ -18,6 +18,11 @@ module Azure
     "moltres"=>["火焰鸟", :fire], "articuno"=>["急冻鸟", :ice],
     "zapdos"=>["闪电鸟", :electric], "mew"=>["梦幻", :psychic]
   }
+  CITY_SPECIES={
+    "zorua"=>["索罗亚",:dark],"lapras"=>["拉普拉斯",:water],"absol"=>["阿勃梭鲁",:dark],
+    "lucario"=>["路卡利欧",:normal],"celebi"=>["时拉比",:grass],"latias"=>["拉帝亚斯",:psychic]
+  }
+  SPECIES=ISLAND_SPECIES.merge(CITY_SPECIES).freeze
   POOLS = [
     %w[eevee shinx mareep ralts], %w[leafeon ralts lotad eevee],
     %w[growlithe vulpix houndour geodude], %w[glaceon cubchoo sneasel geodude],
