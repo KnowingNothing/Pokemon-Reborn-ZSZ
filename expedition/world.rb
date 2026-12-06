@@ -114,8 +114,8 @@ module Azure
   # Progress only. Active effects and wild battles are recreated on entry.
   # A damaged or unknown save is never silently replaced.
   class Save
-    def initialize(folder)
-      @name=File.join(folder,"AzureIsland.json")
+    def initialize(folder,file="AzureIsland.json")
+      @name=File.join(folder,file)
     end
     def read
       return nil unless File.exist?(@name)

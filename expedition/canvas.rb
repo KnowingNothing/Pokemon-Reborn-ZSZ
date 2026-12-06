@@ -40,15 +40,17 @@ module Azure
       @files[name] ||= Bitmap.new(name+'.png')
     end
     def chunk(i,j)
-      name="#{i}_#{j}"
-      @chunks[name]=@chunks.delete(name) || Bitmap.new("Expedition/land/#{name}.png")
+      name="#{@g.city? ? 'streets' : 'land'}/#{i}_#{j}"
+      @chunks[name]=@chunks.delete(name) || Bitmap.new("Expedition/#{name}.png")
     end
     def draw(scene)
       @next=0
       @scene=scene; @g=scene.game; @clock=scene.clock
       @buttons.clear
       if scene.mode==:title
-        title
+        city_title
+      elsif scene.mode==:dialogue
+        dialogue
       else
         landscape
         if scene.mode==:play
@@ -56,7 +58,8 @@ module Azure
         else
           box(0,0,W,H,INK,MENU,208)
           case scene.mode
-          when :map then chart
+          when :journal,:log then journal
+          when :map then @g.city? ? city_map : chart
           when :party then team
           when :pause then pause
           end
@@ -188,10 +191,10 @@ module Azure
       put(b,x,y-frame_h*scale*0.46,frame_w*scale,frame_h*scale,z,[frame*w,dir*h,w,h],nil,alpha)
     end
     def world_point(x,y)
-      [@g.view_x+(x-W*0.5)/@cell,@g.view_y+(y-H*0.52)/@cell]
+      [@g.view_x+(x-W*0.5)/@cell,@g.view_y+(y-H*@anchor)/@cell]
     end
     def sx(x); W*0.5+(x-@g.view_x)*@cell; end
-    def sy(y); H*0.52+(y-@g.view_y)*@cell; end
+    def sy(y); H*@anchor+(y-@g.view_y)*@cell; end
     def degrees(u,v); -Math.atan2(v,u)*180/Math::PI; end
   end
 end

@@ -1,0 +1,143 @@
+module Azure
+  class Scene
+    attr_reader :slots,:city_slot,:script_id,:lines,:page,:opts,:choice_open,:replay,:changed_at,:impact_at
+    def setup_slot(key,klass,world,file)
+      store=Save.new(RTP.getSaveFolder,file)
+      slot=@slots[key]={store:store}
+      state=store.read
+      slot[:game]=klass.new(world,@power,state)
+      slot[:started]=!!state
+    rescue JSON::ParserError, KeyError, RuntimeError, TypeError, SystemCallError, NoMethodError => e
+      warn "#{file}: #{e.message}"
+      slot[:error]='此模式的存档无法读取。本次可以试玩，不会覆盖旧存档。'
+      slot[:game]=klass.new(world,@power)
+    end
+    def choose_slot(key)
+      @slot=key
+      @game,@store,@started,@error=@slots.fetch(key).values_at(:game,:store,:started,:error)
+      @read_only=!!@error
+      @replay=@impact_at=nil
+    end
+    def line_cue
+      cue=lines.fetch(page)[4]
+      if [:ask,:answer].include?(cue) && game.music && $Settings.sevolume>0
+        Audio.se_play("Expedition/city/art/#{cue}.wav",($Settings.sevolume*0.85).ceil,100)
+      end
+    end
+    def show_event(old=nil)
+      @script_id=old || game.event
+      @replay=old
+      progress=game.record
+      if old
+        keys=progress.keys.take(progress.keys.index(old.to_s)+1)
+        progress=progress.slice(*keys)
+      end
+      @opts=City::SCRIPT.fetch(script_id)[:options]
+      @lines=City.lines(script_id,progress)
+      @page=old ? 0 : [game.page,lines.size-1].min
+      @changed_at=clock
+      @choice_open=false
+      menu(:dialogue)
+      line_cue
+    end
+    def previous
+      @page=[page-1,0].max unless choice_open
+      game.page=page unless replay
+      @choice_open=false
+      @changed_at=clock
+      line_cue
+    end
+    def dialogue_input(back,enter,dx,dy)
+      if back
+        return menu(:log,@log_index) if replay
+        return previous if choice_open
+        persist
+        return menu(:pause)
+      end
+      advance=enter || tap(:F) || @click==:advance
+      if choice_open
+        @index=(index+dy)%opts.size
+        return previous if dx<0 || @click==:previous
+        if @click.is_a?(Array) && @click.first==:vote
+          @index=@click.last
+          advance=true
+        end
+        # A quick double tap cannot accidentally commit the first choice.
+        return unless advance && clock-changed_at>0.22
+        commit_dialog(index)
+      elsif dx<0 || @click==:previous
+        previous
+      elsif advance || dx>0
+        @changed_at=clock
+        if page+1<lines.size
+          @page+=1
+          line_cue
+          game.page=page unless replay
+          persist if !replay && clock>=@next_save
+          if !replay && script_id==:quay && page==5
+            game.sound("Water Pulse")
+          end
+        elsif replay
+          menu(:log,@log_index)
+        elsif !opts.empty?
+          @choice_open=true; @index=0
+        else
+          commit_dialog(0)
+        end
+      end
+    end
+    def commit_dialog(pick)
+      if script_id==:brake
+        @impact_at=clock
+        game.sound('Explosion')
+      elsif script_id==:bridge && pick==0
+        friends=slots[:island][:game].bag.keys-game.bag.keys
+        friends.each { |id| game.recruit(id) }
+        game.say(friends.empty? ? "码头还没有新伙伴。去蔚蓝岛收服后可以再来。" : "有 #{friends.size} 位伙伴抵达重生市。按 P 查看。",4)
+      end
+      game.complete(pick)
+      resume
+    end
+    def history; game.record.keys.reverse.map(&:to_sym); end
+    def journal_input(back,enter,dx,dy)
+      if back || tap(:N)
+        @replay=nil
+        return resume
+      end
+      if dx!=0 || tap(:TAB) || @click==:tab
+        @replay=nil
+        return mode==:journal ? menu(:log,0) : menu(:journal,game.task)
+      end
+      items=mode==:journal ? 3 : history.size
+      return if items.zero?
+      @index=(index+dy)%items
+      if @click.is_a?(Array) && @click.first==:entry
+        @index=@click.last; enter=true
+      elsif @click==:next_page || @click==:prev_page
+        @index=(index+(@click==:next_page ? 8 : -8)).clamp(0,items-1)
+      end
+      return unless enter
+      if mode==:journal
+        game.track(index)
+        resume
+      else
+        @log_index=index
+        show_event(history[index])
+      end
+    end
+    def city_music
+      b=game.battle_key
+      return 'Battle- Rival' if b==:cain
+      return 'Battle- Gym' if [:gym,:school].include?(b)
+      return 'Battle- Meteor Admin' if b==:park
+      return 'Battle- Meteor' if [:factory,:east,:west].include?(b)
+      return 'Atmosphere- Breath' if [:train,:brake].include?(game.step)
+      return 'Atmosphere- Triumph' if game.event==:home
+      return 'Atmosphere- Reconnect' if [:shelter,:account,:last].include?(game.event)
+      return 'Atmosphere- Smoke' if game.zone==8
+      z=%w[Peridot Opal Peridot Obsidia Coral Onyx Lapis Obsidia][game.zone]
+      stem=game.morning? && %w[Peridot Opal Obsidia].include?(z) ? 'White' : 'Reborn'
+      "#{stem}- #{z}"
+    end
+  end
+end

@@ -37,7 +37,7 @@ module Azure
       @flags,@beacons,@opened=[],[0],[]
       @near,@wild,@fx,@ground,@sounds=[],[],[],[],[]
       @bag={}
-      SPECIES.keys.first(4).each { |id| @bag[id]=max_hp(id) }
+      required_ids.each { |id| @bag[id]=max_hp(id) }
       @clocks=Hash.new { |h,k| h[k]=[0.0,0.0,0.0] }
       x,y=world.places.first
       @hero=Actor.new("trainer",x,y,120,:trainer)
@@ -45,13 +45,16 @@ module Azure
       restore(state) if state
       world.nests.each do |u,v,seed|
         z=world.zone(u,v)
-        id=seed==0 ? 'eevee' : POOLS[z][seed%4]
+        id=seed==0 ? 'eevee' : pool(z)[seed%4]
         @wild << Actor.new(id,u,v,seed==0 ? 64 : 68+z*6+seed%17,:wild)
       end
       reset_camera
       refresh
     end
 
+    def required_ids; SPECIES.keys.first(4); end
+    def city?; false; end
+    def pool(z); POOLS[z]; end
     def level; [1+xp/80,20].min; end
     def max_hp(id); 104+4*(level-1)+(LEGENDS.value?(id)||id=='mew' ? 42 : 0); end
     def zone; world.zone(hero.x,hero.y); end
@@ -70,7 +73,7 @@ module Azure
       return false unless s.is_a?(Hash) && s['v']==1
       return false unless %w[x y].all? { |k| s[k].is_a?(Numeric) && s[k].finite? }
       return false unless %w[xp potions balls].all? { |k| s[k].is_a?(Integer) && s[k]>=0 }
-      ids=(0...PLACES.size).to_a
+      ids=(0...world.places.size).to_a
       return false unless (0...AVATARS.size).include?(s['avatar']) && s['avatar'].is_a?(Integer)
       return false unless s['pin'].nil? || (ids.include?(s['pin']) && s['pin'].is_a?(Integer))
       return false unless [true,false].include?(s['auto']) && [true,false].include?(s['music'])
@@ -78,7 +81,7 @@ module Azure
       return false unless %w[beacons flags opened].all? { |k| s[k].is_a?(Array) && s[k].uniq==s[k] }
       bag=s['bag']
       return false unless bag.is_a?(Hash) && bag.key?(s['active']) && (bag.keys-SPECIES.keys).empty?
-      return false unless (SPECIES.keys.first(4)-bag.keys).empty?
+      return false unless (required_ids-bag.keys).empty?
       return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,222) }
       (s['beacons']-ids).empty? && s['beacons'].include?(0) &&
         s['flags'].all? { |i| LEGENDS.key?(i) && bag.key?(LEGENDS[i]) } &&

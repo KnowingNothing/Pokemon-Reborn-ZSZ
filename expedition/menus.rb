@@ -8,28 +8,6 @@ module Azure
       mark(:arrow,x+w-32,y+h/2,27,26,color,MENU+8,active ? 250 : 132)
     end
 
-    def title
-      b=file("Expedition/art/vista")
-      put(b,W/2,H/2,W,W.to_f*b.height/b.width,1)
-      mark(:shade,490,H/2,980,H,0x051f2b,3,238)
-      mark(:compass,125,144,70,70,GOLD,8)
-      label(175,142,"宝 可 梦   ·   重 生",25,WHITE,:left,8,true)
-      label(85,242,"蔚蓝探险队",83,WHITE,:left,10,true)
-      box(93,311,80,2,GOLD,10)
-      label(190,312,"A Z U R E   E X P E D I T I O N",19,GOLD,:left,10,true)
-      label(94,381,"和伙伴一起，找回灯塔的三色羽毛。",23,WHITE,:left,10)
-      choice(:start,94,472,405,72,@scene.started ? "继续探险" : "出发去蔚蓝岛",@scene.index==0)
-      choice(:classic,94,558,405,66,"《重生》原剧情",@scene.index==1)
-      label(96,682,@scene.started ? "#{@g.region}   ·   #{@g.pet.name}   Lv.#{@g.level}" : "自由探索    /    即时战斗    /    独立存档",19,MUTE,:left,12)
-      label(96,803,"↑ ↓  选择      回车  确认      G  全屏      Esc  退出",18,WHITE,:left,12)
-      mark(:disc,962,719,103,31,INK,22,95)
-      mark(:disc,1056,735,90,24,INK,22,94)
-      walker(AVATARS[@g.avatar]+"_walk",3,0,962,719,3.0,26)
-      scale=LEGENDS.value?(@g.pet.id) ? 1.86 : 2.30
-      walker("pkmn_"+@g.pet.id,3,0,1056,733+2*Math.sin(@clock*2.8),scale,27)
-      weather(1)
-    end
-
     def heading(x,y,kind,str,detail,w)
       mark(kind,x+22,y,44,44,GOLD,MENU+4)
       label(x+58,y,str,32,WHITE,:left,MENU+5,true)
@@ -116,7 +94,8 @@ module Azure
         bar(1124,457,187,9,@g.heart(id).to_f/@g.max_hp(id),AQUA,MENU+5)
       else
         place=(LEGENDS.key(id) || (id=="mew" ? 5 : POOLS.index { |a| a.include?(id) }))
-        label(946,461,"寻找地点    #{PLACES[place]}",20,GOLD,:left,MENU+5)
+        where=@g.city? ? city_origin(id) : PLACES[place]
+        label(946,461,"寻找地点    #{where}",20,GOLD,:left,MENU+5)
       end
       label(946,505,TYPES[type][3],17,col,:left,MENU+6)
       MOVES[type].each_with_index do |(_,move),i|
@@ -130,6 +109,10 @@ module Azure
       else
         desc= !known ? (id=='mew' ? '集齐羽毛后调查灯塔' : LEGENDS.value?(id) ? '在石坛发起挑战，获胜后加入' : '半血或倒下后，靠近按 E 收服') :
              (id==@g.pet.id ? '当前伙伴' : '切换冷却中，稍后再试')
+        if @g.city? && !known
+          desc='通关后可在码头邀请岛上伙伴' if LEGENDS.value?(id) || id=='mew'
+          desc='在联盟大厅登记后加入' if SPECIES.keys.first(4).include?(id)
+        end
         label(1132,729,desc,20,known ? AQUA : GOLD,:center,MENU+6,true)
       end
     end
@@ -142,10 +125,17 @@ module Azure
       label(307,741,"V    #{@g.contours ? '平滑轮廓' : '原始像素'}",18,hot ? GOLD : AQUA,:center,MENU+6)
       hot=button(:fullscreen,423,717,145,51)
       label(490,741,"G    切换全屏",18,hot ? GOLD : AQUA,:center,MENU+6)
-      label(223,242,'三色羽毛与失落的灯塔',25,GOLD,:left,MENU+5,true)
-      label(223,293,'去峡谷、雪山和雷鸣遗迹的石坛',20,WHITE,:left,MENU+6)
-      label(223,327,'按 F 挑战三只守护者。集齐羽毛',20,WHITE,:left,MENU+6)
-      label(223,361,'后去海岸点亮灯塔，寻找梦幻。',20,WHITE,:left,MENU+6)
+      if @g.city?
+        label(223,242,@g.chapter,25,GOLD,:left,MENU+5,true)
+        label(223,293,"按 N 打开案件簿，查看线索",20,WHITE,:left,MENU+6)
+        label(223,327,"和街坊委托。沿发光的路线走，",20,WHITE,:left,MENU+6)
+        label(223,361,"按 F 交谈，M 乘救援巴士。",20,WHITE,:left,MENU+6)
+      else
+        label(223,242,'三色羽毛与失落的灯塔',25,GOLD,:left,MENU+5,true)
+        label(223,293,'去峡谷、雪山和雷鸣遗迹的石坛',20,WHITE,:left,MENU+6)
+        label(223,327,'按 F 挑战三只守护者。集齐羽毛',20,WHITE,:left,MENU+6)
+        label(223,361,'后去海岸点亮灯塔，寻找梦幻。',20,WHITE,:left,MENU+6)
+      end
       [:back,:music,:title,:quit].each_with_index do |action,i|
         txt=['继续探险',@g.music ? '关闭声音' : '打开声音','保存并返回标题','保存并退出'][i]
         choice(action,222,422+i*74,344,58,txt,@scene.index==i)

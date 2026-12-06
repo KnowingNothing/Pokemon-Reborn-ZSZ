@@ -1,5 +1,5 @@
 # Loaded by Reborn's own ScriptLoader after its data and native Ruby bindings.
-%w[catalog world sim journey battle contours canvas landscape vfx hud menus scene].each do |name|
+%w[catalog world sim journey battle contours canvas landscape vfx hud menus scene city/topology city/chapters city/run city/contests city/dialogue city/streets city/clues city/ui].each do |name|
   require File.expand_path("Expedition/#{name}.rb")
 end
 

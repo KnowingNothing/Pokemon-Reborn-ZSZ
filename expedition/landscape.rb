@@ -11,11 +11,12 @@ module Azure
     HEIGHTS=[2.82,3.25,3.04,2.87,1.2,1.08,1.62,2.2,4.18,3.12,4.5,3.54,2.64,1.4,0.97,1.94]
 
     def landscape
-      @cell=58*@g.zoom
+      @cell=(@g.city? ? 45 : 58)*@g.zoom
+      @anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
       @now=@g.time
       x,y=@g.view_x,@g.view_y
       l,r=((x+0.5-W*0.5/@cell)/16).floor,((x+0.5+W*0.5/@cell)/16).floor
-      t,b=((y+0.5-H*0.52/@cell)/16).floor,((y+0.5+H*0.48/@cell)/16).floor
+      t,b=((y+0.5-H*@anchor/@cell)/16).floor,((y+0.5+H*(1-@anchor)/@cell)/16).floor
       box(0,0,W,H,0x2076a2,0)
       (t..b).each do |j|
         (l..r).each do |i|
@@ -26,7 +27,11 @@ module Azure
       end
       @monsters=@g.near.select { |w| visible?(sx(w.x),sy(w.y),@cell*1.8) }
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
-      @g.world.each_prop(x,y,W*0.5/@cell+3) { |p| scenery(*p) }
+      if @g.city?
+        streets
+      else
+        @g.world.each_prop(x,y,W*0.5/@cell+3) { |p| scenery(*p) }
+      end
       @g.ground.each { |p| field(p) }
       if @g.post
         u,v=sx(@g.post[0]),sy(@g.post[1])
@@ -40,7 +45,7 @@ module Azure
       creature(@g.hero)
       creature(@g.pet)
       @g.fx.each { |e| effect(e) }
-      weather(@g.zone)
+      @g.city? ? city_weather : weather(@g.zone)
     end
 
     def visible?(u,v,size)
@@ -85,8 +90,11 @@ module Azure
       trainer=a.side==:trainer
       name=trainer ? AVATARS[@g.avatar]+"_walk" : "pkmn_"+a.id
       scale=(trainer ? 2.0 : 1.81)*@g.zoom
+      scale*=0.9 if @g.city?
+      pulse_form=(a.id=='tangrowth' && a.trial==:park)
       dz=depth(a.y)+6
       body=file("Graphics/Characters/"+name).height/4*scale
+      body=@cell*2.78 if pulse_form
       span=body*0.71
       mark(:disc,u,v,span,span*0.36,INK,950,96)
       selected=(a==@g.focus && !down)
@@ -102,7 +110,11 @@ module Azure
       leap=Math.sin([1,(@now-a.lunge)/0.33].min*Math::PI)*@cell*0.34
       du,dv=a.forward
       lift=(!trainer && !down && a.walk==0 ? Math.sin(@now*4+a.x)*2 : 0)
-      sprite=walker(name,a.dir,frame,u+leap*du,v+lift+leap*(dv-0.4),scale,dz,down ? 140 : 255)
+      if pulse_form
+        sprite=pulse_sprite(u+leap*du,v+leap*(dv-0.4),dz)
+      else
+        sprite=walker(name,a.dir,frame,u+leap*du,v+lift+leap*(dv-0.4),scale,dz,down ? 140 : 255)
+      end
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
       at=v-body-9

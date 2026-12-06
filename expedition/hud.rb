@@ -2,7 +2,7 @@ module Azure
   class Canvas
     def hud
       companion
-      minimap
+      @g.city? ? city_tracker : minimap
       commands
       if @g.note && @now<@g.note_until
         text=@g.note
@@ -16,13 +16,16 @@ module Azure
         box_prompt(:use,"F",@g.instruction(prompt))
       elsif @g.capture_target && @g.balls>0
         box_prompt(:throw,"E","收服#{@g.capture_target.name}")
+      elsif @g.battle? && !@g.focus
+        panel(W/2-218,23,436,44,INK,GOLD)
+        label(W/2,45,"伙伴够不到对手   ·   右键指挥它绕到侧面",19,WHITE,:center)
       elsif @g.battle?
         v=@g.locked && @g.focus==@g.locked ? "已锁定#{@g.locked.name}" : "交战中"
         panel(W/2-93,23,186,44,INK,0xe7a268)
         mark(:target,W/2-66,45,26,26,RED,UI+7)
         label(W/2+13,45,v,18,WHITE,:center,UI+8,true)
       end
-      if @g.xp==0 && @g.hero.at(*@g.world.places[0])<7.8 && !@g.battle?
+      if !@g.city? && @g.xp==0 && @g.hero.at(*@g.world.places[0])<7.8 && !@g.battle?
         panel(W/2-192,25,384,50,INK,EDGE)
         label(W/2-18,50,"WASD 移动   ·   沿小径向东试招",20,WHITE,:center)
         mark(:arrow,W/2+159,50,29,29,GOLD,UI+4)

@@ -82,13 +82,16 @@ def apply_patchfile(inputs, patch):
     subprocess.run([*cmd,'--check','-'],input=data,**opts)
     subprocess.run([*cmd,'-'],input=data,**opts)
 
-def bake_island():
-    painter = ROOT / 'tools/island.cpp'
+def bake_island(name='island'):
+    painter = ROOT / 'tools' / (name + '.cpp')
+    sources = [painter, ROOT/'tools/paint.h']
+    if name == 'city':
+        sources.append(ROOT/'expedition/city/topology.rb')
     root = ROOT / 'build'
-    key = hashlib.sha256(painter.read_bytes()).hexdigest()[:16]
-    cached = root / ('island-' + key)
+    key = hashlib.sha256(b"".join(p.read_bytes() for p in sources)).hexdigest()[:16]
+    cached = root / (name + '-' + key)
     if not cached.exists():
-        print('首次生成蔚蓝岛地形。', flush=True)
+        print('正在生成重生市街区。' if name == 'city' else '正在生成蔚蓝岛地形。', flush=True)
         with tempfile.TemporaryDirectory(dir=root, prefix='paint-') as d:
             output = Path(d) / 'land'
             output.mkdir()
@@ -97,13 +100,20 @@ def bake_island():
             headers = sdk / 'usr/include/c++/v1'
             flags = ['-nostdinc++','-isystem',headers] if headers.is_dir() else []
             subprocess.run(['/usr/bin/clang++',*flags,'-std=c++17','-O3','-lz',painter,'-o',exe], check=True)
+            if name == 'city':
+                subprocess.run(['/usr/bin/ruby','-EUTF-8',sources[2]],cwd=output,check=True)
             subprocess.run([exe],cwd=output,check=True)
+            if name == 'city':
+                (output / 'layout.txt').unlink()
             output.rename(cached)
     return cached
 
 def stage_island(game):
+    from tools.knocks import write_knocks
     clone(ROOT / 'expedition', game / 'Expedition')
+    write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
+    clone(bake_island('city'), game / 'Expedition/streets')
     art = game / 'Expedition/art'
     subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],
                    stdout=subprocess.DEVNULL, check=True)

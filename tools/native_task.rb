@@ -86,6 +86,10 @@ if RebornTask::JOB.fetch('task') == 'compile'
   compileFieldNotes if tasks.include?('notes')
   $cache = Cache_Game.new
   RebornTask.finish(groups:tasks)
+elsif RebornTask::JOB.fetch('task') == 'city'
+  load File.join(RebornTask::STAGING, 'city_probe.rb')
+  Azure::Scene.prepend(RebornTask::CityDriver)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
 elsif RebornTask::JOB.fetch('task') == 'field'
   load File.join(RebornTask::STAGING, 'field_probe.rb')
   Azure::Scene.prepend(RebornTask::IslandDriver)

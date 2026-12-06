@@ -135,7 +135,7 @@ def engine_task(app, task, groups=None, debug=False):
                         raise ValueError('引擎测试超时，请查看 ' + str(log))
                     time.sleep(0.2)
                 if proc.returncode != 0 or not result.is_file():
-                    raise ValueError(f'{task} 未完成，请查看 {log}')
+                    raise ValueError(f'{task} 未完成（{proc.returncode}），请查看 {log}')
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -198,16 +198,21 @@ def build(command, all_data=False, debug=False, probe=False):
             print(f"通过测试。地图 51 显示「{report['dialogue']}」，抓的测试威力为 {power}。")
             print('截图保存在 build/test.png。测试用的源码、改动和存档已隔离。')
             return
-        if command == 'field-test' or probe:
-            shutil.copyfile(TOOLS / 'field_probe.rb', stage / 'field_probe.rb')
-            report = engine_task(app,'field')
-            if Path(report['profile']).resolve() != stage/'profile':
+        for task, title in (('field', '蔚蓝岛'), ('city', '零号站台')):
+            if command != task + '-test' and not probe:
+                continue
+            hook = task + '_probe.rb'
+            shutil.copyfile(TOOLS / hook, stage / hook)
+            try:
+                report = engine_task(app, task)
+            finally:
+                for image in stage.glob(task + '-*.png'):
+                    shutil.copyfile(image, BUILD / image.name)
+            if Path(report['profile']).resolve() != stage / 'profile':
                 raise ValueError('探险测试存档目录有误。')
-            for image in stage.glob('field-*.png'):
-                shutil.copyfile(image, BUILD / image.name)
-            dump(BUILD / 'field-result.json',report)
-            print('通过蔚蓝岛实机测试。', report, flush=True)
-            if command == 'field-test':
+            dump(BUILD / (task + '-result.json'), report)
+            print(f'通过{title}实机测试。', report, flush=True)
+            if command == task + '-test':
                 return
         if probe:
             print('正在用临时存档验证开场。', flush=True)
@@ -224,10 +229,10 @@ def build(command, all_data=False, debug=False, probe=False):
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description='构建并运行本地《重生》开发版')
-    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit'],nargs='?',default='run')
+    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit','city-test','city-unit'],nargs='?',default='run')
     parser.add_argument('--all-data',action='store_true',help='编译全部玩法数据表')
     parser.add_argument('--debug-test',action='store_true',help='测试调试入口')
-    parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测当前开场剧情')
+    parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测重生市、蔚蓝岛和原剧情开场')
     parser.add_argument('--app',type=Path,help='setup 要导入的 Mac 发行包路径')
     args = parser.parse_args()
     if args.app and args.command != 'setup':
@@ -240,8 +245,10 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('开发版正在使用。请先关闭它。')
-        if args.command == 'field-unit':
-            call('/usr/bin/ruby','-EUTF-8',ROOT / 'test/island_test.rb',bake_island()/'island.json')
+        if args.command in ('field-unit', 'city-unit'):
+            place = 'city' if args.command == 'city-unit' else 'island'
+            call('/usr/bin/ruby', '-EUTF-8', ROOT / f'test/{place}_test.rb',
+                 bake_island(place) / f'{place}.json')
             return
         if args.command == 'setup':
             setup(args.app or DEFAULT_APP,BUILD)

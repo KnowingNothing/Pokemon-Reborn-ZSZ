@@ -12,7 +12,7 @@ module RebornTask::IslandDriver
   def elapsed; 1.0/60; end
   def tap(key)
     super if @step<40 # validate native key names too
-    key=={5=>:RETURN,11=>:M,16=>:M,17=>:P,22=>:P,25=>:ESCAPE,
+    key=={4=>:DOWN,5=>:RETURN,11=>:M,16=>:M,17=>:P,22=>:P,25=>:ESCAPE,
           32=>:ESCAPE,235=>:Q,350=>:E,372=>:F}[@step]
   end
   def held(key)

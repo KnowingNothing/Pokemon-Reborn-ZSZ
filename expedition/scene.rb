@@ -7,17 +7,13 @@ module Azure
       @power=MOVES.values.flatten(1).each_with_object({}) do |(key,_),out|
         out[key]=$cache.moves.fetch(key).basedamage
       end
-      @store=Save.new(RTP.getSaveFolder)
-      begin
-        state=@store.read
-        @game=Game.new(@world,@power,state)
-        @started=!!state
-      rescue JSON::ParserError, KeyError, RuntimeError, TypeError, SystemCallError, NoMethodError => e
-        warn "AzureIsland: #{e.message}"
-        @error='探险存档无法读取，本次可试玩但不会覆盖旧存档。'
-        @read_only=true
-        @game=Game.new(@world,@power)
-      end
+      @slots={}
+      setup_slot(:island, Game, @world, 'AzureIsland.json')
+      grid=City::Grid.new('Expedition/streets/city.json')
+      setup_slot(:city, City::Run, grid, 'RebornCity.json')
+      setup_slot(:city_b, City::Run, City::Grid.new('Expedition/streets/city.json'), 'RebornCity-B.json')
+      @city_slot=:city
+      choose_slot(@city_slot)
       @clock=@next_save=0.0
       @mouse=[-1,-1]
       menu(:title)
@@ -33,7 +29,7 @@ module Azure
       Graphics.center
       Graphics.frame_rate=60
       Graphics.show_cursor=true
-      System.set_window_title('宝可梦 重生 · 蔚蓝探险队')
+      System.set_window_title('宝可梦 重生 · 零号站台')
       @canvas=Canvas.new
       @canvas.draw(self)
       Graphics.transition(0)
@@ -99,16 +95,25 @@ module Azure
       dy=edge(:UP,:DOWN)+edge(:W,:S)
       case mode
       when :title
-        @index=(@index+dy)%2
+        @index=(@index+dy)%3
         exit if back
-        action=enter ? [:start,:classic][index] : @click
+        if (index==0 && dx!=0) || @click==:city_slot
+          @city_slot=@city_slot==:city ? :city_b : :city
+          choose_slot(@city_slot)
+          return menu(:title)
+        end
+        action=enter ? [:city,:start,:classic][index] : @click
         if action==:classic
           $scene=azure_classic_title
-        elsif action==:start
-          @playing=@started=true
-          menu(:play)
-          persist
+        elsif [:start,:city].include?(action)
+          choose_slot(action==:city ? @city_slot : :island)
+          @slots[@slot][:started]=@playing=@started=true
+          resume
         end
+      when :dialogue
+        dialogue_input(back,enter,dx,dy)
+      when :journal,:log
+        journal_input(back,enter,dx,dy)
       when :party
         return resume if back || tap(:P)
         @index=(index+dx+dy*6)%SPECIES.size
@@ -118,9 +123,10 @@ module Azure
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
       when :map
         return resume if back || tap(:M)
-        @index=(index+dy+dx)%PLACES.size
+        @index=(index+dy+dx)%game.world.places.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:place
         if enter || @click==:pin
+          return if game.city? && index==8 && !game.done?(:arch)
           game.pin=game.pin==index ? nil : index
           resume
         elsif (tap(:F) || @click==:travel) && game.travel(index)
@@ -132,16 +138,22 @@ module Azure
         case (back ? :back : action)
         when :back then resume
         when :music then game.music=!game.music; persist
-        when :title then persist; @playing=false; menu(:title)
+        when :title
+          persist
+          @playing=false
+          choose_slot(@city_slot)
+          menu(:title)
         when :quit then persist; exit
         end
       end
     end
     def resume
       menu(:play)
+      show_event if game.city? && game.event
       persist
     end
     def play(dt)
+      return menu(:journal,game.task) if game.city? && (tap(:N) || @click==:journal)
       return menu(:pause) if tap(:ESCAPE) || @click==:pause
       return menu(:map,game.pin || game.zone) if tap(:M) || @click==:map
       return menu(:party,SPECIES.keys.index(game.pet.id)) if tap(:P) || @click==:party
@@ -155,6 +167,7 @@ module Azure
       end
       k[@click]=true if @click.is_a?(Symbol) || @click.is_a?(Integer)
       game.tick(dt,k)
+      show_event if game.city? && game.event
       persist if (game.saving || clock>=@next_save) && !@read_only
     end
     def persist
@@ -172,11 +185,17 @@ module Azure
     def audio
       track=nil
       if game.music && $Settings.volume>0
-        track=mode==:title ? 'Breeze' : %w[Explore Pine Kindling Ametrine Crystal Waves][game.zone]
+        track=if mode==:title
+          'Reborn Theme'
+        elsif game.city?
+          city_music
+        else
+          'Atmosphere- '+%w[Explore Pine Kindling Ametrine Crystal Waves][game.zone]
+        end
       end
       if track!=@track
         if track
-          Audio.bgm_play("Audio/BGM/Atmosphere- #{track}.ogg",($Settings.volume*0.35).round,100)
+          Audio.bgm_play("Audio/BGM/#{track}.ogg",($Settings.volume*0.35).round,100)
         else
           Audio.bgm_stop
         end
