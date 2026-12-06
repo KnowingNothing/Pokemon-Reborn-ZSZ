@@ -114,7 +114,7 @@ module RebornTask::CityDriver
         @journal=true
         @press=:N
         @actions=[[:journal,:TAB,'journal'],[:log,:RETURN,'log'],[:dialogue,:ESCAPE],
-                  [:log,:ESCAPE],[:play,:M],[:map,:TAB,'map'],[:map,:X,'local'],[:play,:P],[:party,:P,'party']]
+                  [:log,:ESCAPE],[:play,:M],[:globe,:T,'world'],[:globe,:Z,'cosmos'],[:globe,:B],[:map,:TAB,'map'],[:map,:X,'local'],[:play,:P],[:party,:P,'party']]
       else
         aftercare
       end
@@ -191,7 +191,7 @@ module RebornTask::CityDriver
     raise 'Slot A changed' unless slots[:city][:store].read==@first
     raise 'Island save changed' unless slots[:island][:store].read==@island
     RebornTask.finish(profile:RTP.getSaveFolder,badges:copy.badge_count,endings:@endings,
-                      encounters:@fights.uniq,modes:%w[journal log dialogue map party],
+                      encounters:@fights.uniq,modes:%w[journal log dialogue map globe party],
                       resolution:@pictures['station'],frames:@frames,isolated:true)
   end
 end

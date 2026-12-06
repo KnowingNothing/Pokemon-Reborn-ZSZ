@@ -91,7 +91,7 @@ module Azure
         stage_escort if step==:quay
       end
       def snapshot
-        super.merge(chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker},
+        super.merge(chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker,mooring:@mooring},
                     story:{step:step.to_s,event:event && event.to_s,page:page,
                            task:task,record:record.dup,battle:!!battle_key})
       end
@@ -125,14 +125,15 @@ module Azure
           step
         end
       end
-      def current; battle_key || side(task) || story_goal; end
-      def free?; task==0 && !pin && done?(:home) && done?(step) && done?(:bridge) && !battle_key; end
-      def chapter; CHAPTERS[BEATS[step][0]]; end
+      def current; battle_key || (abroad? && tide_visit) || side(task) || story_goal; end
+      def free?; !abroad? && task==0 && !pin && done?(:home) && done?(step) && done?(:bridge) && !battle_key; end
+      def chapter; abroad? ? tide_header : CHAPTERS[BEATS[step][0]]; end
       def objective; BEATS[current][3]; end
       def evidence
         EVIDENCE.map { |k,v| (v.is_a?(Array) ? v[record[k.to_s]] : v) if done?(k) }.compact
       end
       def targets
+        return [tide_visit] if abroad?
         list=[step,side(1),side(2),:doctor,done?(:uplink) ? :flowers1 : :flowers0]
         list<< (done?(:home) ? (record['broadcast']==0 ? :report0 : :report1) : :porter)
         list<<:bridge if done?(:home)
@@ -178,10 +179,12 @@ module Azure
           return
         end
         return finish_finding(id,pick,fresh) if EXTRA_BEATS.key?(id)
+        return finish_tide(id) if TIDE_BEATS.key?(id)
         next_id=BEATS[id][4]
         auto=false
         case id
         when :train,:brake,:shelter then auto=true
+        when :crash then say('收到一封来自泉州的家书。M 打开世界，B 回到重生市地图。',5.5)
         when :case then next_id=pick==0 ? :clinic : :depot
         when :clinic then @potions+=3
         when :depot then @balls+=3
@@ -252,6 +255,7 @@ module Azure
         survey
         follow_escort(dt) if escort
         pad_tick(dt) if PADS.key?(step) && !event && !battle?
+        heart_tick(dt) if !event && abroad?
         battle_tick(dt) if battle_key
         if [hero.hp,pet.hp].min<=0
           land(0)
@@ -262,3 +266,4 @@ module Azure
   end
 end
 require_relative 'travel'
+require_relative 'ports'

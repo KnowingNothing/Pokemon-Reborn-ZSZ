@@ -34,6 +34,7 @@ module Azure
       @pool.each(&:dispose)
       [@files,@chunks,@labels,@plates,@walkers,@areas].each { |d| d.each_value(&:dispose) }
       @haze.dispose if @haze
+      @cirrus.dispose if @cirrus
       @white.dispose
       @viewport.dispose
     end
@@ -50,6 +51,8 @@ module Azure
       @buttons.clear
       if scene.mode==:title
         city_title
+      elsif scene.mode==:globe
+        planet
       elsif scene.mode==:dialogue
         dialogue
       else

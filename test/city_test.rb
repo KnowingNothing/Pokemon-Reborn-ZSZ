@@ -301,10 +301,11 @@ class CityTest < Minitest::Test
       fight
       @g.complete
     end
-    (SITES.keys.reject { |k| @g.inspected?(k) }).each { |k| explore(k) }
+    old_sites=SITES.keys.select { |k| @w.zone(*POINT[k])<17 }
+    (old_sites.reject { |k| @g.inspected?(k) }).each { |k| explore(k) }
     reload_game
-    assert SITES.keys.all? { |k| @g.inspected?(k) && @g.seen?(@w.zone(*POINT[k]),POINT[k]) }
-    assert_equal LOC.size,@g.beacons.size
+    assert old_sites.all? { |k| @g.inspected?(k) && @g.seen?(@w.zone(*POINT[k]),POINT[k]) }
+    assert_equal 17,@g.beacons.size
     assert_empty Azure::CITY_SPECIES.keys-@g.bag.keys
     assert @g.done?(:home)
     assert_equal 2,@g.badge_count
@@ -355,4 +356,106 @@ class CityTest < Minitest::Test
     tick(walk:[-1,0])
     refute @g.walking
   end
+end
+
+require_relative '../expedition/city/compass'
+class CityTest
+  def test_atlas_projection_and_visibility
+    assert_equal [32,10],LAYERS.values.map(&:length)
+    refute @g.sail(:homeport)
+    3.times { @g.complete }
+    home=PORTS[:homeport]
+    assert_equal :open,@g.visibility(home)
+    assert_in_delta 4845,home.km(PORTS[:reborn]),5
+    PORTS.each_value do |p|
+      assert (p.uv.all? { |u| u.between?(0,1) })
+      cam=Compass.new(p.key)
+      cam.zoom(9)
+      assert_equal 5.0,cam.scale
+      px,py=cam.project(*p.uv)
+      assert px.between?(0,1440) && py.between?(79,719)
+      refute @g.sail(p.key) unless p==home
+    end
+    cam=Compass.new(:homeport)
+    target=cam.project(*home.uv)
+    cam.zoom(2.3,target)
+    assert_in_delta target.first,cam.project(*home.uv).first,0.1
+    @g.set_step(:quay)
+    refute @g.sail(:homeport)
+    assert @g.barrier(4,17)
+  end
+
+  def tide_event(id,pick=0)
+    visit(id,true)
+    assert_equal id,@g.event
+    @g.page=1
+    reload_game
+    @g.complete(pick)
+  end
+
+  def interlude(answer)
+    # A pre-world saved case with the bell errand active.
+    3.times { @g.complete }
+    @g.begin_event(:bell);@g.complete
+    @g.land(6)
+    prev=JSON.parse(JSON.generate(@g.snapshot))
+    prev['chart'].delete('mooring')
+    @g=Run.new(@w,{},prev)
+    assert @g.sail(:homeport)
+    assert_equal :visited,@g.visibility(PORTS[:homeport])
+    assert_equal :lost,@g.visibility(PORTS[:origin])
+    refute @g.sail(:origin)
+    assert @g.barrier(17,18)
+    tide_event(:greet)
+    if answer==1
+      [:shoal,:parcel].each { |k| explore(k) }
+      assert_equal :signal,@g.visibility(PORTS[:otaru])
+      refute @g.sail(:otaru)
+    end
+    tide_event(:bowl)
+    tide_event(:breath,answer)
+    tide_event(:banyan)
+    assert_equal :open,@g.visibility(PORTS[:origin])
+    assert_nil @g.barrier(17,18)
+    assert @g.sail(:origin) if answer==0
+    tide_event(:landing)
+    [:amber,:stranger].each { |k| explore(k) }
+    tide_event(:moon)
+    assert @g.second_voice?
+    if answer==0
+      assert @g.sail(:reborn)
+      reload_game
+      refute @g.second_voice?
+      assert @g.sail(:origin)
+      assert @g.second_voice?
+    end
+    # Approach like a player clicking the glyph, rather than warping onto a pad.
+    @g.approach(:sun,POINT[:sun])
+    950.times { tick;break if @g.event }
+    assert_equal :sun,@g.event
+    @g.complete
+    270.times { tick;break if @g.event }
+    assert_equal :hinge,@g.event
+    reload_game
+    @g.complete
+    refute @g.second_voice?
+    assert_equal :signal,@g.visibility(PORTS[:reverse])
+    tide_event(:verdict,answer)
+    assert_equal 17,@g.zone
+    tide_event(:supper)
+    assert_nil @g.tides
+    tide_event(:music_after)
+    reload_game
+    assert_equal answer,@g.record['breath']
+    assert_equal answer,@g.record['verdict']
+    assert_equal :signal,@g.visibility(PORTS[answer==0 ? :archive : :names])
+    refute @g.sail(answer==0 ? :archive : :names)
+    assert @g.sail(:origin)
+    tide_event(:altar_after)
+    assert @g.sail(:reborn)
+    assert_equal prev.values_at('x','y'),[@g.hero.x,@g.hero.y]
+    assert_equal [:trade,:wreck,0],[@g.current,@g.step,@g.badge_count]
+  end
+  def test_tides_original; interlude(0); end
+  def test_tides_prediction; interlude(1); end
 end

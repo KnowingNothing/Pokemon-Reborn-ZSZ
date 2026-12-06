@@ -3,6 +3,8 @@
 module Azure
   module City
     SITES={
+      parcel:['一箱没寄出的药',:nurse],shoal:['回潮的鱼',:elder],
+      amber:['封在石里的声音',:radio],stranger:['给陌生人的台阶',:radio],
       spool:['废邮筒',:elder], post:['夜巡包裹',:guard],
       roses:['一封水信',:gardener], echo:['联络站',:guard],
       coil:['没入水中的线圈',:radio], cinder:['灰里的车牌',:tech],

@@ -94,6 +94,7 @@ module Azure
       u=sx(a.x); v=sy(a.y)
       trainer=a.side==:trainer
       name=trainer ? AVATARS[@g.avatar]+"_walk" : "pkmn_"+a.id
+      name='trchar111' if trainer && @g.city? && @g.second_voice?
       scale=(trainer ? 2.0 : 1.81)*@g.zoom
       scale*=0.9 if @g.city?
       pulse_form=(a.id=='tangrowth' && a.trial==:park)

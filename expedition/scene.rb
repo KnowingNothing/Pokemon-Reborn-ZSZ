@@ -143,6 +143,8 @@ module Azure
         game.avatar=(game.avatar+1)%AVATARS.size if tap(:C) || @click==:avatar
         chosen=SPECIES.keys[index]
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
+      when :globe
+        globe_input(dt,back,enter)
       when :map
         return atlas_input(back,enter,dx,dy) if game.city?
         return resume if back || tap(:M)
@@ -175,7 +177,7 @@ module Azure
       persist
     end
     def play(dt)
-      return menu(:journal,game.task) if game.city? && (tap(:N) || @click==:journal)
+      return menu(:journal,game.abroad? ? 0 : game.task) if game.city? && (tap(:N) || @click==:journal)
       return menu(:pause) if tap(:ESCAPE) || @click==:pause
       if game.city?
         if tap(:H) || @click==:guide
@@ -183,7 +185,10 @@ module Azure
           game.say(game.guided ? '已显示指路点。' : '已收起指路点。',1.35)
           persist
         end
-        return open_atlas(tap(:X) || @click==:streetmap) if tap(:M) || tap(:X) || [:map,:streetmap].include?(@click)
+        return open_world(@click.last) if @click.is_a?(Array) && @click.first==:reach
+        return open_world if tap(:M) || @click==:map
+        return open_atlas(false) if tap(:B)
+        return open_atlas(true) if tap(:X) || @click==:streetmap
       elsif tap(:M) || @click==:map
         return menu(:map,game.pin || game.zone)
       end

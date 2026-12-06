@@ -72,6 +72,10 @@ module Azure
           citizen(x,y,n[1],d<3.5 ? face : 0,frame)
         end
         next unless @scene.mode==:play && !@g.battle? && key
+        if a==:aspect
+          button([:visit,key,[x,y+0.18]],sx(x)-101,sy(y)-242,202,251)
+          next
+        end
         if !City::PADS.key?(key)
           button([:visit,key,@g.location(key)],sx(x)-29,sy(y)-100,58,103)
         end
@@ -133,6 +137,7 @@ module Azure
     def streets
       z=@g.zone
       city_population
+      tide_scene if @g.abroad?
       draw_people
       if @g.ally
         creature(@g.ally)
@@ -181,6 +186,44 @@ module Azure
           w=32+@g.entry_name(dest).size*19
           xx=sx(x).clamp(12+w/2,W-12-w/2)
           button([:visit,dest,[x,y]],xx-w/2,(sy(y)-77).clamp(25,H-25)-17,w,34)
+        end
+      end
+    end
+    def aspect
+      @files['aspect'] ||= begin
+        sheet=Bitmap.new('Graphics/Battlers/arceus.png')
+        w=sheet.width/2
+        frame=Bitmap.new(w,w)
+        frame.blt(0,0,sheet,Rect.new(0,0,w,w))
+        sheet.dispose
+        frame
+      end
+    end
+    def tide_scene
+      if @g.zone==17
+        if @g.done?(:verdict)
+          x,y=City::POINT[:bowl]
+          citizen(x+1.55,y,111,0,0)
+        end
+      else
+        x,y=City::POINT[:verdict]
+        z=depth(y)
+        mark(:ring,sx(x),sy(y)-63,233,200,GOLD,z-4,170,-@clock*8,true)
+        mark(:glow,sx(x),sy(y)-105,350,340,GOLD,z-3,136,0,true)
+        put(aspect,sx(x),sy(y)-148+5*Math.sin(@clock*1.6),251,251,z)
+        if @g.second_voice?
+          x,y=City::POINT[:moon]
+          walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),1.8,depth(y))
+          [:sun,:pawprint].each do |k|
+            x,y=City::POINT[k]
+            c=k==:sun ? GOLD : AQUA
+            mark(:disc,sx(x),sy(y),92,78,INK,700,226)
+            mark(:ring,sx(x),sy(y),85,71,c,850)
+            label(sx(x),sy(y)+48,k==:sun ? '林舟' : '伙伴',19,c,:center,44006,true,true)
+          end
+        elsif !@g.done?(:verdict)
+          x,y=City::POINT[@g.done?(:hinge) ? :verdict : :sun]
+          citizen(x-2.5,y+0.45,111,2,0)
         end
       end
     end
@@ -282,8 +325,10 @@ module Azure
         dir=path ? (Math.cos(t)>0 ? 2 : 1) : (near && @g.hero.y<y ? 3 : 0)
         citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? (t*4).to_i%4 : 0)
         if near && @scene.mode==:play && !@g.battle?
-          line=if @g.morning?
+          line=if @g.morning? && !@g.abroad?
             ['再抬一块木板，咱们就歇一会儿。','今天起得早，坐到第一班车了。','早上好，调查员。'][n%3]
+          elsif @g.zone==17
+            ['家里还有没接到的人吗？','哪家的猫又在渡口等船。','别走远，等会儿还有一曲。'][n%3]
           elsif @g.zone==10
             ['退潮啦，快捡海螺去！','怪事，这儿的钟又慢了一分钟。','雨停了，可以看见对岸的灯塔了。'][n%3]
           else

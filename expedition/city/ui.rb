@@ -14,7 +14,7 @@ module Azure
       label(x+92,290,"P L A T F O R M    Z E R O",19,GOLD,:left,11,true)
       label(x,358,'广播说，车站里已经没有人了。',25,WHITE,:left,10)
       label(x,398,'铁轨底下，却有人敲了三下。',25,WHITE,:left,10)
-      choice(:city,x,464,427,70,@scene.started ? "继续主线    ·    重生市" : "登上夜车    ·    重生市主线",@scene.index==0)
+      choice(:city,x,464,427,70,@scene.started ? "继续旅程    ·    世界与重生市" : "登上夜车    ·    重生市主线",@scene.index==0)
       panel(x+443,474,140,50,INK,button(:city_slot,x+443,474,140,50) ? GOLD : EDGE,MENU+6)
       label(x+513,499,"◀   #{@scene.city_slot==:city ? 'A' : 'B'} 档   ▶",20,WHITE,:center,MENU+8)
       choice(:start,x,546,427,61,@scene.slots[:island][:started] ? "继续探险    ·    蔚蓝岛" : "自由探险    ·    蔚蓝岛",@scene.index==1)
@@ -48,7 +48,8 @@ module Azure
           row=[:train,:brake].include?(key) ? 0 : 629
           put(b,W/2+22*Math.sin(@clock*0.19),375,1608,802,1,[0,row,1254,624])
         else
-          b=file(CITY_ART+'cityvista')
+          spot=City.area(*City::POINT[City::BEATS[key][1]])
+          b=spot>=17 ? paper(spot) : file(CITY_ART+'cityvista')
           put(b,W/2,H/2,W,W.to_f*b.height/b.width,1)
         end
         box(0,752,W,112,NIGHT,4)
@@ -65,6 +66,16 @@ module Azure
     end
 
     def portrait(who)
+      index=[:ning,:zhou,:mum,:dad].index(who)
+      if index
+        b=file('Expedition/city/globe/house')
+        t=b.width/2
+        put(b,219,683,287,229,MENU+6,[index%2*t+2,index/2*t+12,t-4,(t*0.80).to_i])
+        return
+      elsif who==:aspect
+        put(aspect,219,678,231,231,MENU+6)
+        return
+      end
       num=City::CAST[who][2]
       z=MENU+6
       if num
@@ -108,7 +119,7 @@ module Azure
       panel(69,561,301,243,GLASS,GLASS,MENU+3,255,13)
       mark(:glow,219,685,298,246,0x43ac9d,MENU+4,88)
       portrait(who)
-      speaker=name.empty? ? '行 车 记 录' : name
+      speaker=name.empty? ? (City::TIDE_BEATS.key?(key) ? '旅 途' : '行 车 记 录') : name
       mark(:gem,414,595,15,15,GOLD,MENU+5)
       label(434,594,speaker,26,GOLD,:left,MENU+7,true)
       label(1343,594,format('%02d  /  %02d',s.page+1,s.lines.length),19,MUTE,:right,MENU+7)
@@ -153,6 +164,31 @@ module Azure
       "你们已经查出了地下候车室的位置。并非每个人都能自己走上来。",
       "十三个人都已离开站台，还有一张票等着物归原主。"
     ]
+    def tide_journal(idx)
+      choices=[['本地调查',@g.objective,'回车返回探索'],
+               ['重生市 · 已暂存',City::BEATS[@g.side(@g.task)||@g.story_goal][3],'回车在世界图上选中重生市'],
+               ['远方的来信', '查阅云下新亮起的地点', '回车查看世界图']]
+      z=MENU+5
+      choices.each_with_index do |(group,title,note),i|
+        y=244+i*148
+        hot=button([:entry,i],156,y,480,130)
+        panel(156,y,480,130,GLASS,i==idx ? GOLD : hot ? WHITE : EDGE,z)
+        label(180,y+28,group,19,AQUA,:left,z+2,true)
+        label(180,y+70,title,23,WHITE,:left,z+2,true)
+        label(180,y+104,note,18,MUTE,:left,z+2)
+      end
+      label(694,262,'家书  ·  门外的人',28,GOLD,:left,z+3,true)
+      City::TIDE_ORDER.each_with_index do |beat,i|
+        y=319+i*45
+        complete=@g.done?(beat)
+        active=beat==@g.tides || (beat==:hinge && @g.tides==:sun)
+        col=complete ? AQUA : (active ? GOLD : EDGE)
+        mark(complete ? :gem : :ring,705,y,16,16,col,z+2)
+        title=complete ? City::BEATS[beat][3] : (active ? @g.objective : '尚未经历')
+        label(734,y,title,21,complete || active ? WHITE : MUTE,:left,z+2)
+      end
+      label(170,742,'Tab  可回看对话和选择',18,GOLD,:left,z+2)
+    end
     def journal
       z=MENU
       idx=@scene.index
@@ -185,6 +221,7 @@ module Azure
         label(W/2,755,"上一页           #{page+1}   /   #{(h.size+7)/8}           下一页",20,WHITE,:center,z+5)
         return
       end
+      return tide_journal(idx) if @g.abroad?
       [@g.story_goal,@g.side(1),@g.side(2)].each_with_index do |id,i|
         y=246+i*145
         hot=button([:entry,i],156,y,473,130)

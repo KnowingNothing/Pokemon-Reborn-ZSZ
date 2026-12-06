@@ -1,8 +1,9 @@
 require_relative 'discoveries'
+require_relative 'tides'
 module Azure
   module City
     CHAPTERS=['序章   夜车','一   失踪的乘客','二   工厂的底带','三   铁管另一端',
-              '四   黑曜石之根','五   旧线地图','六   十三个人','尾声   早班车','街坊委托','街谈','沿途发现']
+              '四   黑曜石之根','五   旧线地图','六   十三个人','尾声   早班车','街坊委托','街谈','沿途发现','间章   门外的人']
     # chapter, location key, speaker on map, title / objective, next beat
     BEATS={
       train:[0,:wreck,:ame,"抵达景观车站",:brake],
@@ -46,7 +47,6 @@ module Azure
       trade:[8,:market,:clerk,"去广场寻找车铃"],
       bell_done:[8,:railman,:elder,"把车铃交给老师傅"],
       light:[8,:stand,:clerk,"热了三次的饭盒"],
-      years:[[:celebi,500]],flight:[[:latias,445]],
       short:[8,:light,:tech,"找到抄电表的小柯"],
       light_done:[8,:light,:tech,"夜市亮灯"],
       doctor:[9,:nurse,:nurse,"接受诊疗"],
@@ -54,7 +54,7 @@ module Azure
       porter:[9,:ticket,:guard,"询问出行"],diner:[9,:stand,:clerk,"和摊主说话"],
       local:[9,:light,:tech,"询问街坊"], report0:[9,:ticket,:guard,"聊聊新闻"],
       report1:[9,:ticket,:guard,"聊聊通知"],bridge:[9,:quay,:amaria,"邀请蔚蓝岛的伙伴"]
-    }.merge(EXTRA_BEATS).freeze
+    }.merge(EXTRA_BEATS).merge(TIDE_BEATS).freeze
     # Local trainer portraits and walking sheets have DIFFERENT indices.
     CAST={
       ame:["艾米",17,181],julia:["朱莉娅",15,93],cain:["凯恩",23,83],vic:["维多利亚",18,84],
@@ -64,6 +64,8 @@ module Azure
       kid:["阿满",19,3],he:["沈禾",50,17],guard:["车站值班员",9,87],
       luo:["罗婶",56,5],meteor:["流星队员",24,89],clerk:["摊主",44,56],
       tech:["小柯",8,85],gardener:["花商",34,8],nurse:["医护员",131,46],elder:["修车老师傅",37,37],
+      ning:["许宁",40],zhou:["林舟",111],mum:["陈月琴",64],
+      core:["归航"],aspect:["阿尔宙斯"],tide:["潮声"],dad:["林榕的声音"],
       radio:["车站广播"],you:["你"],:-=>[""]
     }.freeze
     COCAST={
@@ -125,7 +127,7 @@ module Azure
       end
       scenes
     end
-    SCRIPT=parse('story.txt').merge(parse('trails.txt')).freeze
+    SCRIPT=parse('story.txt').merge(parse('trails.txt')).merge(parse('tides.txt')).freeze
     def self.lines(key,record)
       SCRIPT.fetch(key)[:lines].select { |_,_,tag,value| !tag || record[tag]==value }
     end

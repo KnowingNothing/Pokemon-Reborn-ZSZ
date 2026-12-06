@@ -102,8 +102,16 @@ module Azure
         friends.each { |id| game.recruit(id) }
         game.say(friends.empty? ? "码头还没有新伙伴。去蔚蓝岛收服后可以再来。" : "有 #{friends.size} 位伙伴抵达重生市。按 P 查看。",4)
       end
+      hidden=City::PORTS.values.select { |p| p.unlock && !game.port_found?(p) }
       game.complete(pick)
+      found=hidden.select { |p| game.port_found?(p) }
+      unless found.empty?
+        @notice=[game,found,clock+10]
+      end
       resume
+    end
+    def new_port
+      @notice[1].first if @notice && @notice[0]==game && clock<@notice[2]
     end
     def history; game.record.keys.reverse.map(&:to_sym); end
     def journal_input(back,enter,dx,dy)
@@ -113,7 +121,7 @@ module Azure
       end
       if dx!=0 || tap(:TAB) || @click==:tab
         @replay=nil
-        return mode==:journal ? menu(:log,0) : menu(:journal,game.task)
+        return mode==:journal ? menu(:log,0) : menu(:journal,game.abroad? ? 0 : game.task)
       end
       items=mode==:journal ? 3 : history.size
       return if items.zero?
@@ -125,7 +133,13 @@ module Azure
       end
       return unless enter
       if mode==:journal
-        game.track(index)
+        if game.abroad?
+          return open_world(:reborn) if index==1
+          return open_world if index==2
+          game.clear_marker
+        else
+          game.track(index)
+        end
         resume
       else
         @log_index=index
@@ -142,7 +156,7 @@ module Azure
       return 'Atmosphere- Breath' if [:train,:brake].include?(game.step)
       return 'Atmosphere- Triumph' if game.event==:home
       return 'Atmosphere- Reconnect' if [:shelter,:account,:last].include?(game.event)
-      rooms=%w[Smoke Pine Waves Flux Majesty Copper Serenity Mirage Peaks]
+      rooms=%w[Smoke Pine Waves Flux Majesty Copper Serenity Mirage Peaks Waves Majesty]
       return 'Atmosphere- '+rooms.fetch(game.zone-8) if game.zone>=8
       z=%w[Peridot Opal Peridot Obsidia Coral Onyx Lapis Obsidia][game.zone]
       stem=game.morning? && %w[Peridot Opal Obsidia].include?(z) ? 'White' : 'Reborn'

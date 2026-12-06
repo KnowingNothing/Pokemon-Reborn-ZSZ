@@ -68,6 +68,10 @@ module Azure
             tiles.size==w*h && /\A[01]*\z/.match?(tiles)
         end
         raise '无法识别探索记录' unless valid
+        berth=chart['mooring']
+        @mooring=berth if berth.is_a?(Array) && berth.size==2 &&
+          berth.all? { |c| c.is_a?(Numeric) && c.finite? && c.between?(0,320) } &&
+          City.area(*berth)<17
         @guided=chart['guided']==true
         xy=chart['marker']
         @marker=xy if xy.is_a?(Array) && xy.size==2 && xy.all? { |u| u.is_a?(Integer) } &&
@@ -99,6 +103,8 @@ module Azure
       end
       def routes(z=zone); GATES[z]; end
       def barrier(z,dest)
+        return '塔下的门还没打开。去码头读家书，再去听南音。' if dest==18 && !done?(:banyan)
+        return '护送居民期间不能离开重生市。' if dest==17 && step==:quay
         return '旧线入口封闭，等学校查明路线后再来。' if dest==8 && !done?(:arch)
         if dest==15 && ready_keys!=3
           return "三线校时仪  #{ready_keys} / 3。去北货场、潮汐岛和森林寻找停摆的钟。"
@@ -109,7 +115,7 @@ module Azure
       end
       def next_exit
         finish=world.zone(*destination)
-        key=[zone,finish,done?(:arch),ready_keys,done?(:ferryman)]
+        key=[zone,finish,done?(:arch),ready_keys,done?(:ferryman),done?(:banyan),step==:quay]
         return @via if @route_key==key
         @via=nil;@route_key=key
         return if finish==zone
@@ -138,6 +144,9 @@ module Azure
         @saving=true
       end
       def entry_name(dest)
+        return '塔下的门' if dest==18
+        return '乘回潮去泉州' if dest==17 && zone==4
+        return '回珊瑚港' if dest==4 && zone==17
         return '旧拱门' if dest==8
         return '林中的门' if dest==15 && !beacons.include?(15)
         return '搭船去潮汐岛' if dest==10
@@ -149,6 +158,9 @@ module Azure
       def crossing(to)
         locked=barrier(zone,to)
         return say(locked,4) if locked
+        @mooring=[hero.x,hero.y] if to==17 && !abroad?
+        @mooring=nil if to<17
+        clear_marker if (abroad? != (to>=17)) && pin && pin!=to
         x,y=GATES[to].fetch(zone)
         # Crossing to a neighbour is walking. No supply or health reset.
         @wild.each { |w| reset_wild(w) if w.aggro }
@@ -171,6 +183,7 @@ module Azure
       def land(i)
         super
         @wanted=@walking=@battle_key=@ally=@surge=nil
+        @mooring=nil if i<17
         @entered=time
         stage_escort if step==:quay
         discover

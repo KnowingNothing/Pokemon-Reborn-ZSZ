@@ -3,7 +3,7 @@ module Azure
     attr_reader :local_chart
     def open_atlas(local)
       @local_chart=local
-      menu(:map,local ? game.zone : City.outer(game.zone))
+      menu(:map,local ? game.zone : (game.abroad? ? 4 : City.outer(game.zone)))
     end
     def focus_room
       @index=game.zone if City.outer(game.zone)==index
@@ -22,8 +22,10 @@ module Azure
       @index=best if (u-x)*dx+(v-y)*dy>0
     end
     def atlas_input(back,enter,dx,dy)
-      return resume if back || (tap(:M) && !local_chart) || (tap(:X) && local_chart)
-      if tap(:TAB) || tap(:X) || tap(:M) || @click==:atlas_toggle
+      return open_world if tap(:M) || @click==:world
+      return resume if back || (tap(:B) && !local_chart) || (tap(:X) && local_chart)
+      if tap(:TAB) || tap(:B) || tap(:X) || @click==:atlas_toggle
+        return open_world if index>=17
         if local_chart
           @index=City.outer(index);@local_chart=false
         else
@@ -77,10 +79,15 @@ module Azure
       col=@g.task==0 ? GOLD : AQUA
       head=@g.task==0 ? (@g.done?(:home) ? '卷一完' : @g.chapter) : '街坊委托'
       mark(:gem,x+25,y+30,15,16,col,UI+6)
+      head=@g.tide_header if @g.abroad?
       label(x+44,y+30,head,18,col,:left,UI+6,true)
       label(x+280,y+30,'N  案件簿',16,MUTE,:right)
       label(x+19,y+71,@g.objective_text,20,WHITE,:left,UI+6,true)
-      if City::PADS[@g.step] && @g.hero.at(*@g.location(@g.step))<6 && !@g.battle?
+      if @g.second_voice? && @g.hero.at(*City::POINT[:sun])<7
+        panel(W/2-244,26,488,76,NIGHT,EDGE)
+        label(W/2,55,'林舟踩金环，按 F 让伙伴守青环',20,WHITE,:center)
+        bar(W/2-211,82,422,6,@g.patience.to_f/1.3,AQUA)
+      elsif City::PADS[@g.step] && @g.hero.at(*@g.location(@g.step))<6 && !@g.battle?
         panel(W/2-266,26,532,76,NIGHT,EDGE)
         label(W/2,55,'右键指挥伙伴踩青色圆环，自己站在金色圆环内',20,WHITE,:center)
         bar(W/2-235,82,470,6,@g.charge,AQUA)
@@ -92,8 +99,13 @@ module Azure
       panel(x,y,268,103,INK,button(:map,x,y,268,103) ? WHITE : EDGE,UI,240)
       mark(:compass,x+50,y+51,66,66,@g.guided ? GOLD : AQUA,UI+2,219)
       label(x+93,y+32,@g.region,22,WHITE,:left,UI+4,true)
-      label(x+94,y+70,'M 地区    X 街区',18,MUTE)
+      label(x+94,y+70,'M 世界    X 街区',18,MUTE)
       button(:streetmap,x+174,y+46,94,56)
+      if (place=@scene.new_port)
+        panel(x,133,268,40,INK,GOLD,UI,242,13)
+        label(x+134,153,'雾散了   ·   '+place.name.split(' · ').last,17,GOLD,:center,UI+3,true)
+        button([:reach,place.key],x,133,268,40)
+      end
       unless @g.battle? || @g.free?
         a=@g.hero
         goal=@g.waypoint
@@ -131,6 +143,8 @@ module Azure
     end
     GEM_TONES=[0xffc36a,0x95e3f7,0xffad79,0xd7b3fe,0x82deed,0xcdbaff,0x80cae8,0xffb087,0x9cddd8,0x9ce49e,0x98dffd]
     GEM_TONES[16]=0xc9eaff
+    GEM_TONES[17]=0xffbb80
+    GEM_TONES[18]=0xe1c7ff
     TAGLINES=[
       '从车站北上通往货场，南面的老街藏着电系道馆和一处废渡口。',
       '跨过石桥登上长阶，就是联盟大厅。诊疗站在西岸凉亭。',
@@ -156,8 +170,9 @@ module Azure
       label(118,59,title,34,WHITE,:left,z+4,true)
       label(412,61,local ? '街区详图' : '地 区 总 图',18,GOLD,:left,z+4)
       finds=City::SITES.keys.count { |k| @g.inspected?(k) }
-      label(826,57,"探访   #{@g.beacons.length} / #{City::LOC.size}     ·     发现   #{finds} / #{City::SITES.size}",19,WHITE,:center,z+4)
-      pill_map(:atlas_toggle,1062,34,210,local ? 'Tab  地区总图' : 'Tab  街区详图')
+      label(715,57,"探访   #{@g.beacons.length} / #{City::LOC.size}     ·     发现   #{finds} / #{City::SITES.size}",19,WHITE,:center,z+4)
+      pill_map(:world,915,34,137,'M   世界')
+      pill_map(:atlas_toggle,1062,34,210,local ? (idx>=17 ? 'Tab  世界' : 'Tab  地区总图') : 'Tab  街区详图')
       pill_map(:back,1283,34,120,'Esc 返回')
       box(26,92,W-52,1,EDGE,z+3)
       box(33,109,1026,686,GOLD,z+2)
@@ -196,7 +211,9 @@ module Azure
         label(x,617,@g.free? ? '自由探索' : "当前目标    #{dest}",18,GOLD,:left,z+5)
       end
       choice(:pin,x,660,314,55,'回车    指路到此',false)
-      if @g.can_travel?(here)
+      if idx>=17
+        pill_map(:world,x,739,314,'M    通过世界地图远行')
+      elsif @g.can_travel?(here)
         choice(:travel,x,728,314,64,"F    前往#{City::STOPS[here]}",true)
       else
         msg=@g.step==:quay ? '护送居民时需步行。' : (@g.battle? ? '交战中无法旅行。' : '到访后可在此快速旅行。')
@@ -277,6 +294,12 @@ module Azure
       end
       box(x,403,314,1,EDGE,z)
       label(x,445,'调查过的地点可点击指路',17,MUTE,:left,z)
+      if idx>=17
+        label(x,495,'间章   ·   门外的人',20,GOLD,:left,z,true)
+        line=@g.tides ? City::BEATS[@g.tides][3] : '已完结。可回访神殿与南音馆。'
+        label(x,551,line,18,WHITE,:left,z)
+        return
+      end
       label(x,495,"校时仪    #{@g.ready_keys} / 3",20,GOLD,:left,z,true)
       City::CLOCK_KEYS.each_with_index do |id,k|
         typ=City::ASPECTS[id];u=x+24+k*62
@@ -335,6 +358,7 @@ module Azure
         u,v=xy.call(*pt)
         col=@g.barrier(idx,dest) ? EDGE : AQUA
         name=dest==15 && !@g.beacons.include?(15) ? '林中的门' : City::DISTRICTS[dest]
+        name='塔下的门' if dest==18 && !@g.done?(:banyan)
         name='旧拱门' if dest==8
         sign=v<177 ? v+36 : v-36
         # Two western quay exits on the same shore: make room for both.
