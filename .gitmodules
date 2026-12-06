@@ -1,0 +1,4 @@
+[submodule "engine"]
+	path = engine
+	url = https://github.com/enumag/mkxp-z.git
+	shallow = true

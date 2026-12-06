@@ -1,0 +1,103 @@
+"""Import a trusted local release and apply public deltas to disposable copies."""
+from pathlib import Path, PurePosixPath
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / "local"
+RUBY = ["/usr/bin/ruby", "-EUTF-8", ROOT / "tools/project_data.rb"]
+VERSION = "19.5.43"
+ENGINE = "3d0f53b"
+DEFAULT_APP = Path.home() / "Applications/宝可梦 重生.app"
+GAME_FILES = ("Game.ini", "mkxp.json", "Readme.txt", "Modding.txt", "cacert.pem",
+              "rebornmap.png", "Scripts", "Data", "Graphics", "Audio", "Fonts", "gems")
+RUNTIME = ("Frameworks", "MacOS", "Resources", "Info.plist", "PkgInfo")
+
+def clone(src, dst):
+    if dst.exists() or dst.is_symlink():
+        raise ValueError("目标已存在 " + str(dst))
+    # cp -c uses independent copy-on-write files on the same APFS volume.
+    # Fall back to a normal copy when the source is on a different device.
+    same_volume = src.stat().st_dev == dst.parent.stat().st_dev
+    subprocess.run(["/bin/cp", "-cRp" if same_volume else "-Rp", src, dst], check=True)
+
+def setup(app, build_root):
+    if LOCAL.exists() or LOCAL.is_symlink():
+        raise ValueError("local 已存在。为保护本地文件，导入已取消。")
+    contents = app.expanduser().resolve() / "Contents"
+    source = contents / "Game"
+    bootstrap = source / "Scripts/Reborn/Bootstrap.rb"
+    if not bootstrap.is_file():
+        raise ValueError("找不到游戏。请运行 ./dev setup --app '/路径/Reborn.app'")
+    version = re.search(r"""^GAMEVERSION\s*=\s*["']([^"']+)["']""", bootstrap.read_text(), re.M)
+    if not version or version.group(1) != VERSION:
+        raise ValueError(f"需要 Mac 版 {VERSION} 的发行包。")
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    if not str(info.get("GIT_COMMIT_HASH", "")).startswith(ENGINE):
+        raise ValueError(f"需要使用 {ENGINE} 引擎的 Mac 发行包。")
+    if (source / "dev_guard.rb").exists():
+        raise ValueError("请导入发行包，不要用生成的开发版作为基础。")
+    zh = source / "patch/Data/reborn_zh.dat"
+    if zh.is_file() and not (source / "Fonts/RebornHan.ttf").is_file():
+        raise ValueError("本地简中包缺少 Reborn Han 字体。")
+    with tempfile.TemporaryDirectory(dir=build_root, prefix="import-") as temp:
+        base = Path(temp) / "local"
+        for sub in ("native","game/patch/Mods","game/patch/Data","world","zh/maps","tools"):
+            (base / sub).mkdir(parents=True, exist_ok=True)
+        for name in GAME_FILES:
+            clone(source / name, base / "game" / name)
+        for name in RUNTIME:
+            clone(contents / name, base / "native" / name)
+        if zh.is_file():
+            clone(zh, base / "game/patch/Data/reborn_zh.dat")
+        subprocess.run([*RUBY, "export"], check=True, cwd=base)
+        base.rename(LOCAL)
+    print("本地导入完成。语言为" + ("简体中文。" if zh.is_file() else "英文。"), flush=True)
+
+def apply_patchfile(inputs, patch):
+    # Don't let git apply find the outer repository or silently skip hunks.
+    env = {k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
+    env['GIT_CEILING_DIRECTORIES'] = str(inputs.parent)
+    cmd = ['/usr/bin/git', 'apply']
+    opts = {'cwd':inputs, 'check':True, 'env':env}
+    data = patch.read_bytes()
+    if re.search(rb'^(?:rename |copy |(?:new|deleted) file mode 120000|old mode |new mode |GIT binary patch)', data, re.M):
+        raise ValueError("补丁只能更改普通源码文件 " + patch.name)
+    stats = subprocess.run([*cmd,'--numstat','-z','-'],input=data,stdout=subprocess.PIPE,**opts)
+    paths = [rec.split(b'\t',2)[-1].decode() for rec in stats.stdout.split(b'\0') if rec]
+    if not paths:
+        raise ValueError("补丁为空 " + patch.name)
+    for name in paths:
+        p = PurePosixPath(name)
+        valid = (name == 'game/boot.rb' or
+                 (name.startswith('game/Scripts/') and p.suffix == '.rb') or
+                 (name.startswith(('world/', 'zh/')) and p.suffix == '.json'))
+        if not valid or p.is_absolute() or any(k.startswith('.') for k in p.parts):
+            raise ValueError("补丁目标不受支持 " + name)
+    subprocess.run([*cmd,'--check','-'],input=data,**opts)
+    subprocess.run([*cmd,'-'],input=data,**opts)
+
+def stage_inputs(stage, fixture=False):
+    inputs = stage / 'inputs'
+    inputs.mkdir()
+    patches = sorted((ROOT / 'patches').glob('*.patch'))
+    game = inputs / 'game'
+    clone(LOCAL / 'game', game)
+    if patches or fixture:
+        for name in ('world','zh'):
+            clone(LOCAL / name, inputs / name)
+        for patch in patches:
+            apply_patchfile(inputs,patch)
+        data = inputs
+    else:
+        data = LOCAL
+    has_chinese = (game / 'patch/Data/reborn_zh.dat').is_file()
+    for mod in sorted((ROOT / 'mods').glob('*.rb')):
+        if mod.name == 'local_zh.rb' and not has_chinese:
+            continue
+        shutil.copyfile(mod, game / 'patch/Mods' / mod.name)
+    return game, data / 'world', data / 'zh', has_chinese

@@ -1,0 +1,247 @@
+#!/usr/bin/python3
+"""Local macOS builder. Game logic runs in mkxp-z's Ruby, not in system Ruby."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from tools.workspace import ROOT, LOCAL, DEFAULT_APP, RUBY, clone, setup, stage_inputs
+BUILD = ROOT / 'build'
+TOOLS = ROOT / 'tools'
+APP = '宝可梦 重生 ZSZ 开发版.app'
+BUNDLE = 'local.games.reborn.zsz.dev'
+PROFILE = 'Pokemon Reborn ZSZ Dev'
+FIRST = r"Station master here.\nWe've got your boarding passes."
+TEST_EN = 'Station master here. Welcome to the Reborn test train!'
+TEST_ZH = '站长：欢迎搭乘重生号测试列车！'
+# Official data tables aren't loaded as ordinary scripts. Group shared dependencies.
+TABLES = {
+    'mapconnections.rb': 'connections', 'montext.rb': 'species',
+    'movetext.rb': 'moves', 'itemtext.rb': 'items', 'abiltext.rb': 'abilities',
+    'enctext.rb': 'maps', 'metatext.rb': 'maps metadata',
+    'ttypetext.rb': 'classes', 'trainertext.rb': 'trainers',
+    'fieldtext.rb': 'fields notes', 'typetext.rb': 'types',
+    'naturetext.rb': 'natures', 'BossInfo.rb': 'bosses', 'townmap.rb': 'town',
+    'btpokemon.rb': 'tower', 'bttrainers.rb': 'tower', 'FieldNoteCompiler.rb': 'notes',
+}
+ALL_GROUPS = set(' '.join(TABLES.values()).split())
+
+def call(*args, **opts):
+    subprocess.run([str(v) for v in args], check=True, **opts)
+
+def dump(file, obj):
+    file.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+def read(file):
+    return json.loads(file.read_text(encoding='utf-8'))
+
+def changes(game):
+    base = read(LOCAL / 'tools/baseline.json')['scripts']
+    groups = set()
+    for file, digest in base.items():
+        path = game / file
+        if not path.is_file():
+            raise ValueError('缺少脚本 ' + file)
+        if hashlib.sha256(path.read_bytes()).hexdigest() == digest:
+            continue
+        groups.update(TABLES.get(path.name, '').split())
+        if path.name in ('DataObjects.rb', 'DataObjects - Compilers.rb'):
+            groups.update(ALL_GROUPS)
+    return groups
+
+def configure(app, inputs):
+    contents = app / 'Contents'
+    app.mkdir()
+    clone(LOCAL / 'native', contents)
+    game = contents / 'Game'
+    inputs.rename(game)
+    if (game / 'Save Data').exists():
+        raise ValueError('请先移走源目录中的 Save Data。开发版使用独立存档。')
+    info = contents / 'Info.plist'
+    cfg = plistlib.loads(info.read_bytes())
+    cfg.update(CFBundleIdentifier=BUNDLE, CFBundleName=app.stem, CFBundleDisplayName=app.stem,
+               CFBundleGetInfoString='Pokémon Reborn 19.5.43 · 本地开发版')
+    info.write_bytes(plistlib.dumps(cfg))
+    cfg_file = game / 'mkxp.json'
+    # Release config is JSON with trailing commas.
+    cfg = json.loads(re.sub(r',\s*([}\]])', r'\1', cfg_file.read_text()))
+    cfg.update(dataPathApp=PROFILE, dataPathOrg='.', gameFolder='', debugMode=False,
+               manualFolderSelect=False, allowSymlinks=False)
+    dump(cfg_file, cfg)
+    ini = game / 'Game.ini'
+    ini.write_text(re.sub(r'(?m)^Title=.*$', 'Title=' + PROFILE, ini.read_text()))
+    shutil.copyfile(TOOLS / 'dev_guard.rb', game / 'dev_guard.rb')
+    return game
+
+def stage_fixture(game, world, zh, chinese):
+    # Work only with disposable copies, even if the test fails.
+    file = world / 'Map051.json'
+    obj = read(file)
+    commands = (cmd for ev in obj['events'].values() for page in ev['pages'] for cmd in page['list'])
+    matches = [c for c in commands if c['code'] == 101 and c['parameters'] == [FIRST]]
+    if len(matches) != 1:
+        raise ValueError('开场事件已经更改。请调整 dev 中的 FIRST 和测试用例。')
+    matches[0]['parameters'][0] = TEST_EN
+    dump(file, obj)
+    if chinese:
+        file = zh / 'maps' / 'Map051.json'
+        catalogue = read(file)
+        catalogue[TEST_EN] = TEST_ZH
+        dump(file, catalogue)
+    file = game / 'Scripts/Reborn/movetext.rb'
+    contents = file.read_text()
+    m = re.search(r':SCRATCH\s*=>\s*\{[^}]*?:basedamage\s*=>\s*(\d+)', contents)
+    if not m:
+        raise ValueError('找不到抓的基础威力，请调整测试用例。')
+    power = int(m.group(1)) + 1
+    file.write_text(contents[:m.start(1)] + str(power) + contents[m.end(1):])
+    return power
+
+def engine_task(app, task, groups=None, debug=False):
+    stage = app.parent
+    game = app / 'Contents/Game'
+    profile = stage / 'profile'
+    profile.mkdir(exist_ok=True)
+    dump(stage / 'job.json', {'task':task, 'groups':sorted(groups or [])})
+    result = stage / 'result.json'
+    if result.exists():
+        result.unlink()
+    guard, hook = game / 'dev_task_guard.rb', game / 'patch/Mods/zzzz_developer_task.rb'
+    if guard.exists() or hook.exists():
+        raise ValueError('临时测试文件与已有文件重名。')
+    shutil.copyfile(TOOLS / 'dev_task_guard.rb', guard)
+    shutil.copyfile(TOOLS / 'native_task.rb', hook)
+    log = BUILD / (task + '.log')
+    cmd = [str(app / 'Contents/MacOS/Z-universal')] + (['debug'] if debug else [])
+    try:
+        with log.open('wb') as stream:
+            proc = subprocess.Popen(cmd,cwd=game,stdout=stream,stderr=subprocess.STDOUT)
+            started = time.monotonic()
+            try:
+                while proc.poll() is None:
+                    err = profile / 'errorlog.txt'
+                    if err.exists():
+                        raise ValueError(err.read_text(errors='replace')[-1500:])
+                    if time.monotonic()-started > 90:
+                        raise ValueError('引擎测试超时，请查看 ' + str(log))
+                    time.sleep(0.2)
+                if proc.returncode != 0 or not result.is_file():
+                    raise ValueError(f'{task} 未完成，请查看 {log}')
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        return read(result)
+    finally:
+        guard.unlink()
+        hook.unlink()
+
+def publish_build(app):
+    # Only replace an intact, generated dev build. Refuse to remove user edits.
+    dst = BUILD / APP
+    backup = app.parent / 'previous.app'
+    if dst.exists():
+        info = plistlib.loads((dst/'Contents/Info.plist').read_bytes())
+        if dst.is_symlink() or info.get('CFBundleIdentifier') != BUNDLE or (dst/'Contents/Game/Save Data').exists():
+            raise ValueError('目标中包含其他应用或存档，请先移走它。')
+        try:
+            call('/usr/bin/codesign','--verify','--deep','--strict',dst)
+        except subprocess.CalledProcessError:
+            raise ValueError('已有构建被修改，已保留。请先移走它，再重新构建。')
+        dst.rename(backup)
+    try:
+        app.rename(dst)
+    except OSError:
+        if backup.exists(): backup.rename(dst)
+        raise
+    print('Mac 开发版已就绪', dst, flush=True)
+    return dst
+
+def build(command, all_data=False, debug=False, probe=False):
+    with tempfile.TemporaryDirectory(dir=BUILD, prefix='stage-') as temp:
+        stage = Path(temp)
+        app = stage / APP
+        is_test = command == 'test'
+        source, world, zh, chinese = stage_inputs(stage,fixture=is_test)
+        if command == 'check':
+            call(*RUBY,'check',world,zh,cwd=LOCAL)
+            return
+        game = configure(app,source)
+        if is_test:
+            power = stage_fixture(game,world,zh,chinese)
+        call(*RUBY, 'build', game, world, zh,cwd=LOCAL)
+        groups = ALL_GROUPS if all_data else changes(game)
+        if groups:
+            print('正在编译数据', ', '.join(sorted(groups)),flush=True)
+            report = engine_task(app, 'compile', groups)
+            if set(report['groups']) != groups:
+                raise ValueError('编译结果与指定数据表不一致。')
+        if is_test:
+            report = engine_task(app,'test',debug=debug)
+            expected = {'dialogue':TEST_ZH if chinese else TEST_EN, 'map':51, 'scratch':power, 'debug':debug}
+            if any(report.get(k) != v for k,v in expected.items()):
+                raise ValueError(f'实机结果与预期不一致 {report}')
+            if Path(report['profile']).resolve() != stage/'profile':
+                raise ValueError('测试存档目录有误。')
+            shutil.copyfile(stage / 'scene.png', BUILD / 'test.png')
+            dump(BUILD / 'test-result.json', report)
+            print(f"通过测试。地图 51 显示「{report['dialogue']}」，抓的测试威力为 {power}。")
+            print('截图保存在 build/test.png。测试用的源码、改动和存档已隔离。')
+            return
+        if probe:
+            print('正在用临时存档验证开场。', flush=True)
+            report = engine_task(app,'probe')
+            if report['map'] != 51 or not report['dialogue']:
+                raise ValueError('开发版没有到达初始车站。')
+            shutil.copyfile(stage / 'scene.png', BUILD / 'probe.png')
+            dump(BUILD / 'probe-result.json', report)
+            print(f"当前开场「{report['dialogue']}」，抓的威力为 {report['scratch']}。")
+        call('/usr/bin/codesign','--force','--deep','--sign','-',app)
+        call('/usr/bin/codesign','--verify','--deep','--strict',app)
+        return publish_build(app)
+
+def main():
+    os.chdir(ROOT)
+    parser = argparse.ArgumentParser(description='构建并运行本地《重生》开发版')
+    parser.add_argument('command',choices=['setup','build','run','debug','check','test'],nargs='?',default='run')
+    parser.add_argument('--all-data',action='store_true',help='编译全部玩法数据表')
+    parser.add_argument('--debug-test',action='store_true',help='测试调试入口')
+    parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测当前开场剧情')
+    parser.add_argument('--app',type=Path,help='setup 要导入的 Mac 发行包路径')
+    args = parser.parse_args()
+    if args.app and args.command != 'setup':
+        parser.error('--app 仅用于 setup')
+    BUILD.mkdir(exist_ok=True)
+    if BUILD.is_symlink():
+        raise ValueError('build 不能是符号链接')
+    with (BUILD / '.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('开发版正在使用。请先关闭它。')
+        if args.command == 'setup':
+            setup(args.app or DEFAULT_APP,BUILD)
+            return
+        if LOCAL.is_symlink() or not (LOCAL / 'tools/baseline.json').is_file():
+            raise ValueError("缺少原版资源。请先运行 ./dev setup --app '/路径/Reborn.app'")
+        app = build(args.command,args.all_data,args.debug_test,args.probe)
+        if args.command in ('run','debug'):
+            cmd = ['/usr/bin/open','-W',app]
+            if args.command == 'debug':
+                cmd.extend(['--args','debug'])
+            call(*cmd)
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        sys.exit('构建未完成。' + str(e))

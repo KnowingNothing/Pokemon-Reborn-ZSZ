@@ -1,0 +1,19 @@
+# Never track the imported game, original data, generated apps, or save files.
+/local/
+/build/
+/game/
+/world/
+/zh/
+/native/
+/tools/baseline.json
+*.app/
+*.dat
+*.rxdata
+*.sav
+*.log
+Save Data/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*

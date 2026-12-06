@@ -1,0 +1,94 @@
+# Temporary harness loaded by the real Ruby 3.1 embedded in the engine.
+# This script is removed before the normal development app is signed.
+require 'json'
+module RebornTask
+  JOB = JSON.parse(File.read(File.join(STAGING, 'job.json')))
+  def self.finish(extra={})
+    report = {task:JOB.fetch('task'), ruby:RUBY_VERSION, platform:RUBY_PLATFORM,
+              game:GAMEVERSION, debug:!!$DEBUG, scratch:$cache.moves[:SCRATCH].basedamage}
+    File.write(File.join(STAGING, 'result.json'),JSON.generate(report.merge(extra)))
+    STDOUT.flush
+    exit! 0
+  end
+  class << self
+    attr_accessor :frames, :inside, :text
+  end
+  self.frames = 0
+  self.inside = 0
+
+  module QuietProfile
+    def initialize
+      super
+      @volume = 0
+      @sevolume = 0
+      @discordRPC = 0
+    end
+  end
+  module Confirm
+    def trigger?(button)
+      return true if button == Input::C && RebornTask.inside == 0 && RebornTask.frames % 12 == 0
+      super
+    end
+  end
+  module FirstMessage
+    def pbMessageDisplay(win, message, *args, **kwargs, &block)
+      if $game_map && $game_map.map_id == 51
+        RebornTask.text = message.sub(/[\x01\s]+\z/,'')
+        RebornTask.inside = 1
+      end
+      super
+    end
+  end
+  module Frame
+    def update
+      super
+      RebornTask.frames += 1
+      if RebornTask.inside > 0
+        RebornTask.inside += 1
+        if RebornTask.inside == 48
+          bmp = Graphics.snap_to_bitmap
+          bmp.to_file(File.join(RebornTask::STAGING,'scene.png'))
+          bmp.dispose
+          RebornTask.finish(map: $game_map.map_id, dialogue: RebornTask.text,
+            action:getMoveName(:SCRATCH), profile:RTP.getSaveFolder, first:_INTL("New Game"))
+        end
+      end
+      raise 'First map did not load' if RebornTask.frames > 650
+    end
+  end
+end
+raise 'Unsafe test profile' unless File.realpath(RTP.getSaveFolder) == RebornTask::PROFILE
+raise 'Updater is active' if Updater.shouldUseBuiltInUpdater?
+
+if RebornTask::JOB.fetch('task') == 'compile'
+  # One group for each related set of data tables. Never overwrite messages.dat
+  # or regenerate animations from the unavailable original animation project.
+  def cprint(value)
+    puts value.strip if value.start_with?('Saved')
+  end
+  tasks = RebornTask::JOB.fetch('groups')
+  compileConnections if tasks.include?('connections')
+  compileTypes if tasks.include?('types')
+  compileMons if tasks.include?('species')
+  compileMoves if tasks.include?('moves')
+  compileItems if tasks.include?('items')
+  compileAbilities if tasks.include?('abilities')
+  compileMapData if tasks.include?('maps')
+  compileMetadata if tasks.include?('metadata')
+  compileFields if tasks.include?('fields')
+  compileTrainerTypes if tasks.include?('classes')
+  compileNatures if tasks.include?('natures')
+  $cache = Cache_Game.new
+  compileTrainers if tasks.include?('trainers')
+  compileBosses if tasks.include?('bosses')
+  compileTownMap if tasks.include?('town')
+  compileBTData if tasks.include?('tower')
+  compileFieldNotes if tasks.include?('notes')
+  $cache = Cache_Game.new
+  RebornTask.finish(groups:tasks)
+else
+  PokemonOptions.prepend(RebornTask::QuietProfile)
+  Kernel.singleton_class.prepend(RebornTask::FirstMessage)
+  Graphics.singleton_class.prepend(RebornTask::Frame)
+  Input.singleton_class.prepend(RebornTask::Confirm)
+end
