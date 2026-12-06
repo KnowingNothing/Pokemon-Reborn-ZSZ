@@ -86,6 +86,30 @@ if RebornTask::JOB.fetch('task') == 'compile'
   compileFieldNotes if tasks.include?('notes')
   $cache = Cache_Game.new
   RebornTask.finish(groups:tasks)
+elsif RebornTask::JOB.fetch('task').start_with?('close-')
+  module RebornTask::Close
+    def poll
+      super
+      @click=nil
+      @count=(@count||0)+1
+      scenario=RebornTask::JOB['task'].split('-').last
+      @click=:city if @count==3 && scenario!='title'
+      @click=:advance if scenario=='dialogue' && @count==6
+      if @count==10
+        if scenario=='play'
+          game.complete while game.event
+          resume
+          game.avatar=2 # deliberately dirty, no periodic save before close
+        end
+        raise "Wrong scene #{mode}" unless mode.to_s==scenario
+        path=File.join(RebornTask::STAGING,'result.json')
+        File.write(path,JSON.generate(mode:mode,profile:RTP.getSaveFolder))
+        require File.join(RebornTask::STAGING,'window_close.bundle')
+      end
+    end
+  end
+  Azure::Scene.prepend(RebornTask::Close)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
 elsif RebornTask::JOB.fetch('task') == 'city'
   load File.join(RebornTask::STAGING, 'city_probe.rb')
   Azure::Scene.prepend(RebornTask::CityDriver)

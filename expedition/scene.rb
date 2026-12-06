@@ -52,10 +52,15 @@ module Azure
       @canvas.dispose if @canvas
       Audio.bgm_stop
       $ResizeFactorMul,$ResizeOffsetX,$ResizeOffsetY,rate,cursor=previous
-      Graphics.frame_rate=rate
-      Graphics.show_cursor=cursor
-      System.set_window_title(GAMETITLE)
-      pbSetResizeFactor($Settings.screensize)
+      # On a window-close SystemExit the SDL event loop has stopped. A
+      # resize/center request would spin forever waiting for that loop.
+      # Only restore window geometry for the live hand-off to stock Reborn.
+      if !$! && $scene && !$scene.equal?(self)
+        Graphics.frame_rate=rate
+        Graphics.show_cursor=cursor
+        System.set_window_title(GAMETITLE)
+        pbSetResizeFactor($Settings.screensize)
+      end
     end
     def elapsed
       now=Process.clock_gettime(Process::CLOCK_MONOTONIC)
