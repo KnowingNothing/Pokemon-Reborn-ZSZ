@@ -86,7 +86,19 @@ if RebornTask::JOB.fetch('task') == 'compile'
   compileFieldNotes if tasks.include?('notes')
   $cache = Cache_Game.new
   RebornTask.finish(groups:tasks)
+elsif RebornTask::JOB.fetch('task') == 'field'
+  load File.join(RebornTask::STAGING, 'field_probe.rb')
+  Azure::Scene.prepend(RebornTask::IslandDriver)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
 else
+  # Exercise the real new-mode selector and switch to stock Reborn.
+  module RebornTask::ChooseClassic
+    def poll
+      super
+      @click=:classic
+    end
+  end
+  Azure::Scene.prepend(RebornTask::ChooseClassic)
   PokemonOptions.prepend(RebornTask::QuietProfile)
   Kernel.singleton_class.prepend(RebornTask::FirstMessage)
   Graphics.singleton_class.prepend(RebornTask::Frame)

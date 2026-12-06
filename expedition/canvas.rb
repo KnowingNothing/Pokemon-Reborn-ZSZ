@@ -1,0 +1,197 @@
+module Azure
+  W,H = 1440,864
+  # One sprite pool, a bounded cache for labels and a small LRU for map
+  # textures. Immutable UI art is rasterized once; animations move sprites.
+  class Canvas
+    INK=0x0e2633
+    PANEL=0x142f3b
+    EDGE=0x598187
+    WHITE=0xfff9eb
+    MUTE=0xc0d9d4
+    GOLD=0xffdb83
+    AQUA=0x78ecd2
+    RED=0xff7059
+    UI=70_000
+    MENU=80_000
+    GLYPHS=(TYPES.keys+%i[disc glow ring field target spark arrow alarm lane arc streak gust petal
+                            gem compass feather shade trainer pin heart shine]).each_with_index.to_h
+    attr_reader :buttons
+
+    def initialize
+      @viewport=Viewport.new(0,0,W,H)
+      @viewport.z=400_001
+      @pool=[]; @buttons=[]
+      @files={}; @chunks={}; @labels={}; @plates={}
+      @walkers={}
+      @marks=file("Expedition/art/marks")
+      @white=Bitmap.new(4,4)
+      @white.fill_rect(0,0,4,4,Color.new(255,255,255))
+      local=File.exist?('Fonts/RebornHan.ttf')
+      @font=local ? 'Reborn Han' : 'Hiragino Sans GB'
+      @em=local ? 1.536 : 1.0
+    end
+    def dispose
+      @pool.each(&:dispose)
+      [@files,@chunks,@labels,@plates,@walkers].each { |d| d.each_value(&:dispose) }
+      @white.dispose
+      @viewport.dispose
+    end
+    def file(name)
+      @files[name] ||= Bitmap.new(name+'.png')
+    end
+    def chunk(i,j)
+      name="#{i}_#{j}"
+      @chunks[name]=@chunks.delete(name) || Bitmap.new("Expedition/land/#{name}.png")
+    end
+    def draw(scene)
+      @next=0
+      @scene=scene; @g=scene.game; @clock=scene.clock
+      @buttons.clear
+      if scene.mode==:title
+        title
+      else
+        landscape
+        if scene.mode==:play
+          hud
+        else
+          box(0,0,W,H,INK,MENU,208)
+          case scene.mode
+          when :map then chart
+          when :party then team
+          when :pause then pause
+          end
+        end
+      end
+      if scene.error
+        panel(250,85,940,56,INK,RED,MENU+300)
+        label(W/2,113,scene.error,22,WHITE,:center,MENU+301)
+      end
+      (@next...@pool.size).each { |i| @pool[i].visible=false }
+      @chunks.shift.last.dispose while @chunks.size>28
+      @labels.shift.last.dispose while @labels.size>410
+      @plates.shift.last.dispose while @plates.size>160
+    end
+    def put(b,x,y,w,h,z,rect=nil,tint=nil,alpha=255,rot=0,add=false)
+      return if alpha<=0 || w<=0 || h<=0
+      s=@pool[@next] ||= Sprite.new(@viewport)
+      @next+=1
+      s.visible=true
+      s.bitmap=b unless s.bitmap.equal?(b)
+      if rect
+        rx,ry,sw,sh=rect
+      else
+        rx=ry=0; sw=b.width; sh=b.height
+      end
+      s.src_rect.set(rx,ry,sw,sh)
+      s.ox=sw/2; s.oy=sh/2
+      s.zoom_x=w.to_f/sw; s.zoom_y=h.to_f/sh
+      s.x=x.round; s.y=y.round; s.z=z.to_i
+      s.angle=rot
+      s.opacity=alpha.to_i.clamp(0,255)
+      s.blend_type=add ? 1 : 0
+      if tint
+        s.color.set(tint>>16,(tint>>8)&255,tint&255,255)
+      else
+        s.color.alpha=0
+      end
+      s
+    end
+    def mark(kind,x,y,w,h,c,z,alpha=255,rot=0,add=false)
+      n=GLYPHS.fetch(kind)
+      put(@marks,x,y,w,h,z,[n%6*256,n/6*256,256,256],c,alpha,rot,add)
+    end
+    def box(x,y,w,h,c,z=UI,alpha=255)
+      put(@white,x+w/2.0,y+h/2.0,w,h,z,nil,c,alpha)
+    end
+    def rgb(c)
+      Color.new(c>>16,(c>>8)&255,c&255,255)
+    end
+    def rounded(b,x,y,w,h,r,c)
+      q=rgb(c)
+      b.fill_rect(x,y+r,w,h-r*2,q)
+      r.times do |a|
+        inset=(r-Math.sqrt(r*r-(r-a-0.5)**2)).round
+        b.fill_rect(x+inset,y+a,w-inset*2,1,q)
+        b.fill_rect(x+inset,y+h-1-a,w-inset*2,1,q)
+      end
+    end
+    def panel(x,y,w,h,fill=PANEL,line=EDGE,z=UI,alpha=244,r=16)
+      key=[w,h,r,fill,line]
+      b=@plates.delete(key)
+      unless b
+        b=Bitmap.new(w,h)
+        rounded(b,0,0,w,h,r,line)
+        rounded(b,2,2,w-4,h-4,r-2,fill)
+      end
+      @plates[key]=b
+      put(b,x+w/2,y+h/2,w,h,z,nil,nil,alpha)
+    end
+    def label(x,y,str,size,c=WHITE,align=:left,z=UI+8,bold=false,stroke=false,alpha=255)
+      str=str.to_s
+      return if str.empty?
+      scale=[1.0,(size*@em)/95].max
+      key=[str,size,c,bold,stroke]
+      b=@labels.delete(key)
+      unless b
+        f=@white.font
+        f.name=@font; f.size=(size*@em/scale).round; f.bold=false
+        f.color=rgb(c)
+        f.shadow=false if f.respond_to?(:shadow=)
+        f.outline=stroke if f.respond_to?(:outline=)
+        f.out_color=rgb(INK) if f.respond_to?(:out_color=)
+        w,h=@white.text_size(str).width+12,(size*@em*1.5+10).ceil
+        b=Bitmap.new(w,h)
+        b.font=f
+        if stroke
+          b.font.color=rgb(INK)
+          [[-2,0],[2,0],[0,-2],[0,3]].each { |u,v| b.draw_text(5+u,v,w-6,h,str) }
+          b.font.color=rgb(c)
+        end
+        # SDL_ttf synthetic bold closes small Han counters. Add only a
+        # single pixel (two for the main title) of weight ourselves.
+        weight=bold ? (size>56 ? 2 : 1) : 0
+        (0..weight).each { |i| b.draw_text(5+i,0,w-6,h,str) }
+      end
+      @labels[key]=b
+      dx=align==:center ? 0 : (align==:right ? -1 : 1)*(b.width/2-5)
+      put(b,x+dx*scale,y,b.width*scale,b.height*scale,z,nil,nil,alpha)
+    end
+    def button(key,x,y,w,h)
+      @buttons << [key,x,y,w,h]
+      mx,my=@scene.mouse
+      mx>=x && mx<x+w && my>=y && my<y+h
+    end
+    def click(mx,my)
+      p=@buttons.reverse.find { |k,x,y,w,h| mx>=x && mx<x+w && my>=y && my<y+h }
+      p && p.first
+    end
+    def tag(x,y,key,z=UI+7,back=WHITE,w=32)
+      panel(x-w/2,y-15,w,30,back,back,z,255,8)
+      label(x,y,key,18,INK,:center,z+1,true)
+    end
+    def bar(x,y,w,h,rate,c,z=UI+5)
+      box(x,y,w,h,0x37515b,z)
+      box(x,y,(w*rate.clamp(0.0,1.0)).round,h,c,z+1)
+    end
+    def icon(id,x,y,d,z,hidden=false)
+      b=file("Graphics/Icons/"+id)
+      side=id.start_with?("item") ? 48 : 64
+      put(b,x,y,d,d,z,[0,0,side,side],hidden ? 0x577478 : nil)
+    end
+    def walker(name,dir,frame,x,y,scale,z,alpha=255)
+      b=file("Graphics/Characters/"+name)
+      frame_w,frame_h=b.width/4,b.height/4
+      if @g.contours
+        b=(@walkers[name] ||= Contours.walk_sheet(b))
+      end
+      w,h=b.width/4,b.height/4
+      put(b,x,y-frame_h*scale*0.46,frame_w*scale,frame_h*scale,z,[frame*w,dir*h,w,h],nil,alpha)
+    end
+    def world_point(x,y)
+      [@g.view_x+(x-W*0.5)/@cell,@g.view_y+(y-H*0.52)/@cell]
+    end
+    def sx(x); W*0.5+(x-@g.view_x)*@cell; end
+    def sy(y); H*0.52+(y-@g.view_y)*@cell; end
+    def degrees(u,v); -Math.atan2(v,u)*180/Math::PI; end
+  end
+end

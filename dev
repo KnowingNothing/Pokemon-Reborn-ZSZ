@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-from tools.workspace import ROOT, LOCAL, DEFAULT_APP, RUBY, clone, setup, stage_inputs
+from tools.workspace import ROOT, LOCAL, DEFAULT_APP, RUBY, clone, setup, stage_inputs, stage_island, bake_island
 BUILD = ROOT / 'build'
 TOOLS = ROOT / 'tools'
 APP = '宝可梦 重生 ZSZ 开发版.app'
@@ -176,6 +176,7 @@ def build(command, all_data=False, debug=False, probe=False):
             call(*RUBY,'check',world,zh,cwd=LOCAL)
             return
         game = configure(app,source)
+        stage_island(game)
         if is_test:
             power = stage_fixture(game,world,zh,chinese)
         call(*RUBY, 'build', game, world, zh,cwd=LOCAL)
@@ -197,6 +198,17 @@ def build(command, all_data=False, debug=False, probe=False):
             print(f"通过测试。地图 51 显示「{report['dialogue']}」，抓的测试威力为 {power}。")
             print('截图保存在 build/test.png。测试用的源码、改动和存档已隔离。')
             return
+        if command == 'field-test' or probe:
+            shutil.copyfile(TOOLS / 'field_probe.rb', stage / 'field_probe.rb')
+            report = engine_task(app,'field')
+            if Path(report['profile']).resolve() != stage/'profile':
+                raise ValueError('探险测试存档目录有误。')
+            for image in stage.glob('field-*.png'):
+                shutil.copyfile(image, BUILD / image.name)
+            dump(BUILD / 'field-result.json',report)
+            print('通过蔚蓝岛实机测试。', report, flush=True)
+            if command == 'field-test':
+                return
         if probe:
             print('正在用临时存档验证开场。', flush=True)
             report = engine_task(app,'probe')
@@ -212,7 +224,7 @@ def build(command, all_data=False, debug=False, probe=False):
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description='构建并运行本地《重生》开发版')
-    parser.add_argument('command',choices=['setup','build','run','debug','check','test'],nargs='?',default='run')
+    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit'],nargs='?',default='run')
     parser.add_argument('--all-data',action='store_true',help='编译全部玩法数据表')
     parser.add_argument('--debug-test',action='store_true',help='测试调试入口')
     parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测当前开场剧情')
@@ -228,6 +240,9 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('开发版正在使用。请先关闭它。')
+        if args.command == 'field-unit':
+            call('/usr/bin/ruby','-EUTF-8',ROOT / 'test/island_test.rb',bake_island()/'island.json')
+            return
         if args.command == 'setup':
             setup(args.app or DEFAULT_APP,BUILD)
             return

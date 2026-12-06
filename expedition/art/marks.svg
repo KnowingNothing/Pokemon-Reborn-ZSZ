@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1280" viewBox="0 0 600 500" fill="white">
+  <defs>
+    <radialGradient id="halo"><stop stop-color="white" offset=".08"/><stop offset=".35" stop-color="white" stop-opacity=".68"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <radialGradient id="aura"><stop stop-color="white" offset="0" stop-opacity=".52"/><stop offset=".65" stop-color="white" stop-opacity=".21"/><stop offset=".94" stop-color="white" stop-opacity=".64"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shade"><stop stop-color="white" offset="0"/><stop stop-color="white" offset="1" stop-opacity="0"/></linearGradient>
+  </defs>
+  <!-- nine element silhouettes in catalog order -->
+  <path d="M64 6 L13 57 L43 54 L31 94 L85 36 L54 40Z"/>
+  <path transform="translate(100)" d="M15 88 L26 63 C1 19 64 29 86 10 Q85 94 35 70 L66 38 Q36 53 21 89Z"/>
+  <path transform="translate(200)" d="M43 93 C-3 80 24 47 28 34 Q28 50 37 54 C35 33 58 32 46 5 Q78 23 70 58 L82 46 Q94 83 59 93 Q68 79 52 60 Q34 80 43 93Z"/>
+  <path fill-rule="evenodd" transform="translate(300)" d="M50 7 C41 26 19 45 19 61 A31 31 0 0 0 81 61 C81 47 60 23 50 7Z M30 55 Q37 77 55 81 Q24 84 30 55Z"/>
+  <path transform="translate(400)" d="M50 7 L62 37 L94 37 L68 58 L79 90 L50 71 L22 90 L32 58 L6 37 L38 37Z"/>
+  <path transform="translate(500)" d="M67 10 A41 41 0 1 0 89 67 A37 37 0 0 1 67 10 M73 27 L76 37 L86 40 L76 43 L73 54 L69 43 L60 40 L69 37Z"/>
+  <g transform="translate(0 100)"><path fill-rule="evenodd" d="M4 51 Q51 -14 96 51 Q50 112 4 51Z M50 29 A22 22 0 1 0 50.01 29Z"/><circle cx="50" cy="51" r="12"/></g>
+  <g transform="translate(100 100)" fill="none" stroke="white" stroke-width="6" stroke-linecap="round">
+    <path d="M50 9v82M36 20l14 14 14 -14M36 80l14 -14 14 14"/>
+    <path transform="rotate(60 50 50)" d="M50 9v82M36 20l14 14 14 -14M36 80l14 -14 14 14"/>
+    <path transform="rotate(120 50 50)" d="M50 9v82M36 20l14 14 14 -14M36 80l14 -14 14 14"/>
+  </g>
+  <path transform="translate(200 100)" d="M8 71L18 38L41 21L68 16L48 40L37 73L63 80Z M45 68L54 43L75 19L92 62L71 76Z"/>
+  <circle cx="350" cy="150" r="49"/>
+  <circle cx="450" cy="150" r="50" fill="url(#halo)"/>
+  <circle cx="550" cy="150" r="48" stroke="white" stroke-width="2.2" fill="none"/>
+  <!-- field, crosshair, star, arrow, warning circle, warning ray -->
+  <g transform="translate(0 200)"><circle cx="50" cy="50" r="49.7" fill="url(#aura)"/>
+    <circle cx="50" cy="50" r="45" fill="none" stroke="white" stroke-width=".7" stroke-dasharray="29 2 3 1"/></g>
+  <g transform="translate(100 200)" fill="none" stroke="white" stroke-width="4">
+    <path d="M15 33Q10 50 15 67 M85 33Q90 50 85 67 M29 19Q50 6 71 19 M29 81Q50 94 71 81"/>
+    <path stroke-width="6" d="M9 50h15 M76 50h15 M50 5v16 M50 79v16"/>
+  </g>
+  <path d="M250 202 Q254 247 294 250 Q255 253 250 298 Q246 253 206 250 Q245 247 250 202Z"/>
+  <path d="M316 222 L390 250 L316 278 L331 250Z"/>
+  <g transform="translate(400 200)">
+    <circle cx="50" cy="50" r="48.5" stroke="white" stroke-width="2" fill="none"/>
+    <circle cx="50" cy="50" r="45" stroke="white" stroke-width=".8" stroke-dasharray="5 2" fill="none"/>
+  </g>
+  <g transform="translate(500 200)">
+    <path d="M0 0h100v3H0zM0 97h100v3H0zM99 0h1v100h-1z"/>
+    <path fill="none" stroke="white" d="M26 19l7 31-7 31M53 19l7 31-7 31M80 19l7 31-7 31"/>
+  </g>
+  <!-- electric arc, streak, crescent, petal, diamond, compass -->
+  <path transform="translate(0 300)" d="M0 51L26 22 L23 49 L62 36 L58 72 L80 46 L78 61 L100 50 L76 74 L77 59 L54 86 L58 50 L19 62 L22 38Z"/>
+  <path d="M100 350 L183 338 Q212 350 183 362Z"/>
+  <path d="M205 335 Q271 266 296 357 Q266 298 205 335 M242 391 Q192 374 208 345 Q209 380 242 391"/>
+  <path d="M329 379 Q302 323 366 326 Q364 361 329 379Z"/>
+  <path d="M450 305 L495 350 L450 395 L405 350Z"/>
+  <g transform="translate(500 300)"><circle cx="50" cy="50" r="34" stroke="white" stroke-width="2.5" fill="none"/>
+    <path d="M50 3L56 40 L77 23 L60 44 L97 50 L60 56 L77 77 L56 60 L50 97 L44 60 L23 77 L40 56 L3 50 L40 44 L23 23 L44 40Z"/>
+  </g>
+  <!-- feather, shade, trainer, beacon, heart, lantern rays -->
+  <path transform="translate(0 400)" d="M12 88 L25 68 Q21 46 33 37 L35 46 L41 26 Q58 11 90 8 L83 33 L69 42 L81 40 L69 58 L49 61 L65 63 Q57 73 32 71 L70 28 Q44 49 18 91 Z"/>
+  <rect x="100" y="400" width="100" height="100" fill="url(#shade)"/>
+  <path transform="translate(200 400)" d="M21 25 Q22 0 54 9 L66 22 L84 26 L80 31H20Z M28 34H70 Q70 61 49 61 Q30 59 28 34 M12 88 Q13 66 36 63 L51 77 L65 63 Q88 66 89 88Z"/>
+  <path transform="translate(300 400)" fill-rule="evenodd" d="M50 93 C45 85 19 59 19 38 A31 31 0 1 1 81 38 C81 58 54 86 50 93Z M50 23 A14 14 0 1 0 50.01 23Z"/>
+  <path transform="translate(400 400)" d="M50 86 C-24 36 22 -5 50 29 C78 -5 124 36 50 86Z"/>
+  <path transform="translate(500 400)" d="M46 27L50 3 L54 27 M73 46L97 50L73 54 M46 73L50 97L54 73 M27 46L3 50L27 54"/>
+</svg>

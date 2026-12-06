@@ -1,6 +1,7 @@
 """Import a trusted local release and apply public deltas to disposable copies."""
 from pathlib import Path, PurePosixPath
 import os
+import hashlib
 import plistlib
 import re
 import shutil
@@ -80,6 +81,40 @@ def apply_patchfile(inputs, patch):
             raise ValueError("补丁目标不受支持 " + name)
     subprocess.run([*cmd,'--check','-'],input=data,**opts)
     subprocess.run([*cmd,'-'],input=data,**opts)
+
+def bake_island():
+    painter = ROOT / 'tools/island.cpp'
+    root = ROOT / 'build'
+    key = hashlib.sha256(painter.read_bytes()).hexdigest()[:16]
+    cached = root / ('island-' + key)
+    if not cached.exists():
+        print('首次生成蔚蓝岛地形。', flush=True)
+        with tempfile.TemporaryDirectory(dir=root, prefix='paint-') as d:
+            output = Path(d) / 'land'
+            output.mkdir()
+            exe = Path(d) / 'painter'
+            sdk = Path(subprocess.check_output(['xcrun','--show-sdk-path'], text=True).strip())
+            headers = sdk / 'usr/include/c++/v1'
+            flags = ['-nostdinc++','-isystem',headers] if headers.is_dir() else []
+            subprocess.run(['/usr/bin/clang++',*flags,'-std=c++17','-O3','-lz',painter,'-o',exe], check=True)
+            subprocess.run([exe],cwd=output,check=True)
+            output.rename(cached)
+    return cached
+
+def stage_island(game):
+    clone(ROOT / 'expedition', game / 'Expedition')
+    clone(bake_island(), game / 'Expedition/land')
+    art = game / 'Expedition/art'
+    subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],
+                   stdout=subprocess.DEVNULL, check=True)
+    if not (game / 'Fonts/RebornHan.ttf').is_file():
+        # Private runtime font fallback for English-only Mac imports.
+        font = Path('/System/Library/Fonts/Hiragino Sans GB.ttc')
+        if not font.is_file():
+            raise ValueError('简中探险模式需要 RebornHan.ttf 或系统字体 Hiragino Sans GB。')
+        # mkxp-z scans only ttf/otf extensions. SDL_ttf reads face zero
+        # from this unchanged, local TrueType collection by its file header.
+        shutil.copyfile(font, game / 'Fonts/HiraginoSansGB.ttf')
 
 def stage_inputs(stage, fixture=False):
     inputs = stage / 'inputs'

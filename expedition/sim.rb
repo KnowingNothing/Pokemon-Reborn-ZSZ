@@ -1,0 +1,284 @@
+# All durations are simulation seconds. No dependence on RGSS or on the render rate.
+module Azure
+  class Actor
+    attr_accessor :x,:y,:id,:dir,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
+                  :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
+    def initialize(id,x,y,hp,side)
+      @id,@x,@y,@max,@hp,@side=id,x.to_f,y.to_f,hp,hp,side
+      @home=[x,y]
+      @walk=@dir=@serial=0
+      @immune=@hit=@lunge=@stun=@ready=@reroute=-1.0
+    end
+    def type; SPECIES.fetch(id)[1] unless side==:trainer; end
+    def name; side==:trainer ? '训练家' : SPECIES.fetch(id)[0]; end
+    def at(x,y); Math.hypot(@x-x,@y-y); end
+    def distance(other); at(other.x,other.y); end
+    def face(dx,dy)
+      return if dx==0 && dy==0
+      @dir=dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
+    end
+    def forward; [[0,1],[-1,0],[1,0],[0,-1]][dir]; end
+  end
+
+  class Game
+    attr_reader :world,:hero,:pet,:time,:fx,:ground,:wild,:near,:sounds,:flags,:beacons,
+                :opened,:bag,:potions,:balls,:xp,:item_at,:swap_at,:dodge_at,:note,
+                :note_until,:manual,:view_x,:view_y,:zoom,:focus,:saving,:locked,:post
+    attr_accessor :auto,:avatar,:pin,:music,:contours
+
+    def initialize(world, power={}, state=nil)
+      @world,@power=world,power
+      @time=@manual=@swap_at=@item_at=@dodge_at=@note_until=@refresh=0.0
+      @potions,@balls,@xp,@avatar=6,8,0,0
+      @pin=3
+      @auto=false
+      @music=true
+      @contours=true
+      @flags,@beacons,@opened=[],[0],[]
+      @near,@wild,@fx,@ground,@sounds=[],[],[],[],[]
+      @bag={}
+      SPECIES.keys.first(4).each { |id| @bag[id]=max_hp(id) }
+      @clocks=Hash.new { |h,k| h[k]=[0.0,0.0,0.0] }
+      x,y=world.places.first
+      @hero=Actor.new("trainer",x,y,120,:trainer)
+      @pet=Actor.new("pikachu",x+1.12,y+0.12,104,:party)
+      restore(state) if state
+      world.nests.each do |u,v,seed|
+        z=world.zone(u,v)
+        id=seed==0 ? 'eevee' : POOLS[z][seed%4]
+        @wild << Actor.new(id,u,v,seed==0 ? 64 : 68+z*6+seed%17,:wild)
+      end
+      reset_camera
+      refresh
+    end
+
+    def level; [1+xp/80,20].min; end
+    def max_hp(id); 104+4*(level-1)+(LEGENDS.value?(id)||id=='mew' ? 42 : 0); end
+    def zone; world.zone(hero.x,hero.y); end
+    def cooldown(slot); [@clocks[pet.id][slot]-time,0.0].max; end
+    def heart(id); id==pet.id ? pet.hp : @bag.fetch(id); end
+    def battle?; @near.any? { |w| !w.down && w.aggro }; end
+    def saved!; @saving=false; end
+
+    def snapshot
+      {v:1,x:hero.x,y:hero.y,hp:hero.hp,bag:bag.merge(pet.id=>pet.hp),
+       active:pet.id,potions:potions,balls:balls,xp:xp,beacons:beacons,opened:opened,
+       flags:flags,auto:auto,avatar:avatar,pin:pin,music:music,contours:contours}
+    end
+
+    def valid_state?(s)
+      return false unless s.is_a?(Hash) && s['v']==1
+      return false unless %w[x y].all? { |k| s[k].is_a?(Numeric) && s[k].finite? }
+      return false unless %w[xp potions balls].all? { |k| s[k].is_a?(Integer) && s[k]>=0 }
+      ids=(0...PLACES.size).to_a
+      return false unless (0...AVATARS.size).include?(s['avatar']) && s['avatar'].is_a?(Integer)
+      return false unless s['pin'].nil? || (ids.include?(s['pin']) && s['pin'].is_a?(Integer))
+      return false unless [true,false].include?(s['auto']) && [true,false].include?(s['music'])
+      return false unless s['hp'].is_a?(Integer) && s['hp'].between?(1,hero.max)
+      return false unless %w[beacons flags opened].all? { |k| s[k].is_a?(Array) && s[k].uniq==s[k] }
+      bag=s['bag']
+      return false unless bag.is_a?(Hash) && bag.key?(s['active']) && (bag.keys-SPECIES.keys).empty?
+      return false unless (SPECIES.keys.first(4)-bag.keys).empty?
+      return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,222) }
+      (s['beacons']-ids).empty? && s['beacons'].include?(0) &&
+        s['flags'].all? { |i| LEGENDS.key?(i) && bag.key?(LEGENDS[i]) } &&
+        s['opened'].all? { |k| k.is_a?(Integer) && k.between?(0,world.width*world.height-1) }
+    end
+    def restore(s)
+      raise '无法识别探险进度' unless valid_state?(s)
+      @xp,@avatar,@potions,@balls=s.values_at('xp','avatar','potions','balls')
+      @beacons,@opened,@flags=s.values_at('beacons','opened','flags')
+      @pin,@auto,@music=s.values_at('pin','auto','music')
+      @contours=s.fetch('contours',true)
+      @bag=s.fetch('bag')
+      hero.hp=s.fetch('hp')
+      hero.x,hero.y=s.values_at('x','y') if world.walk?(s.fetch('x'),s.fetch('y'))
+      pet.id=s.fetch('active')
+      pet.max=max_hp(pet.id)
+      pet.hp=bag.fetch(pet.id)
+      together
+    end
+
+    def say(line,seconds=3.1)
+      @note,@note_until=line,time+seconds
+    end
+    def emit(kind,x,y,life,opts={})
+      @fx << opts.merge(kind:kind,x:x,y:y,start:time,life:life)
+    end
+    def sound(s)
+      @sounds << s if @sounds.size<4
+    end
+    def reset_camera
+      @view_x,@view_y=hero.x,hero.y
+      @zoom=1.0
+      @locked=nil
+    end
+    def together
+      @post=nil; @manual=0
+      pet.x,pet.y=hero.x,hero.y
+      [[1,0],[-1,0],[0,1],[0,-1]].each do |dx,dy|
+        next unless world.walk?(hero.x+dx,hero.y+dy)
+        pet.x+=dx; pet.y+=dy
+        break
+      end
+      pet.path=nil
+      pet.dir=hero.dir
+    end
+    def swap(id=nil)
+      return false if time<@swap_at
+      keys=bag.keys
+      id ||= keys[(keys.index(pet.id)+1)%keys.size]
+      return false unless @bag.key?(id) && pet.id!=id
+      @bag[pet.id]=pet.hp
+      pet.id,pet.hp,pet.max=id,bag[id],max_hp(id)
+      pet.stun=pet.lunge=pet.hit=-1
+      @swap_at=time+0.62
+      emit(:switch,pet.x,pet.y,0.52,color:TYPES[pet.type][1])
+      sound("Healing Pulse")
+      @saving=true
+    end
+
+    def order(x,y)
+      cell=[x.round,y.round]
+      if hero.at(*cell)>6.0
+        say("让伙伴在训练家身边 6 格内驻守。",1.6)
+        return false
+      end
+      route=world.route(pet,cell,hero)
+      unless route
+        say("伙伴无法到达那里，试试附近的空地。",1.6)
+        return false
+      end
+      @post,@route,@manual=cell,route,0
+      emit(:switch,*cell,0.4,color:0x79f7ef)
+      true
+    end
+    def follow_order(dt)
+      if @route.empty?
+        pet.walk=0
+      else
+        x,y=@route.first
+        d=pet.at(x,y)
+        move(pet,x-pet.x,y-pet.y,[d,6.2*dt*speed(pet)].min)
+        @route.shift if pet.at(x,y)<0.02
+      end
+    end
+
+    def refresh
+      @near=wild.select { |w| w.distance(hero)<24 }
+      @refresh=time+0.36
+    end
+
+    # k contains simultaneous axes, held moves and one-shot actions, sampled once
+    # per frame. The big map and party UI explicitly pause the simulation.
+    def tick(dt,k={})
+      @time+=dt
+      refresh if time>=@refresh
+      @fx.reject! { |f| f[:start]+f[:life]<time }
+      dx,dy=k[:walk] || [0,0]
+      u,v=k[:steer] || [0,0]
+      swap if k[:swap]
+      @auto=!auto if k[:auto]
+      order(*k[:post]) if k[:post]
+      if u!=0 || v!=0
+        @post=nil; @manual=time+1.5
+      end
+      if k[:recall]
+        @manual=0; @post=nil; @locked=nil
+      end
+      if k[:dodge] && @dodge_at<=time
+        @post=nil
+        dash(hero,dx,dy)
+        dash(pet,u==0 && v==0 ? dx : u,u==0 && v==0 ? dy : v)
+        sound("Quick Attack")
+        @dodge_at=time+(scarf? ? 1.25 : 1.75)
+      end
+      move(hero,dx,dy,(k[:run] ? 6.8 : 4.5)*dt*speed(hero))
+      if time<@manual
+        move(pet,u,v,5.7*dt*speed(pet)) if pet.distance(hero)<5.7 ||
+          Math.hypot(pet.x+u*dt-hero.x,pet.y+v*dt-hero.y)<pet.distance(hero)
+      end
+      @post=nil if @post && hero.at(*@post)>6.75
+      if pet.distance(hero)>8.5
+        together
+        emit(:switch,pet.x,pet.y,0.5,color:0x76edff)
+      elsif @post
+        follow_order(dt)
+      elsif time>=@manual || pet.distance(hero)>6
+        steer_to(pet,hero.x,hero.y,[5.6+pet.distance(hero),9.5].min*dt*speed(pet),1.04)
+        together if pet.distance(hero)<0.25 && dx==0 && dy==0
+      end
+      discover
+      interact if k[:use]
+      # Thrown items and partner actions do not take each other's cooldowns.
+      heal if k[:heal]
+      capture if k[:throw]
+      enemy_ai(dt)
+      @focus=target
+      [2,1,0].each do |slot|
+        next unless k[slot] || (slot==0 && auto && focus && focus.aggro && pet.distance(focus)<=RANGE[0])
+        break if skill(slot)
+      end
+      pulse
+      if hero.hp<=0 || pet.hp<=0
+        land(0)
+        say("营地救援队把你们送回来了。体力已恢复，收集进度保留。",4.2)
+      end
+      camera(dt)
+    end
+
+    def move(a,dx,dy,amount)
+      size=Math.hypot(dx,dy)
+      if size<0.001 || amount<=0
+        a.walk=0
+        return 0
+      end
+      a.face(dx,dy)
+      x,y=a.x,a.y
+      # Small collision steps for fast dodge rolls and slower macOS frames.
+      steps=[1,(amount/0.22).ceil].max
+      sx,sy=dx*amount/size/steps,dy*amount/size/steps
+      steps.times do
+        a.x+=sx if world.walk?(a.x+sx,a.y)
+        a.y+=sy if world.walk?(a.x,a.y+sy)
+      end
+      length=a.at(x,y)
+      a.walk=length>0 ? a.walk+length : 0
+      length
+    end
+
+    def steer_to(a,tx,ty,amount,stop)
+      return a.walk=0 if a.at(tx,ty)<=stop
+      a.path=nil if a.path && (a.at(*a.path)<0.19 || a.reroute+0.23<time)
+      u,v=a.path || [tx,ty]
+      d=move(a,u-a.x,v-a.y,[amount,a.at(u,v)].min)
+      if d<amount*0.5 && time>=a.reroute
+        a.path=world.detour(a.x,a.y,tx,ty)
+        a.reroute=time+0.32
+      end
+    end
+
+    def dash(a,dx,dy)
+      dx,dy=a.forward if dx==0 && dy==0
+      emit(:dash,a.x,a.y,0.33,dx:dx,dy:dy)
+      a.immune=time+0.43
+      a.stun=-1
+      move(a,dx,dy,1.95)
+    end
+
+    def camera(dt)
+      fight=battle?
+      hero_x=(hero.x+pet.x)/2
+      hero_y=(hero.y+pet.y)/2
+      if fight && focus
+        hero_x+=((focus.x-hero_x)*0.24).clamp(-1.0,1.0)
+        hero_y+=((focus.y-hero_y)*0.16).clamp(-0.65,0.65)
+      end
+      # Give split controls a little extra room if the partner is near the tether.
+      scale=fight ? 1.38-[(pet.y-hero.y).abs-3,0].max*0.055 : 1.0
+      @zoom+=(scale-zoom)*(1-Math.exp(-dt*5.4))
+      @view_x+=(hero_x-view_x)*(1-Math.exp(-dt*10))
+      @view_y+=(hero_y-view_y)*(1-Math.exp(-dt*10))
+    end
+  end
+end

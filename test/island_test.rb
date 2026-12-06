@@ -1,0 +1,235 @@
+# Headless regression tests use the exact topology baked into the game.
+require 'minitest/autorun'
+require 'tmpdir'
+%w[catalog world sim journey battle].each { |n| require_relative "../expedition/#{n}" }
+
+class IslandTest < Minitest::Test
+  WORLD=Azure::World.new(ARGV.shift)
+  DT=1.0/60
+
+  def setup
+    @g=Azure::Game.new(WORLD)
+    @w=@g.wild.first
+  end
+  def tick(count,keys={})
+    count.times { @g.tick(DT,keys) }
+  end
+  def stand(x,y)
+    @g.hero.x,@g.hero.y=x.to_f,y.to_f
+    @g.together
+    @g.refresh
+    @g.reset_camera
+  end
+
+  def test_connected_mainland_and_full_roster
+    queue=[WORLD.places[0]]
+    seen={queue.first=>true}
+    queue.each do |x,y|
+      [[x-1,y],[x+1,y],[x,y-1],[x,y+1]].each do |p|
+        next if seen[p] || !WORLD.open?(*p)
+        seen[p]=true
+        queue<<p
+      end
+    end
+    assert_equal [320,224],[WORLD.width,WORLD.height]
+    assert_operator seen.size,:>,36_000
+    WORLD.places.each { |p| assert seen[p],p.inspect }
+    WORLD.nests.each { |x,y,_| assert seen[[x,y]],"inaccessible spawn: #{x},#{y}" }
+    WORLD.props.each do |x,y,i|
+      next if i<8
+      assert [[x-1,y],[x+1,y],[x,y-1],[x,y+1]].any? { |p| seen[p] }, "isolated landmark #{i}"
+    end
+    ids=@g.bag.keys+@g.wild.map(&:id)+Azure::LEGENDS.values+['mew']
+    assert_equal Azure::SPECIES.keys.sort,ids.uniq.sort
+  end
+
+  def test_separate_movement_and_obstacle_avoidance
+    tick(10,walk:[0,1],steer:[1,0])
+    assert_operator @g.hero.y,:>,112.5
+    assert_operator @g.pet.x,:>,162.0
+    tick(60,walk:[-1,0],recall:true)
+    tick(120)
+    assert_operator @g.pet.distance(@g.hero),:<,1.2
+    stand(160,112)
+    tick(100,walk:[0,-1],dodge:true)
+    assert_operator @g.hero.y,:>,110.5
+    assert WORLD.walk?(@g.hero.x,@g.hero.y)
+    # The resupply beacon is a physical obstacle. Navigate around it.
+    stand(155,112)
+    @g.pet.x=159.0
+    tick(150)
+    assert_operator @g.hero.distance(@g.pet),:<,1.12
+  end
+
+  def test_aim_is_fixed_during_windup_and_player_can_evade
+    stand(169,112)
+    75.times { tick(1); break if @w.cast }
+    refute_nil @w.cast
+    old=@w.cast.dup
+    tick(1,walk:[0,1],steer:[0,1],dodge:true)
+    assert_equal old,@w.cast
+    refute @g.contains?(old,@g.hero)
+    refute @g.contains?(old,@g.pet)
+    tick(56)
+    assert_equal [120,104],[@g.hero.hp,@g.pet.hp]
+    assert_operator @g.zoom,:>,1.35
+    assert_equal false,@g.travel(0)
+  end
+
+  def test_async_standing_orders
+    stand(158,112)
+    assert @g.order(155,112)
+    tick(84)
+    assert_equal [155,112],@g.post
+    assert_in_delta 155,@g.pet.x,0.04
+    refute @g.order(157,112) # beacon
+    tick(23,walk:[0,1],0=>true)
+    assert_operator @g.hero.y,:>,113.0
+    assert_in_delta 155,@g.pet.x,0.04
+    assert_operator @g.cooldown(0),:>,0
+    tick(1,recall:true)
+    tick(54)
+    assert_nil @g.post
+    assert_operator @g.hero.distance(@g.pet),:<,1.15
+  end
+
+  def test_skill_and_trainer_item_in_same_tick
+    stand(169,112)
+    @g.pet.hp=44
+    tick(1,0=>true,heal:true)
+    assert_equal 96,@g.pet.hp
+    assert_equal 5,@g.potions
+    assert_operator @w.hp,:<,@w.max
+    assert_operator @g.cooldown(0),:>,0.7
+    assert_equal 0,@g.cooldown(1)
+    tick(1,1=>true)
+    assert_operator @g.cooldown(1),:>,3.4
+    assert @g.swap('mudkip')
+    assert_equal 0,@g.cooldown(1)
+    tick(43)
+    assert @g.swap('pikachu')
+    assert_operator @g.cooldown(1),:>,2.0
+  end
+
+  def test_capture_counts_a_victory_once
+    stand(169,112)
+    refute @g.capture
+    @g.damage(@w,@w.max)
+    assert_equal 24,@g.xp
+    assert @g.capture
+    assert @g.bag.key?('eevee')
+    assert_equal 24,@g.xp
+    assert_equal 7,@g.balls
+    tick(110)
+    refute @g.capture
+    assert_operator @g.zoom,:<,1.02
+  end
+
+  def test_water_fire_grass_ice_and_electric
+    x,y=@w.home
+    hp=@w.hp
+    @g.deposit(:grass,:party,x,y,1,5)
+    @g.deposit(:fire,:party,x,y,1,5)
+    assert_operator @g.ground.last[:rad],:>,1
+    @g.pulse
+    assert_operator @w.hp,:<,hp-9
+    @g.deposit(:water,:party,x,y,1,5)
+    refute @g.ground.any? { |s| s[:type]==:fire }
+    assert_operator @g.speed(@w),:<,1
+    @g.deposit(:electric,:party,x,y,1,5)
+    assert_operator @w.stun,:>,@g.time
+    @g.deposit(:water,:party,x,y,1,5)
+    @g.deposit(:ice,:party,x,y,1,5)
+    assert_operator @w.stun,:>,@g.time+1.25
+    assert_equal 0,@g.speed(@w)
+    @g.hero.hp=77
+    @g.deposit(:grass,:party,@g.hero.x,@g.hero.y,1,2)
+    tick(60)
+    assert_operator @g.hero.hp,:>,77
+    tick(350)
+    assert_empty @g.ground
+  end
+
+  def test_beam_stopped_by_beacon_and_splits_respect_cover
+    stand(159,112)
+    @w.x,@w.y=155,112
+    refute WORLD.sight?(@g.pet.x,@g.pet.y,@w)
+    area=@g.shape(@g.pet,@w,1)
+    assert_operator area[:len],:<,3
+    refute @g.contains?(area,@w)
+    @g.deposit(:fire,:party,158,112,5,2)
+    @g.pulse
+    assert_equal @w.max,@w.hp
+  end
+
+  def test_labyrinth_and_persistent_scarf
+    x,y=WORLD.scarf
+    stand(x,y+5)
+    assert WORLD.in_maze?(@g.hero)
+    tick(53)
+    attackers=@g.near.select(&:aggro)
+    assert_operator attackers.size,:>=,2
+    assert_operator attackers.map(&:ready).uniq.size,:>=,2
+    # Clear the room using ordinary skills and healing.
+    600.times do
+      @g.tick(DT,2=>true,1=>true,0=>true,heal:[@g.pet.hp,@g.hero.hp].min<=72)
+      break unless @g.battle?
+    end
+    refute @g.battle?
+    assert WORLD.in_maze?(@g.hero)
+    stand(x,y+1)
+    tick(1,use:true)
+    assert @g.scarf?
+    tick(1,dodge:true)
+    assert_in_delta 1.25,@g.dodge_at-@g.time,1e-6
+    copy=Azure::Game.new(WORLD,{},JSON.parse(JSON.generate(@g.snapshot)))
+    assert copy.scarf?
+  end
+
+  def test_all_six_orders_of_trials_and_lighthouse
+    [2,3,4].permutation.each do |order|
+      @g=Azure::Game.new(WORLD)
+      refute @g.travel(order.first)
+      order.each do |i|
+        stand(*WORLD.places[i])
+        tick(1)
+        assert @g.travel(i)
+        @g.swap(i==3 ? 'cyndaquil' : 'mudkip')
+        @g.hero.y-=1
+        tick(1,use:true)
+        assert @g.battle?
+        1800.times do
+          @g.tick(1.0/30,2=>true,1=>true,0=>true,heal:[@g.pet.hp,@g.hero.hp].min<=68)
+          break unless @g.battle?
+        end
+        assert @g.bag.key?(Azure::LEGENDS[i]),order.inspect
+      end
+      assert_equal order,@g.flags
+      assert_equal 5,@g.pin
+      stand(*WORLD.places[5])
+      @g.hero.y-=1
+      tick(1,use:true)
+      assert @g.bag.key?('mew')
+      assert_nil @g.pin
+    end
+  end
+
+  def test_faint_and_atomic_progress
+    stand(*WORLD.places[2])
+    @g.pet.hp=0
+    tick(1)
+    assert_equal WORLD.places[0],[@g.hero.x,@g.hero.y]
+    assert_equal @g.pet.max,@g.pet.hp
+    assert_includes @g.beacons,2
+    Dir.mktmpdir do |tmp|
+      store=Azure::Save.new(tmp)
+      assert_nil store.read
+      store.write(@g.snapshot)
+      fresh=Azure::Game.new(WORLD,{},store.read)
+      assert_equal @g.snapshot,fresh.snapshot
+      assert_equal ['AzureIsland.json'],Dir.children(tmp)
+      store.write({v:77})
+      assert_raises(RuntimeError) { store.read }
+    end
+  end
+end

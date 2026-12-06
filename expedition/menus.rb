@@ -1,0 +1,174 @@
+module Azure
+  class Canvas
+    def choice(key,x,y,w,h,str,active)
+      hot=button(key,x,y,w,h)
+      color=active ? INK : WHITE
+      panel(x,y,w,h,active ? GOLD : INK,hot ? WHITE : active ? 0xffeeae : EDGE,MENU+6,247,14)
+      label(x+26,y+h/2,str,22,color,:left,MENU+8,active)
+      mark(:arrow,x+w-32,y+h/2,27,26,color,MENU+8,active ? 250 : 132)
+    end
+
+    def title
+      b=file("Expedition/art/vista")
+      put(b,W/2,H/2,W,W.to_f*b.height/b.width,1)
+      mark(:shade,490,H/2,980,H,0x051f2b,3,238)
+      mark(:compass,125,144,70,70,GOLD,8)
+      label(175,142,"宝 可 梦   ·   重 生",25,WHITE,:left,8,true)
+      label(85,242,"蔚蓝探险队",83,WHITE,:left,10,true)
+      box(93,311,80,2,GOLD,10)
+      label(190,312,"A Z U R E   E X P E D I T I O N",19,GOLD,:left,10,true)
+      label(94,381,"和伙伴一起，找回灯塔的三色羽毛。",23,WHITE,:left,10)
+      choice(:start,94,472,405,72,@scene.started ? "继续探险" : "出发去蔚蓝岛",@scene.index==0)
+      choice(:classic,94,558,405,66,"《重生》原剧情",@scene.index==1)
+      label(96,682,@scene.started ? "#{@g.region}   ·   #{@g.pet.name}   Lv.#{@g.level}" : "自由探索    /    即时战斗    /    独立存档",19,MUTE,:left,12)
+      label(96,803,"↑ ↓  选择      回车  确认      G  全屏      Esc  退出",18,WHITE,:left,12)
+      mark(:disc,962,719,103,31,INK,22,95)
+      mark(:disc,1056,735,90,24,INK,22,94)
+      walker(AVATARS[@g.avatar]+"_walk",3,0,962,719,3.0,26)
+      scale=LEGENDS.value?(@g.pet.id) ? 1.86 : 2.30
+      walker("pkmn_"+@g.pet.id,3,0,1056,733+2*Math.sin(@clock*2.8),scale,27)
+      weather(1)
+    end
+
+    def heading(x,y,kind,str,detail,w)
+      mark(kind,x+22,y,44,44,GOLD,MENU+4)
+      label(x+58,y,str,32,WHITE,:left,MENU+5,true)
+      label(x+w-155,y,detail,19,MUTE,:right,MENU+5)
+      hot=button(:back,x+w-122,y-21,122,42)
+      panel(x+w-122,y-21,122,42,PANEL,hot ? GOLD : EDGE,MENU+3)
+      label(x+w-61,y,"Esc  返回",19,WHITE,:center,MENU+5)
+    end
+
+    def chart
+      idx=@scene.index
+      panel(28,28,W-56,H-56,INK,EDGE,MENU+1,254,22)
+      heading(58,76,:compass,"蔚蓝岛",@g.objective,W-116)
+      b=file("Expedition/land/map")
+      put(b,538,464,960,672,MENU+3)
+      mark(:compass,121,210,74,74,GOLD,MENU+4)
+      label(121,161,"北",17,WHITE,:center,MENU+5)
+      label(83,765,"白色箭头为当前位置",17,WHITE,:left,MENU+5)
+      @g.world.places.each_with_index do |(x,y),i|
+        u=58+x*3; v=128+y*3
+        open=@g.beacons.include?(i)
+        tint=open ? AQUA : WHITE
+        line=i==idx ? GOLD : EDGE
+        mark(:ring,u,v,46,46,line,MENU+5) if i==idx
+        mark(:gem,u,v,38,38,INK,MENU+4)
+        mark(:gem,u,v,28,28,i==@g.pin ? GOLD : tint,MENU+6)
+        panel(u-65,v-68,130,41,INK,line,MENU+5,236,11)
+        label(u,v-47,PLACES[i],19,i==idx ? GOLD : WHITE,:center,MENU+6,true)
+        button([:place,i],u-65,v-68,130,92)
+        y0=129+i*65
+        hot=button([:place,i],1040,y0,339,57)
+        panel(1040,y0,339,57,i==idx ? 0x244852 : PANEL,hot ? WHITE : line,MENU+4,255,12)
+        mark(i==@g.pin ? :pin : :gem,1067,y0+29,22,22,i==@g.pin ? GOLD : tint,MENU+5)
+        label(1090,y0+29,PLACES[i],21,WHITE,:left,MENU+6,i==idx)
+        mark(:feather,1240,y0+29,32,32,GOLD,MENU+6) if @g.flags.include?(i)
+        label(1356,y0+29,open ? '已点亮' : '未到访',17,open ? AQUA : MUTE,:right,MENU+6)
+      end
+      u=58+@g.hero.x*3; v=128+@g.hero.y*3
+      mark(:disc,u,v,26,26,INK,MENU+8)
+      mark(:arrow,u,v,26,28,WHITE,MENU+9,255,degrees(*@g.hero.forward))
+      id=LEGENDS[idx]
+      goal=id ? "守护者   #{SPECIES[id][0]}" : ["营地休整与补给",(@g.scarf? ? "已获得疾风围巾" : "往西进迷宫寻找疾风围巾"),nil,nil,nil,"收集羽毛后去灯塔"][idx]
+      label(1044,549,goal,22,GOLD,:left,MENU+5,true)
+      label(1044,584,"野生   #{POOLS[idx].first(2).map { |k| SPECIES[k][0] }.join('、')}等",18,MUTE,:left,MENU+5)
+      choice(:pin,1040,618,339,58,"回车   #{@g.pin==idx ? '取消指引' : '指引方向'}",true)
+      if @g.beacons.include?(idx) && !@g.battle?
+        choice(:travel,1040,688,339,58,"F    传送并休整",false)
+      else
+        label(1045,717,@g.battle? ? "交战中不可传送" : "靠近信标后可传送",19,MUTE,:left,MENU+5)
+      end
+      label(1044,780,"↑ ↓  选择地点     ·     探险已暂停",17,MUTE,:left,MENU+6)
+    end
+
+    def team
+      idx=@scene.index
+      id=SPECIES.keys[idx]; name,type=SPECIES[id]
+      known=@g.bag.key?(id)
+      col=TYPES[type][1]
+      panel(52,40,1336,784,INK,EDGE,MENU+1,252,22)
+      heading(86,94,:feather,"伙伴手册","已收集  #{@g.bag.size} / #{SPECIES.size}     ·     队伍等级  #{@g.level}",1268)
+      SPECIES.keys.each_with_index do |key,i|
+        u=84+i%6*135; v=154+i/6*143
+        found=@g.bag.key?(key)
+        hot=button([:select,i],u,v,125,133)
+        panel(u,v,125,133,i==idx ? 0x255361 : PANEL,i==idx ? GOLD : hot ? WHITE : found ? EDGE : PANEL,MENU+4)
+        icon(key,u+63,v+38,91,MENU+5,!found)
+        label(u+62,v+104,SPECIES[key][0],18,found ? WHITE : MUTE,:center,MENU+6)
+        mark(:gem,u+106,v+16,14,14,AQUA,MENU+7) if key==@g.pet.id
+      end
+      label(92,763,"方向键  选择     回车  上阵     ·     探险已暂停",18,MUTE,:left,MENU+6)
+      hot=button(:avatar,629,734,254,56)
+      panel(629,734,254,56,PANEL,hot ? GOLD : EDGE,MENU+4)
+      walker(AVATARS[@g.avatar]+"_walk",0,0,657,783,1.16,MENU+6)
+      label(694,762,"C    更换训练家",20,WHITE,:left,MENU+6)
+      panel(910,154,444,636,PANEL,EDGE,MENU+3,255)
+      label(946,199,name,30,WHITE,:left,MENU+5,true)
+      mark(type,1263,199,33,33,col,MENU+5)
+      label(1330,199,TYPES[type][0],18,col,:right,MENU+6,true)
+      mark(:glow,1132,344,340,240,col,MENU+4,83)
+      b=file('Graphics/Battlers/'+id)
+      put(b,1132,329,228,228,MENU+5,[0,0,192,192])
+      if known
+        label(946,461,"体力   #{@g.heart(id)} / #{@g.max_hp(id)}",18,MUTE,:left,MENU+5)
+        bar(1124,457,187,9,@g.heart(id).to_f/@g.max_hp(id),AQUA,MENU+5)
+      else
+        place=(LEGENDS.key(id) || (id=="mew" ? 5 : POOLS.index { |a| a.include?(id) }))
+        label(946,461,"寻找地点    #{PLACES[place]}",20,GOLD,:left,MENU+5)
+      end
+      label(946,505,TYPES[type][3],17,col,:left,MENU+6)
+      MOVES[type].each_with_index do |(_,move),i|
+        v=556+i*47
+        tag(959,v,%w[J K L][i],MENU+6,col)
+        label(991,v,move,19,WHITE,:left,MENU+6)
+        label(1312,v,"#{%w[点攻 直线 范围][i]}   #{CD[i]} 秒",17,MUTE,:right,MENU+6)
+      end
+      if known && id!=@g.pet.id && @g.swap_at<=@now
+        choice(:equip,945,701,374,56,'回车   上阵',true)
+      else
+        desc= !known ? (id=='mew' ? '集齐羽毛后调查灯塔' : LEGENDS.value?(id) ? '在石坛发起挑战，获胜后加入' : '半血或倒下后，靠近按 E 收服') :
+             (id==@g.pet.id ? '当前伙伴' : '切换冷却中，稍后再试')
+        label(1132,729,desc,20,known ? AQUA : GOLD,:center,MENU+6,true)
+      end
+    end
+
+    def pause
+      panel(174,88,1092,688,INK,EDGE,MENU+1,251,24)
+      heading(212,145,:compass,'探险指南',"探险已暂停    ·    #{@g.region}",1014)
+      box(213,196,1008,2,EDGE,MENU+3)
+      hot=button(:contours,221,717,192,51)
+      label(307,741,"V    #{@g.contours ? '平滑轮廓' : '原始像素'}",18,hot ? GOLD : AQUA,:center,MENU+6)
+      hot=button(:fullscreen,423,717,145,51)
+      label(490,741,"G    切换全屏",18,hot ? GOLD : AQUA,:center,MENU+6)
+      label(223,242,'三色羽毛与失落的灯塔',25,GOLD,:left,MENU+5,true)
+      label(223,293,'去峡谷、雪山和雷鸣遗迹的石坛',20,WHITE,:left,MENU+6)
+      label(223,327,'按 F 挑战三只守护者。集齐羽毛',20,WHITE,:left,MENU+6)
+      label(223,361,'后去海岸点亮灯塔，寻找梦幻。',20,WHITE,:left,MENU+6)
+      [:back,:music,:title,:quit].each_with_index do |action,i|
+        txt=['继续探险',@g.music ? '关闭声音' : '打开声音','保存并返回标题','保存并退出'][i]
+        choice(action,222,422+i*74,344,58,txt,@scene.index==i)
+      end
+      [
+        ["WASD  /  Shift","训练家移动  /  按住奔跑"],
+        ["方向键  /  R","单独移动伙伴  /  恢复跟随"],
+        ["J  K  L","点攻、直线、范围  ·  可按住"],
+        ["鼠标左键","点敌人锁定，再点一次取消"],
+        ["鼠标右键","点空地让伙伴驻守，R 召回"],
+        ["空格","双方闪避，短暂无敌"],
+        ["Q  /  E","伤药治疗双方  /  投球收服"],
+        ["Tab  /  T","切换伙伴  /  自动点攻开关"],
+        ["F  /  M  /  P","交互  /  地图  /  伙伴手册"],
+      ].each_with_index do |(k,info),i|
+        y=234+i*43
+        label(626,y,k,18,AQUA,:left,MENU+6,true)
+        label(806,y,info,20,WHITE,:left,MENU+6)
+      end
+      box(626,609,563,1,EDGE,MENU+5)
+      label(626,641,"落在红圈或红条内会受伤，红边地面效果来自敌方。",18,MUTE,:left,MENU+6)
+      label(626,678,"先用水系招式铺水，再切换电系或冰系触发连招。",18,MUTE,:left,MENU+6)
+      label(626,715,"半血或倒下 12 秒内可投球，伤药和精灵球可补给。",18,MUTE,:left,MENU+6)
+    end
+  end
+end
