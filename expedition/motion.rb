@@ -120,8 +120,7 @@ module Azure
         # open diagonal. The older close-range approach also works in alcoves.
         [[side,0],[-side,0],[side*0.8,0.6],[-side*0.8,0.6]].each do |dx,dy|
           x=hero.x+spacing*dx; y=hero.y+spacing*dy
-          steps=(spacing*5).ceil
-          next unless (1..steps).all? { |i| f=i.to_f/steps; world.walk?(hero.x+dx*spacing*f,hero.y+dy*spacing*f) }
+          next unless clear_walk?(hero.x,hero.y,x,y)
           @greeting[:place]=[x,y]
           break
         end

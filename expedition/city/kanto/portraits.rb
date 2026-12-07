@@ -1,21 +1,42 @@
 module Azure
   class Canvas
     Books=City::Stories
+    # A creature seen across the water has a different floor mark from the
+    # switch that the player stands on. Camera, light and clicks use that mark.
+    def story_mark(npc,x,y)
+      if @g.zone==21 && npc==:gyarados
+        point=@g.kind=='hold' ? [207,242] : [437,138]
+        return [*City.position(21,*point),@g.kind=='hold' ? 2 : 1,:pool]
+      end
+      id=npc.to_s
+      if @collection['mon'].key?(id) && field_envelope(id).max>6.0
+        # Stage a large visitor upstage. Put it on the free side of a paired
+        # switch, keeping both the trainer and the objective ring readable.
+        side=@g.pair && @g.pair[0]>x ? -1 : 1
+        left=City.origin(@g.zone)[0]
+        side=-side unless (x+side*3.0).between?(left+4,left+City.size(@g.zone)[0]-4)
+        return [x+side*3.0,y-2.7,side>0 ? 1 : 2,nil]
+      end
+      [x,y-2.28,0,nil]
+    end
     def witnesses(x,y)
       g=@g
       list=Books::EXTRA.dig(g.script.key,g.n)
       return unless list
-      dz=depth(y-1)
       list.each_with_index do |who,i|
         next if who==:red && g.script.key=='twin' && g.n==1 && (!g.event || @scene.page<4)
         next if who==:celebi && g.pet.id=='celebi'
         xx,yy=[[-4.6,-0.74],[4.6,-0.74],[-7.2,-0.21],[7.2,-0.21],[-2.92,0.13],[2.95,0.15]][i]
+        if g.script.key=='1999' && g.n==2
+          xx,yy=[[-6.2,0.5],[7.0,0.6],[-5.8,-5.4]][i]
+        end
         u=sx(x+xx);v=sy(y+yy)
+        dz=depth(y+yy)+i
         next unless visible?(u,v,@cell*5)
         if illustrated_person?(who)
-          person(who,u,v,field_height(art_person(who),true),dz+i,xx<0 ? 2 : 1)
+          person(who,u,v,field_height(art_person(who),true),dz,xx<0 ? 2 : 1)
         else
-          field_mon(who,u,v,dz+i,xx<0 ? 2 : 1)
+          field_mon(who,u,v,dz,xx<0 ? 2 : 1,:ensemble)
         end
       end
     end
@@ -41,29 +62,33 @@ module Azure
       npc=g.local_npc
       return if npc==g.role || (!g.waypoint && g.n>0)
       return if npc.to_s==g.pet.id && g.script.key!='1998'
-      # Float a memory or a legendary above the destination. Offset the
-      # foreground cast so players standing on the seal don't obscure them.
-      tall=%i[arceus hooh giratina lugia palkia dialga rayquaza zekrom reshiram yveltal].include?(npc)
       human=illustrated_person?(npc)
       id=human ? art_person(npc) : (npc==:copy ? 'meowth' : npc.to_s)
-      h=field_height(id,human)
-      v=sy(y-(tall ? 2.7 : 2.28));u=sx(x)
-      if h<H*0.33 && v<h+94 && sy(g.hero.y)<320
+      wx,wy,dir,placement=story_mark(npc,x,y)
+      h=field_height(id,human,at:[wx,wy],placement:placement)
+      v=sy(wy);u=sx(wx)
+      if human && v<h+94 && sy(g.hero.y)<320
         u+=@cell*(g.pair ? -3 : 3)
         v=[v+@cell*2,h+91].max
       end
       return unless visible?(u,v,h)
-      dz=depth(y-1.69)
+      dz=depth(world_point(u,v)[1])
       if human
         person(npc,u,v,h,dz)
       else
         mark(:glow,u,v-h*0.45,1.4*h,h*1.35,GOLD,dz-1,82,0,true)
-        field_mon(npc,u,v,dz)
+        sprite=field_mon(npc,u,v,dz,dir,placement)
       end
       if playable
-        hit_w=[h*0.84,48].max; hit_h=[h,48].max
-        button(:cue,u-hit_w/2,v-h/2-hit_h/2,hit_w,hit_h)
-        label(u,v-h-10,Books.who(npc),20,WHITE,:center,44030,true,true)
+        if human
+          hit_w=[h*0.84,48].max; hit_h=[h,48].max
+          button(:cue,u-hit_w/2,v-h/2-hit_h/2,hit_w,hit_h)
+          top=-h
+        else
+          left,top,wide,tall=mon_bounds(id,dir,:idle,idle_frame(id),h)
+          mon_button(:cue,sprite,u+left,v+top,wide,tall)
+        end
+        label(u,v+top-12,Books.who(npc),20,WHITE,:center,44030,true,true)
         if g.kind=='hold' && g.station && !g.lit
           p=g.charge/0.76
           mark(:ring,sx(x),sy(y),@cell*(5-3*p),@cell*(3.8-2*p),RED,870,190)

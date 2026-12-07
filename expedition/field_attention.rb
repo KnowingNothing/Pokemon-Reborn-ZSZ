@@ -30,7 +30,7 @@ module Azure
       partner_priority=@g.greeting ? 13 : (guiding ? 9 : 3.7)
       @subjects=[Attention::Target.new(:hero,hero.x,hero.y,person_eye_height(hero_id,CAST_METRES.fetch(hero_id,TRAINER_METRES)),
                                       hero_speaks ? 15 : 4.3,hero_speaks ? 12 : 4.1,!hero_speaks,hero_speaks),
-                 Attention::Target.new(:partner,pet.x,pet.y,mon_eye_height(pet.field_species),
+                 Attention::Target.new(:partner,pet.x,pet.y,actor_height(pet,1.0)*0.82,
                                       partner_priority,engaged ? 9 : 3.6,!engaged)]
       alert=nil
       order=@g.windups.first
@@ -45,7 +45,7 @@ module Azure
         else
           4.7
         end
-        @subjects<<Attention::Target.new(a,a.x,a.y,mon_eye_height(a.field_species),weight,
+        @subjects<<Attention::Target.new(a,a.x,a.y,actor_height(a,1.0)*0.82,weight,
                                          weight>5 ? 11 : 4.3,weight<5)
       end
       if @attention_time<@survey_at-0.5 || @attention_time>=@survey_at
@@ -64,10 +64,6 @@ module Azure
     def finish_attention
       @field_cast=@next_cast if @next_cast
       @observers&.delete_if { |_,s| s.last_seen && (@attention_time-s.last_seen).abs>3 }
-    end
-
-    def mon_eye_height(id)
-      field_height(id,false,1.0)*0.82
     end
 
     def nearby_landmarks(x,y)

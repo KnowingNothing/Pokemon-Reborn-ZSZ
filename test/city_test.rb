@@ -16,6 +16,18 @@ class CityTest < Minitest::Test
   def tick(keys={})
     @g.tick(DT,keys)
   end
+
+  def test_big_partner_clears_the_player_inside_the_factory_door
+    @g.complete while @g.event
+    @g.land(2)
+    @g.move_party(*GATES[2].fetch(13))
+    @g.crossing(13)
+    assert_equal 13,@g.zone
+    35.times { @g.tick(1.0/60,walk:[0,-1],follow_gap:3.6) }
+    60.times { @g.tick(1.0/60,follow_gap:3.6) }
+    assert @w.walk?(@g.pet.x,@g.pet.y)
+    assert_operator @g.pet.distance(@g.hero),:>,3.1
+  end
   def reload_game
     previous=@g.snapshot
     @g=Run.new(@w,{},JSON.parse(JSON.generate(previous)))

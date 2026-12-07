@@ -34,7 +34,8 @@ module Azure
         end
       end
       @monsters=@g.near.select do |a|
-        extent=@collection['mon'].fetch(actor_art_id(a)).fetch('reach')*@pokemon_scale*map_metre
+        id=actor_art_id(a)
+        extent=@collection['mon'].fetch(id).fetch('reach')*@pokemon_scale*map_metre*field_fit(id,a.x,a.y)
         visible?(sx(a.x),sy(a.y),[extent,@cell*1.2].max)
       end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
@@ -106,7 +107,7 @@ module Azure
       u=sx(a.x); v=sy(a.y)
       trainer=a.side==:trainer
       id=actor_art_id(a)
-      body=field_height(id,trainer)
+      body=actor_height(a)
       clip,frame,dir,phase=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       dz=depth(a.y)+6
       # Size the selection mark from the footprint. Small targets keep a
@@ -114,16 +115,7 @@ module Azure
       if trainer
         span=body*0.58; tall=body
       else
-        entry=@collection['mon'].fetch(id)
-        index=dir*Motion::COUNTS.fetch(clip)+frame
-        pose=entry['frames'].fetch(clip.to_s).fetch(index)
-        pixels_per_unit=body/entry.fetch('rise')
-        width=pose[2]*pose[4]*pixels_per_unit
-        tall=pose[3]*pose[4]*pixels_per_unit
-        rest=entry['rect'][dir]
-        left_offset=(pose[0]-rest[0]-rest[2]*0.5)*pixels_per_unit
-        sole=@soles['mon'][id][clip.to_s][index]
-        top_offset=(pose[1]-sole)*pixels_per_unit-shadow_lift(id,body)
+        left_offset,top_offset,width,tall=mon_bounds(id,dir,clip,frame,body)
         span=width.clamp(@cell*0.50,@cell*3.1)
       end
       selected=(a==@g.focus && !down)
@@ -178,17 +170,7 @@ module Azure
       at=v+(trainer ? -tall : top_offset)-9
       if !friendly
         if @scene.mode==:play && !down
-          hit_w=[48,width+18].max; hit_h=[48,tall+22].max
-          if [width,tall].max>@cell*3.5
-            # The page is cropped to the union of several frames. Test the
-            # current cel's alpha on click so empty sky stays walkable.
-            rect=sprite.src_rect
-            left=(sprite.x-sprite.ox*sprite.zoom_x)/PIXELS
-            top=(sprite.y-sprite.oy*sprite.zoom_y)/PIXELS
-            button([:lock,a],left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS,sprite)
-          else
-            button([:lock,a],u+left_offset+(width-hit_w)/2,v+top_offset+(tall-hit_h)/2,hit_w,hit_h)
-          end
+          mon_button([:lock,a],sprite,u+left_offset,v+top_offset,width,tall)
         end
         if @g.recruitable(a)
           icon("item267",u,at-12,31,43995)

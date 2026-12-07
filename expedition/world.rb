@@ -31,6 +31,24 @@ module Azure
       l,r,t,b=(x-0.2).round,(x+0.2).round,(y-0.18).round,(y+0.18).round
       open?(l,t) && open?(r,t) && open?(l,b) && open?(r,b)
     end
+    # How much floor surrounds this spot? Interpolate the neighbourhoods
+    # so crossing a tile boundary never changes a creature's size in one frame.
+    def floor_space(x,y)
+      ix=x.floor; iy=y.floor; u=x-ix; v=y-iy
+      top=tile_space(ix,iy)*(1-u)+tile_space(ix+1,iy)*u
+      bottom=tile_space(ix,iy+1)*(1-u)+tile_space(ix+1,iy+1)*u
+      top*(1-v)+bottom*v
+    end
+
+    def tile_space(x,y)
+      return 0.0 unless x.between?(0,@width-1) && y.between?(0,@height-1)
+      @floor_spaces ||= {}
+      @floor_spaces[x+y*@width] ||= begin
+        left=[x-3,0].max; length=[x+4,@width].min-left
+        clear=([y-3,0].max..[y+3,@height-1].min).sum { |j| @solid[j].byteslice(left,length).count('0') }
+        ((clear-10)/32.0).clamp(0.0,1.0)
+      end
+    end
     def zone(x,y)
       @zones[y.round].getbyte(x.round)-48
     end

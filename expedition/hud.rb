@@ -21,7 +21,7 @@ module Azure
         box_prompt(:use,"F",@g.instruction(prompt))
       elsif @g.capture_target && @g.balls>0
         box_prompt(:throw,"E","收服#{@g.capture_target.name}")
-      elsif !@g.battle? && @g.hero.distance(@g.pet)<3 && !@g.greeting
+      elsif !@g.battle? && !@g.greeting && @g.hero.distance(@g.pet)<[3.0,companion_spacing(@g).to_f+0.45].max
         box_prompt(:greet,"Y","招呼#{@g.pet.name}")
       elsif @g.battle? && !@g.focus
         panel(W/2-218,23,436,44,INK,GOLD)
@@ -42,8 +42,12 @@ module Azure
     def box_prompt(action,key,line)
       w=[180,line.length*23+89].max
       u=W/2-w/2; v=H-201
-      v=H-65 if @g.city? && sy(@g.hero.y).between?(v-15,v+92) && (sx(@g.hero.x)-W/2).abs<w/2+50
-      v=H-330 if @g.city? && sy(@g.hero.y).between?(v-15,v+127) && (sx(@g.hero.x)-W/2).abs<w/2+50
+      if @g.city?
+        places=[[u,v],[u,H-65],[u,H-330],[[u-w-40,20].max,v],[[u+w+40,W-w-20].min,v]]
+        u,v=places.find do |x,y|
+          party_bounds.none? { |l,t,r,b| x+w>l-10 && x<r+10 && y+54>t-10 && y<b+10 }
+        end || places.first
+      end
       hot=button(action,u,v,w,54)
       panel(u,v,w,54,INK,hot ? WHITE : GOLD)
       tag(u+32,v+27,key,UI+5,GOLD)

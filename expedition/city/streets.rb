@@ -4,7 +4,7 @@ module Azure
     CITY_ART='Expedition/city/art/'
     def pulse_sprite(x,y,z)
       return unless visible?(x,y,@cell*4)
-      h=field_height('tangrowth_pulse')
+      h=field_height('tangrowth_pulse',at:world_point(x,y))
       mark(:glow,x,y-h*0.4,h*1.6,h*1.6,0xc464fc,z-2,107,0,true)
       field_art('tangrowth_pulse',false,0,nil,x,y,h,z)
     end
@@ -73,7 +73,7 @@ module Azure
         end
         next unless @scene.mode==:play && !@g.battle? && key
         if a==:aspect
-          button([:visit,key,[x,y+0.18]],sx(x)-101,sy(y)-242,202,251)
+          silhouette_button([:visit,key,[x,y+0.18]],@altar_sprite) if @altar_sprite
           next
         end
         if !City::PADS.key?(key)
@@ -130,7 +130,7 @@ module Azure
       lo=y+H*@anchor/@cell
       margin=@scene.mode==:dialogue ? [H-472-(y+h-@g.hero.y)*@cell,0].max : 0
       hi=y+h-(H*(1-@anchor)-margin)/@cell
-      @vy=lo<=hi ? @vy.clamp(lo,hi) : y+h*0.5+H*(@anchor-0.5)/@cell unless @wide_field
+      @vy=@vy.clamp(lo,[hi,lo].max)
       box(0,0,W,H,0x111a2a,0)
       put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
     end
@@ -181,13 +181,9 @@ module Azure
         mark(:glow,sx(x),sy(y),134,67,col,420,180,0,true)
         mark(:ring,sx(x),sy(y),65,34,WHITE,421,220)
         mark(:gem,sx(x),sy(y),18,13,col,422)
-        placard(x,y,@g.entry_name(dest),col) if d>2.25
-        button([:visit,dest,[x,y]],sx(x)-35,sy(y)-25,70,43)
-        if d>2.25
-          w=32+@g.entry_name(dest).size*19
-          xx=sx(x).clamp(12+w/2,W-12-w/2)
-          button([:visit,dest,[x,y]],xx-w/2,(sy(y)-77).clamp(25,H-25)-17,w,34)
-        end
+        action=[:visit,dest,[x,y]]
+        placard(x,y,@g.entry_name(dest),col,action) if d>2.25
+        button(action,sx(x)-35,sy(y)-25,70,43)
       end
     end
     def tide_scene
@@ -197,13 +193,13 @@ module Azure
           citizen(x+1.55,y,111,0,0)
         end
       else
-        x,y=City::POINT[:verdict]
+        x,y=altar_mark
         z=depth(y)
-        h=field_height('arceus')
+        h=field_height('arceus',at:[x,y],placement: :altar)
         mark(:ring,sx(x),sy(y)-h*0.25,h*0.93,h*0.80,GOLD,z-4,170,-@clock*8,true)
         mark(:glow,sx(x),sy(y)-h*0.42,h*1.40,h*1.36,GOLD,z-3,136,0,true)
         dir=Actor.facing(@g.hero.x-x,@g.hero.y-y)
-        field_mon('arceus',sx(x),sy(y),z,dir)
+        @altar_sprite=field_mon('arceus',sx(x),sy(y),z,dir,:altar)
         if @g.second_voice?
           x,y=City::POINT[:moon]
           walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),map_metre,depth(y))
@@ -220,11 +216,19 @@ module Azure
         end
       end
     end
-    def placard(x,y,text,color)
+    def placard(x,y,text,color,action=nil)
       length=32+text.size*19
       u=sx(x).clamp(12+length/2,W-12-length/2);v=(sy(y)-77).clamp(25,H-25)
+      # Lift a door sign clear of a companion waiting between the gateposts.
+      # Use standing silhouettes so idle animation can't shake the sign.
+      party_bounds.each do |left,top,right,bottom|
+        if u+length*0.5>left-8 && u-length*0.5<right+8 && v+34>top-5 && v<bottom+10
+          v=[top-44,8].max
+        end
+      end
       panel(u-length/2,v,length,34,INK,color,45001,229,9)
       label(u,v+17,text,18,color,:center,45002)
+      button(action,u-length/2,v,length,34) if action
     end
     def discoveries
       @g.sites.each do |id|

@@ -3,13 +3,6 @@ module Azure
     class Run
       attr_reader :marker,:paths,:entered,:mapped,:walking
       attr_accessor :guided
-      def clear_walk?(x,y,u,v)
-        steps=(Math.hypot(u-x,v-y)*9).ceil
-        (1..steps).all? do |i|
-          f=i.to_f/steps
-          world.walk?(x+(u-x)*f,y+(v-y)*f)
-        end
-      end
       def approach(id,xy)
         if walk_to(*xy)
           @wanted=[id,xy]

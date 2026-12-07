@@ -200,6 +200,19 @@ module Azure
       mx,my=@scene.mouse
       mx>=x && mx<x+w && my>=y && my<y+h
     end
+    def silhouette_button(key,sprite)
+      rect=sprite.src_rect
+      left=(sprite.x-sprite.ox*sprite.zoom_x)/PIXELS
+      top=(sprite.y-sprite.oy*sprite.zoom_y)/PIXELS
+      button(key,left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS,sprite)
+    end
+    def mon_button(key,sprite,x,y,w,h)
+      # Large cels can have empty sky between their wings. A small companion
+      # still gets a comfortable click target around its visible body.
+      return silhouette_button(key,sprite) if [w,h].max>@cell*3.5
+      hit_w=[48,w+18].max; hit_h=[48,h+22].max
+      button(key,x+(w-hit_w)*0.5,y+(h-hit_h)*0.5,hit_w,hit_h)
+    end
     def click(mx,my)
       p=@buttons.reverse_each.find do |_,x,y,w,h,sprite|
         next false unless mx>=x && mx<x+w && my>=y && my<y+h

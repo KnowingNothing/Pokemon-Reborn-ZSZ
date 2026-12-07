@@ -37,6 +37,60 @@ class IslandTest < Minitest::Test
     assert_nil view.click(11,5)
   end
 
+  def test_floor_space_and_silhouette_fit_in_a_lane_room_and_sanctuary
+    require_relative '../expedition/illustration'
+    require_relative '../expedition/field_framing'
+    require_relative '../expedition/city/topology'
+    grid=Azure::World.allocate
+    rows=Array.new(30) { |y| y<14 ? '1'*12+'00'+'1'*16 : '0'*30 }
+    grid.instance_variable_set(:@solid,rows)
+    grid.instance_variable_set(:@width,30);grid.instance_variable_set(:@height,30)
+    assert_operator grid.floor_space(12,8),:<,0.2
+    assert_equal 1.0,grid.floor_space(12,20)
+    assert_in_delta grid.floor_space(12,14-0.0001),grid.floor_space(12,14+0.0001),0.0001
+    assert_equal 0.0,grid.floor_space(-2,-2)
+
+    view=Azure::Canvas.allocate
+    view.instance_variable_set(:@field_envelopes,{'pikachu'=>[2.45,1.84],'lapras'=>[13.69,13.34],'arceus'=>[17.12,17.48]})
+    game=Struct.new(:world,:zone,:city?).new(grid,0,false)
+    view.instance_variable_set(:@g,game)
+    lane=view.field_fit('lapras',12,8); clearing=view.field_fit('lapras',12,20)
+    assert_operator lane,:<,clearing
+    assert_equal 1.0,view.field_fit('pikachu',12,8)
+    game.zone=13;game[2]=true
+    floor=Object.new
+    def floor.floor_space(_x,_y); 1.0; end
+    game.world=floor
+    x,y=Azure::City::LOC.fetch(13)
+    room=view.field_fit('lapras',x,y)
+    assert_operator room*13.34,:<=,4.0
+    assert_operator room,:<,clearing
+    game.zone=18;x,y=Azure::City::POINT.fetch(:verdict)
+    royal=view.field_fit('arceus',x,y,:altar)
+    assert_operator royal*17.48,:<=,8.0
+    assert_operator royal*17.48,:>,7.0
+    assert_operator view.field_fit('arceus',x,Azure::City.origin(18)[1]+5,:altar),:<,royal
+  end
+
+  def test_bounds_use_each_cels_metres_per_pixel_for_both_position_and_size
+    require_relative '../expedition/illustration'
+    view=Azure::Canvas.allocate
+    entry={'rise'=>2,'rect'=>[[10,5,30,40]],'frames'=>{'idle'=>[[13,12,28,32,0.02]]}}
+    view.instance_variable_set(:@collection,{'mon'=>{'lapras'=>entry}})
+    view.instance_variable_set(:@soles,{'mon'=>{'lapras'=>{'idle'=>[42]}}})
+    assert_equal [-24.0,-60.0,56.0,64.0],view.mon_bounds('lapras',0,:idle,0,200.0)
+  end
+
+  def test_large_follower_makes_room_and_respects_manual_orders
+    stand(164,104)
+    tick(90,follow_gap:2.6)
+    assert_in_delta 2.6,@g.pet.distance(@g.hero),0.2
+    assert WORLD.walk?(@g.pet.x,@g.pet.y)
+    assert @g.order(165,104)
+    tick(90,follow_gap:2.6)
+    assert_in_delta 165,@g.pet.x,0.03
+  end
+
   def test_gaze_leads_the_neck_and_a_windup_interrupts_a_glance
     gaze=Azure::Attention.new(:hero)
     # A view ray ends at the near edge of a visible object.

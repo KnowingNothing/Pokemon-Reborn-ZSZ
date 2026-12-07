@@ -210,6 +210,10 @@ module Azure
       def tick(dt,k={})
         return if event || finished
         @walking=nil if (k[:walk] && k[:walk]!=[0,0]) || k[:dodge]
+        if k[:follow_gap] && kind=='cast' && station
+          # A large companion can still reach the seal from its resting spot.
+          k=k.merge(follow_gap:[k[:follow_gap],3.9-hero.at(*waypoint)].min)
+        end
         Game.instance_method(:tick).bind(self).call(dt,k)
         return if event
         if @fallen || (battle_key && wild.any? { |w| (w.down && w.hp>0) || w.distance(hero)>19 })

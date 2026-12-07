@@ -7,6 +7,7 @@ module Azure
       def repair(record)
         @roots ||= ROOTS.select { |x,y| open?(x,y) }
         @roots.each { |x,y| @solid[y][x]=record.key?('uplink') ? '0' : '1' }
+        @floor_spaces=nil
         @goal=nil
       end
       def zone(x,y); City.area(x,y); end

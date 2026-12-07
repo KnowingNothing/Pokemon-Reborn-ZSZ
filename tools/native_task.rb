@@ -64,6 +64,13 @@ raise 'Updater is active' if Updater.shouldUseBuiltInUpdater?
 # points. A title plate or a contracting capture has its own presentation.
 if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
   module RebornTask::FieldScaleProbe
+    def draw_district
+      super
+      x,y=Azure::City.origin(@g.zone);w,h=Azure::City.size(@g.zone)
+      raise "Camera beyond painted district #{@g.zone}" if sx(x)>1 || sy(y)>1 || sx(x+w)<Azure::W-1 ||
+        (@scene.mode!=:dialogue && sy(y+h)<Azure::H-1)
+    end
+
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
       sprite=super
       return sprite unless @on_ground && sprite
@@ -82,9 +89,14 @@ if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
         measured=sprite.zoom_y*detail['side']/entry['w']/pose[4]
       end
       expected=map_metre*Azure::PIXELS
-      # All Pokémon share a display metre calibrated to Lin Du beside Pikachu.
-      expected*=Azure::Canvas::TRAINER_METRES/0.40 unless human
-      pikachu_height=field_height('pikachu',false,1.0)
+      unless human
+        # Live actors use their floor coordinates, including during a lunge.
+        # Scripted pool and altar marks supply their own calibrated height.
+        fit=@field_actor ? field_fit(id,@field_actor.x,@field_actor.y) : height/field_height(id)
+        raise "Invalid fitted size #{id}: #{fit}" unless fit>0 && fit<=1.0001
+        expected*=Azure::Canvas::TRAINER_METRES/0.40*fit
+      end
+      pikachu_height=field_height('pikachu',false,1.0,at:[@g.hero.x,@g.hero.y])
       raise 'Pikachu and the player must stand level' if (pikachu_height-Azure::Canvas::TRAINER_METRES).abs>0.0001
       raise "Field scale changed for #{id}/#{clip} in zone #{@g.zone}" if (measured-expected).abs>expected*0.001
       sprite

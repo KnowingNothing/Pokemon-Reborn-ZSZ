@@ -134,20 +134,47 @@ module Azure
     def map_metre
       (@g.city? ? 53.0 : 59.0)*@g.zoom*(@field_lens || 1.0)
     end
-    def field_height(id,human=false,metre=map_metre)
-      metres=human ? CAST_METRES.fetch(id,TRAINER_METRES) : @collection['mon'].fetch(id).fetch('rise')*@pokemon_scale
-      metres*metre
+    def field_height(id,human=false,metre=map_metre,at:nil,placement:nil)
+      return CAST_METRES.fetch(id,TRAINER_METRES)*metre if human
+      fit=at ? field_fit(id,*at,placement) : 1.0
+      @collection['mon'].fetch(id).fetch('rise')*@pokemon_scale*fit*metre
+    end
+    def standing_extent(id)
+      @standing_extents||={}
+      @standing_extents[id] ||= begin
+        entry=@collection['mon'].fetch(id)
+        poses=entry['frames'].fetch('idle')
+        lift=(HOVER.include?(id) || id=='arceus') ? entry['rise']*0.105 : 0.0
+        [poses.map { |p| p[2]*p[4] }.max*@pokemon_scale,
+         (poses.map { |p| p[3]*p[4] }.max+lift)*@pokemon_scale]
+      end
     end
     def greeting_spacing(game)
-      pet=@collection['mon'].fetch(game.pet.field_species)
-      poses=pet['frames']['idle']
-      side=poses[poses.size/4]
       # The hand and the near edge of the companion meet after its response
       # step. Both lengths are in world units, independent of camera zoom.
-      width=side[2]*side[4]*@pokemon_scale
+      pet=game.pet
+      side=@collection['mon'].fetch(pet.field_species)['frames']['idle'][Motion::COUNTS[:idle]]
+      width=side[2]*side[4]*@pokemon_scale*field_fit(pet.field_species,pet.x,pet.y)
       arm=CAST_METRES.fetch(actor_art_id(game.hero),TRAINER_METRES)*0.38
       cells_per_metre=game.city? ? 53.0/41 : 59.0/58
       ((width*0.5+arm)*cells_per_metre+0.30).clamp(0.90,5.2)
+    end
+    def companion_spacing(game)
+      return unless @g.equal?(game)
+      pet=game.pet; hero=game.hero
+      width,height=standing_extent(pet.field_species)
+      # Pool and altar scenes put both actors on marks. On ordinary routes
+      # the compact starters keep their familiar follow and encounter radius.
+      staged=game.city? && [18,21].include?(game.zone)
+      return if [width,height].max<3.6 && !staged
+      fit=field_fit(pet.field_species,pet.x,pet.y)
+      cells_per_metre=game.city? ? 53.0/41 : 59.0/58
+      side=width*fit*0.5+0.63
+      # A follower closer to the viewer can hide the trainer with its back.
+      # Keep more room along this axis, particularly in northbound passages.
+      ahead=((pet.y-hero.y)/[pet.distance(hero),0.05].max).clamp(0.0,1.0)
+      front=height*fit*1.07+0.18
+      ((side+[front-side,0.0].max*ahead*ahead)*cells_per_metre).clamp(1.5,4.6)
     end
     def actor_art_id(a)
       if a.side==:trainer
@@ -157,8 +184,34 @@ module Azure
       end
       a.field_species
     end
-    def actor_height(a)
-      field_height(actor_art_id(a),a.side==:trainer)
+    def actor_height(a,metre=map_metre)
+      field_height(actor_art_id(a),a.side==:trainer,metre,at:[a.x,a.y])
+    end
+    def party_bounds
+      return @party_bounds if @bounds_frame==@art_frame
+      @bounds_frame=@art_frame
+      @party_bounds=[@g.hero,@g.pet].sort_by(&:y).reverse.map do |a|
+        body=actor_height(a)
+        if a==@g.hero
+          wide=body*0.68; tall=body
+        else
+          id=a.field_species
+          w,h=standing_extent(id)
+          scale=body/field_height(id,false,1.0)
+          wide=w*scale; tall=h*scale
+        end
+        x=sx(a.x); y=sy(a.y)
+        [x-wide*0.5,y-tall,x+wide*0.5,y]
+      end
+    end
+    def mon_bounds(id,dir,clip,frame,height)
+      entry=@collection['mon'].fetch(id)
+      index=dir*Motion::COUNTS.fetch(clip)+frame
+      left,top,w,h,unit=entry['frames'].fetch(clip.to_s).fetch(index)
+      unit*=height/entry.fetch('rise')
+      rest=entry['rect'][dir]
+      sole=@soles['mon'][id][clip.to_s][index]
+      [(left-rest[0]-rest[2]*0.5)*unit,(top-sole)*unit-shadow_lift(id,height),w*unit,h*unit]
     end
     def shadow_lift(id,height)
       return 0.0 unless id=='arceus' || HOVER.include?(id)
@@ -173,7 +226,7 @@ module Azure
       return if alpha<=0
       if @on_ground && !human && !@field_actor && @large_scenery && clip==:idle && height>H*0.17
         wx,wy=world_point(x,y)
-        @large_scenery<<[id,wx,wy]
+        @large_scenery<<[id,wx,wy,height/field_height(id)]
       end
       look=observe_field(id,human,x,y,height/map_metre,dir) if @on_ground && @next_cast
       count=Motion::COUNTS.fetch(clip)
@@ -266,9 +319,10 @@ module Azure
     def speaking?(who)
       @scene.mode==:dialogue && @scene.lines && @scene.lines[@scene.page][0]==who && @clock-@scene.changed_at<0.9
     end
-    def field_mon(id,x,y,z,dir=0)
+    def field_mon(id,x,y,z,dir=0,placement=nil)
       key=id==:copy ? 'meowth' : id.to_s
-      field_art(key,false,dir,nil,x,y,field_height(key),z)
+      h=field_height(key,at:world_point(x,y),placement:placement)
+      field_art(key,false,dir,nil,x,y,h,z)
     end
     def mon_art(id,x,y,h,z)
       id=id==:copy ? 'meowth' : id.to_s
@@ -281,7 +335,7 @@ module Azure
       end
       if name.start_with?('pkmn_')
         id=name.delete_prefix('pkmn_')
-        field_art(id,false,dir,frame,x,y,field_height(id,false,metre),z,alpha,clip)
+        field_art(id,false,dir,frame,x,y,field_height(id,false,metre,at:world_point(x,y)),z,alpha,clip)
       else
         id=name.start_with?('trchar') ? @resident.fetch(name[6..-1].to_i) : name.delete_suffix('_walk')
         field_art(id,true,dir,frame,x,y,field_height(id,true,metre),z,alpha,clip)

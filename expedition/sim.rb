@@ -238,12 +238,14 @@ module Azure
         elsif time>=@manual || pet.distance(hero)>6
           gap=pet.distance(hero)
           stride=[5.6+gap,9.5].min*dt*speed(pet)
-          if city? && !battle?
+          if k[:follow_gap]
+            follow_at_distance(gap,k[:follow_gap],stride)
+          elsif city? && !battle?
             steer_to(pet,hero.x,hero.y,[stride,gap-1.5].min,1.501)
           else
             steer_to(pet,hero.x,hero.y,stride,1.04)
           end
-          together if gap<0.25 && hero.walk==0
+          together if !k[:follow_gap] && gap<0.25 && hero.walk==0
         end
       end
       discover
@@ -313,6 +315,33 @@ module Azure
         a.path=world.detour(a.x,a.y,tx,ty)
         a.reroute=time+0.32
       end
+    end
+
+    def clear_walk?(x,y,u,v)
+      steps=(Math.hypot(u-x,v-y)*9).ceil
+      (1..steps).all? do |i|
+        f=i.to_f/steps
+        world.walk?(x+(u-x)*f,y+(v-y)*f)
+      end
+    end
+
+    def follow_at_distance(gap,spacing,stride)
+      if gap>=spacing-0.18
+        return steer_to(pet,hero.x,hero.y,[stride,gap-spacing].min,spacing+0.02)
+      end
+      # Make room on our current side of the trainer. If a wall cuts this
+      # step short, slide along it. A doorway needn't fit the full spacing.
+      hx,hy=hero.forward
+      ux,uy=gap>0.05 ? [(pet.x-hero.x)/gap,(pet.y-hero.y)/gap] : [-hx,-hy]
+      step=[stride,spacing-gap].min
+      directions=[[ux,uy],[-hx,-hy],[-hy,hx],[hy,-hx],[hx,hy]]
+      clear=directions.select do |dx,dy|
+        dx*ux+dy*uy>=-0.001 && world.walk?(pet.x+dx*step,pet.y+dy*step)
+      end
+      return pet.walk=0 if clear.empty?
+      dx,dy=clear.max_by { |u,v| u*ux+v*uy-0.06*(u*hx+v*hy) }
+      pet.path=nil
+      move(pet,dx,dy,step)
     end
 
     def dash(a,dx,dy)

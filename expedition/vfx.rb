@@ -115,7 +115,7 @@ module Azure
       when :ball
         x,y=sx(e[:to][0]),sy(e[:to][1])
         f=((t-0.23)/0.47).clamp(0.0,1.0)
-        h=field_height(e[:id])
+        h=field_height(e[:id],at:e[:to])
         if t<0.80
           size=[1-(t-0.60).clamp(0.0,0.20)*4.6,1].min
           field_art(e[:id],false,e[:dir],2,x,y,h*size,depth(e[:to][1])+9,255,:hurt)
@@ -130,7 +130,7 @@ module Azure
 
     def attack_fx(e,t)
       g=e[:area]; type=g[:type]; color=e[:color]
-      body=field_height(g[:caster])
+      body=field_height(g[:caster],at:[g[:ox],g[:oy]])
       cast_y=body*0.53+shadow_lift(g[:caster],body)
       u,v=sx(g[:x]),sy(g[:y])-[cast_y,@cell*0.36].min
       x,y=sx(g[:ox]),sy(g[:oy])-cast_y

@@ -35,7 +35,7 @@ class KantoTest < Minitest::Test
             r.pattern.chars.each { |k| r.rhythm('JKL'.index(k)) }
           when 'cast'
             100.times do
-              r.tick(DT,0=>true)
+              r.tick(DT,0=>true,follow_gap:4.6)
               break if r.lit
             end
           when 'hold','meet','duo'

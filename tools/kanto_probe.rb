@@ -21,6 +21,14 @@ module RebornTask::BookDriver
   def press(key=nil); @press=key; Fiber.yield; end
   def plate(name)
     14.times { press }
+    if name=='misty-2'
+      x,y,dir,placement=@canvas.story_mark(:gyarados,*game.waypoint)
+      raise 'Gyarados is on the platform' if game.world.open?(x.round,y.round)
+      h=@canvas.field_height('gyarados',at:[x,y],placement:placement)
+      left,_,wide,=@canvas.mon_bounds('gyarados',dir,:idle,@canvas.idle_frame('gyarados'),h)
+      right=@canvas.sx(x)+left+wide
+      raise 'Gyarados covers the switch' unless right < @canvas.sx(game.waypoint[0])-24
+    end
     image=Graphics.snap_to_bitmap
     image.to_file(File.join(RebornTask::STAGING,"kanto-#{name}.png"))
     image.dispose
