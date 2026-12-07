@@ -7,8 +7,8 @@ const {chromium}=require(path.join(deps,'playwright-core'));
 const {pipeline}=require('node:stream');
 const sh=(...parts)=>path.join(atelier,...parts);
 const dst=sh('library','mon');fs.mkdirSync(dst,{recursive:true});
-const spec=require('./species.json');
-const version=crypto.createHash('sha256').update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname,'render.js'))).update(fs.readFileSync(path.join(__dirname,'creature-motion.js'))).update(fs.readFileSync(path.join(__dirname,'relief.cjs'))).digest('hex');
+const spec=require('./species.json'),counts=require('../../expedition/motion_frames.json');
+const version=crypto.createHash('sha256').update(fs.readFileSync(__filename)).update(JSON.stringify(counts)).update(fs.readFileSync(path.join(__dirname,'render.js'))).update(fs.readFileSync(path.join(__dirname,'creature-motion.js'))).update(fs.readFileSync(path.join(__dirname,'relief.cjs'))).digest('hex');
 const site=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://localhost').pathname;
   if(u==='/'){
@@ -28,25 +28,30 @@ async function photograph() {
     args:['--use-angle=metal','--allow-file-access-from-files','--disable-background-timer-throttling']});
   try{
     const page=await browser.newPage();page.on('pageerror',e=>console.error('WebGL',e.message));
+    let output;
+    await page.exposeFunction('saveDetail',async(kind,dir,index,png)=>{
+      fs.writeFileSync(path.join(output,kind+'-'+dir+'-'+index+'.png'),Buffer.from(png,'base64'));
+    });
     await page.goto('http://127.0.0.1:'+site.address().port);
     await page.waitForFunction(()=>window.atelierReady);
     let pending=process.argv.slice(2);if(!pending.length)pending=Object.keys(spec);
     for(const id of pending){
       const save=name=>path.join(dst,id+name);
+      output=sh('library','detail',id);fs.mkdirSync(output,{recursive:true});
       if(fs.existsSync(save('.json')) && fs.existsSync(save('.png')) && fs.existsSync(save('-face.png')) && fs.existsSync(save('-greet.png')) &&
-          JSON.parse(fs.readFileSync(save('.json'))).version===version)continue;
+          fs.existsSync(path.join(output,'greet-3-0.png')) && JSON.parse(fs.readFileSync(save('.json'))).version===version)continue;
       try{
-        const o=await page.evaluate(({id,dex})=>window.renderCreature(id,dex),{id,dex:spec[id].dex});
-        const compress=buf=>sharp(buf).png({palette:true,colours:128,effort:1,dither:0});
+        const o=await page.evaluate(({id,dex,dm,counts})=>window.renderCreature(id,dex,dm,counts),{id,dex:spec[id].dex,dm:spec[id].height,counts});
+
         const portrait=await sharp(Buffer.from(o.portrait,'base64')).trim({background:'#00000000',threshold:8}).toBuffer();
-        await compress(portrait).toFile(save('-face.png'));
+        fs.writeFileSync(save('-face.png'),portrait);
         for(const [kind,png] of Object.entries(o.atlases)){
           const {data,info}=await sharp(Buffer.from(png,'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true});
           // Cells are padded on all four sides, so neighbouring silhouettes are independent.
           const shaded=lightCel(data,info.width,info.height,false);
           await sharp(shaded,{raw:info}).png({palette:true,colours:144,effort:1,dither:0}).toFile(save(kind==='idle'?'.png':'-'+kind+'.png'));
         }
-        fs.writeFileSync(save('.json'),JSON.stringify({version,walk:o.walk,idle:o.idle,side:o.side,size:o.size,lens:o.lens,length:o.length}));
+        fs.writeFileSync(save('.json'),JSON.stringify({version,walk:o.walk,idle:o.idle,side:o.side,size:o.size,lens:o.lens,length:o.length,detail:o.detail}));
         console.log(id,o.walk,o.idle);
       } catch(e){console.error(id,e.message);process.exitCode=1;}
     }

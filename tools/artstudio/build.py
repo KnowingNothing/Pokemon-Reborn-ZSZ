@@ -46,7 +46,7 @@ def load(name):
     return json.loads((ART / (name + '.json')).read_text())
 
 def version():
-    digest = hashlib.sha256()
+    digest = hashlib.sha256((ROOT / 'expedition/motion_frames.json').read_bytes())
     for folder in (ART, ROOT / 'expedition/illustrations'):
         for src in sorted(folder.rglob('*')):
             if src.is_file() and src.suffix in {'.js','.cjs','.py','.swift','.rb','.json','.png'}:
@@ -83,6 +83,9 @@ def build():
     tool = BUILD / 'cutout'
     if not tool.exists() or tool.stat().st_mtime < (ART / 'cutout.swift').stat().st_mtime:
         subprocess.run(['xcrun','swiftc','-O',ART/'cutout.swift','-o',tool],check=True)
+    flow = BUILD / 'flow'
+    if not flow.exists() or flow.stat().st_mtime < (ART / 'flow.swift').stat().st_mtime:
+        subprocess.run(['xcrun','swiftc','-O',ART/'flow.swift','-o',flow],check=True)
     for folder, source, ids in [('cut-profiles','profiles',MATTE_PROFILES), ('cels','stills',stills)]:
         dest = WORK / folder
         dest.mkdir(exist_ok=True)
@@ -95,7 +98,7 @@ def build():
     subprocess.run(['node',ART/'poses.cjs'], cwd=ROOT, check=True)
     subprocess.run(['node',ART/'photograph.cjs'], cwd=ROOT, check=True)
     subprocess.run(['node',ART/'pack.cjs'], cwd=ROOT, check=True)
-    for renderer in ['incident.cjs','shadows.cjs']:
+    for renderer in ['incident.cjs','shadows.cjs','pages.cjs']:
         subprocess.run(['node',ART/renderer], cwd=ROOT, check=True)
     subprocess.run(['/usr/bin/ruby','-EUTF-8',ART/'verify.rb',WORK/'library'], cwd=ROOT, check=True)
 if __name__ == '__main__':

@@ -57,4 +57,27 @@ art['mon'].each do |id,entry|
   raise "Scale drift in #{id}" unless ((side[(n-1)/2]+side[n/2])/2-rise).abs<0.001
 end
 art['people'].each { |id,e| raise "Missing stature #{id}" unless e['stand'].size==3 && e['stand'].all?(&:positive?) }
+slots=art.fetch('page_frames')
+[[art['people'],'people',3,human],[art['mon'],'mon',4,mon]].each do |entries,group,rows,moves|
+  entries.each do |id,e|
+    moves.each do |clip|
+      n=Azure::Motion::COUNTS.fetch(clip)
+      rows.times do |d|
+        (0...n).step(slots) do |first|
+          w=e['w']*[slots,n-first].min;h=e['h']*3/2+4*((e['h']*0.32).ceil+4)
+          path=File.join(gallery,'rig',group,id,"#{clip}-#{d}-#{first/slots}.png")
+          raise "Incomplete animation page #{path}" unless size(path)==[w,h]
+        end
+        next unless group=='mon'
+        detail=e.fetch('detail');side=detail.fetch('side');per=detail.fetch('perPage')
+        raise "Undersampled #{id}" if side<320 || (id=='arceus' && side<900)
+        (0...n).step(per) do |first|
+          x,y,w,h=detail.fetch('pages').fetch(clip.to_s)[d].fetch(first/per)
+          path=File.join(gallery,'detail',id,"#{clip}-#{d}-#{first/per}.png")
+          raise "Invalid colour page #{path}" unless x>=0 && y>=0 && x+w<=side && y+h<=side && size(path)==[w*[per,n-first].min,h]
+        end
+      end
+    end
+  end
+end
 puts "Verified animation sheets for #{art['people'].size} characters and #{species.size} Pokémon forms."

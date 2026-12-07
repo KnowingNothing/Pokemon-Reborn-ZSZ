@@ -60,7 +60,7 @@ module Azure
           if @g.escort && a==:luo
             clip,frame,face=@g.escort.atlas_pose(@g.time)
           elsif speaking?(a)
-            clip=:greet;frame=((@clock-@scene.changed_at)*7.8).floor.clamp(0,6)
+            clip=:greet;frame=greeting_frame(@clock-@scene.changed_at)
           end
           # Give duels room, including when a supporting trainer is present.
           if @g.battle_key && key==@g.step
@@ -314,7 +314,7 @@ module Azure
         near=@g.hero.at(x,y)<2.4
         path=(!near && n.even? && @g.world.open?(x+1,y) && @g.world.open?(x-1,y))
         dir=path ? (Math.cos(t)>0 ? 2 : 1) : (near && @g.hero.y<y ? 3 : 0)
-        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? (t*4).to_i%4 : 0)
+        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? ((t*0.75)%1.0*Motion::COUNTS[:walk]).floor : 0,path ? :walk : nil)
         if near && @scene.mode==:play && !@g.battle?
           line=if @g.morning? && !@g.abroad?
             ['再抬一块木板，咱们就歇一会儿。','今天起得早，坐到第一班车了。','早上好，调查员。'][n%3]

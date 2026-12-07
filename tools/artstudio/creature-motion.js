@@ -1,6 +1,6 @@
 // Poses are sampled at build time. All three attacks share the game's contact frame.
 import * as T from 'three';
-export const clips = {idle:6, walk:8, run:8, strike:7, beam:7, burst:7, hurt:5, greet:7, dodge:6};
+export const clips = ['idle','walk','run','strike','beam','burst','hurt','greet','dodge'];
 const angles=[new T.Vector3(1,0,0),new T.Vector3(0,1,0),new T.Vector3(0,0,1)];
 const flying=new Set('articuno moltres zapdos lugia hooh yveltal pidgeot spearow crobat latias latios rayquaza butterfree beedrill'.split(' '));
 const wave=(t,points)=>{const x=Math.min(t,1)*(points.length-1),i=Math.floor(x);return points[i]+((points[i+1]??points[i])-points[i])*(x-i);};
@@ -18,7 +18,7 @@ export function movement(kind,t) {
     breath:Math.sin(loop), lift:(stride?Math.abs(Math.sin(loop))*(fast?.079:.032):0)+joy*.09+evade*.12+(kind==='burst'?Math.max(0,drive)*.11:0),
     curl:attack?Math.sin(t*Math.PI)*.55:greet?Math.sin(t*Math.PI*4)*.5:0};
 }
-export function skeleton(root) {
+export function skeleton(root,id) {
   const bones=[];
   root.updateMatrixWorld(true);
   root.traverse(b=>{
@@ -34,6 +34,7 @@ export function skeleton(root) {
     else if(/forearm|lowerarm|elbow/.test(part)&&side)group='elbow';
     else if(/wing/.test(part)&&side)group='wing';
     else if(/ear/.test(part)&&side)group='ear';
+    else if(/^neck/.test(part))group='neck';
     else if(/tail|feeler|tentacle|ribbon/.test(part))group='tail';
     else if(/^head(?:\d|$)/.test(part))group='head';
     else if(/^spine[12]?$|^chest$|^waist$/.test(part))group='body';
@@ -53,7 +54,9 @@ export function skeleton(root) {
         case 'elbow':x=-.28*Math.max(0,p.step*s)-.41*p.joy-.40*Math.max(0,-p.drive);break;
         case 'wing':z=s*(Math.sin(p.cycle)*.32+(p.fast?.2:0)+p.drive*.42+p.joy*.29+p.flare*.57);break;
         case 'ear':x=.11*p.breath+.38*p.drive+.23*p.joy-.39*p.pain;z=s*(p.joy*.18+p.drive*.12);break;
-        case 'tail':y=.13*Math.sin(p.cycle+.65)+.19*p.curl; x=.17*p.drive+.14*p.joy;break;
+        case 'tail':{const delay=(Number(j.part.match(/\d+/)?.[0])||1)*.32;
+          y=.105*Math.sin(p.cycle-delay)+.15*p.curl; x=.12*p.drive+.11*p.joy;break;}
+        case 'neck':x=.017*p.breath+.052*p.drive-.055*p.pain+(id==='arceus'?-.043:0); y=.018*Math.sin(p.cycle-.5);break;
         case 'head':x=.048*p.breath+.24*p.drive-.40*p.pain+.26*p.joy-.27*p.flare;y=p.joy*.22;z=.09*p.joy;break;
         case 'body':x=(p.fast?.13:0)+.16*p.drive-.19*p.pain+.14*p.evade;z=.025*p.step+.10*p.pain;break;
       }
@@ -74,6 +77,14 @@ export function celMaterials(root,id,bounds,hasSkeleton) {
   const materials=new Map();
   function replace(m){
     if(materials.has(m))return materials.get(m);
+    // The irises are painted animation cels. A diffuse terminator crossing
+    // the eye erases its pupil at the field camera's viewing angle.
+    if(m.map) m.map.anisotropy=8;
+    if(/(?:eye|iris)/i.test(m.map?.name||'')){
+      const eye=new T.MeshBasicMaterial({map:m.map,color:m.color,alphaMap:m.alphaMap,
+        transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,depthWrite:m.depthWrite});
+      materials.set(m,eye); return eye;
+    }
     const n=new T.MeshToonMaterial({color:m.color||0xffffff,map:m.map||null,alphaMap:m.alphaMap||null,gradientMap:grad,
       transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors,depthWrite:m.depthWrite,
       emissive:m.emissive||0,emissiveMap:m.emissiveMap||null});

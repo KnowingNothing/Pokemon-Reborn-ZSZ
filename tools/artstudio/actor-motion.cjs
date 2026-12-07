@@ -3,10 +3,18 @@
 const path=require('node:path');
 const sharp=require(path.resolve(__dirname,'../../build/retina/npm/node_modules/sharp'));
 const {lightCel}=require('./relief.cjs');
-const W=232,H=238,figure=201;
-const FRAMES={idle:6,walk:8,run:8,greet:7,toss:7,mend:7,dodge:6,hurt:5,command:6};
+const {profile,stylize,sample}=require('./actor-stature.cjs');
+const {interpolate}=require('./inbetweens.cjs');
+const counts=require('../../expedition/motion_frames.json');
+const W=256,H=288,figure=245;
+const FRAMES=Object.fromEntries(['idle','walk','run','greet','toss','mend','dodge','hurt','command'].map(k=>[k,counts[k]]));
 const smooth=(a,b,x)=>{const f=Math.max(0,Math.min(1,(x-a)/(b-a)));return f*f*(3-2*f);};
-function wave(t,keys){const x=t*(keys.length-1),i=Math.floor(x);return keys[i]+((keys[i+1]??keys[i])-keys[i])*(x-i);}
+function wave(t,keys){
+  const pos=t*(keys.length-1),i=Math.floor(pos),f=pos-i;
+  const a=keys[i],b=keys[i+1]??a,prev=keys[i-1]??a,next=keys[i+2]??b;
+  return a*(2*f*f*f-3*f*f+1)+b*(3*f*f-2*f*f*f)
+    +(b-prev)*.5*f*(1-f)*(1-f)+(next-a)*.5*f*f*(f-1);
+}
 function motion(kind,t) {
   const a=t*2*Math.PI,w=kind==='walk'||kind==='run',run=kind==='run';
   return {w,run,cycle:a,step:w?Math.sin(a):0,swing:w?Math.cos(a):0,
@@ -29,6 +37,11 @@ function vertex(x,y,sideView,back,p,half,part){
     [xx,yy]=turn(xx,yy,sideView?0:side*half*.35,.55,sideView?swing*(p.run?.84:.57):swing*.11);
     yy-=(sideView?.025:.095)*Math.max(0,swing)*smooth(.55,.91,y);
   } else {
+    if(arm && y>.48){
+      // The elbow leads the returning forearm; sleeves follow the shoulder.
+      const bend=(p.run?.43:.19)*Math.max(0,p.swing*side)+p.greet*.29+p.mend*.44;
+      [xx,yy]=turn(xx,yy,side*half*.74,.48,sideView?bend:-side*bend*.40);
+    }
     if(arm){
       const leader=(sideView || side===(back?-1:1))?1:.08;
       const sig=sideView?1:-side;
@@ -119,10 +132,8 @@ function sampleFrame(layers,bounds,dir,p) {
       for(let y=t;y<=end;y++)for(let x=l;x<=r;x++){
         const dx=x+.5-a[2],dy=y+.5-a[3],u=(dx*acy-dy*acx)/det,v=(abx*dy-aby*dx)/det;
         if(u<-.0001||v<-.0001||u+v>1.0001)continue;
-        const xx=Math.floor(a[0]+u*(b[0]-a[0])+v*(c[0]-a[0])),yy=Math.floor(a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
-        if(xx<0||yy<0||xx>=W||yy>=H)continue;
-        const src=(yy*W+xx)*4, dst=(y*W+x)*4;
-        if(buf[src+3])out.writeUInt32LE(buf.readUInt32LE(src),dst);
+        const xx=a[0]+u*(b[0]-a[0])+v*(c[0]-a[0])-.5,yy=a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])-.5;
+        sample(buf,W,H,xx,yy,out,(y*W+x)*4);
       }
     }
     for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
@@ -131,45 +142,66 @@ function sampleFrame(layers,bounds,dir,p) {
   }
   return out;
 }
-async function prepare(source){
+async function prepare(source,proportions){
   const {data,info}=await sharp(source).ensureAlpha().trim({background:'#00000000',threshold:10})
     .resize({width:W-40,height:figure,fit:'inside'}).raw().toBuffer({resolveWithObject:true});
   const left=Math.floor((W-info.width)/2),top=H-14-info.height, base=Buffer.alloc(W*H*4);
   for(let y=0;y<info.height;y++)data.copy(base,(W*(top+y)+left)*4,y*info.width*4,(y+1)*info.width*4);
   const box=[left,top,info.width,info.height];
-  return [base,box];
+  const result=stylize(base,W,H,box,info.height,proportions);
+  return [result,bounds(result)];
 }
-async function keyDrawings(file,rows){
-  const all=rows.flat(),height=Math.max(...all.map(b=>b.height)),width=Math.max(...all.map(b=>b.width));
-  const scale=Math.min(figure/height,(W-10)/width);
+function bounds(src){
+  let l=W,t=H,r=0,b=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(src[4*(y*W+x)+3]>12){
+    l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1);
+  }
+  return [l,t,r-l,b-t];
+}
+async function keyDrawings(file,rows,id){
+  const height=rows[0][0].height,width=Math.max(...rows.flat().map(b=>b.width));
+  const scale=Math.min(figure/height,(W-12)/width);
   return Promise.all(rows.map(async boxes=>{
     const ground=Math.max(...boxes.map(b=>b.top+b.height));
     return Promise.all(boxes.map(async b=>{
       const w=Math.max(1,Math.round(b.width*scale)),h=Math.max(1,Math.round(b.height*scale));
       const {data}=await sharp(file).extract(b).resize(w,h).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-      const left=Math.round((W-w)/2),top=Math.max(0,H-14-h-Math.round((ground-b.top-b.height)*scale));
+      // Register the belt, not the silhouette centre: a reaching hand
+      // must not push the whole body backwards between successive drawings.
+      const waist=[];const belt=Math.floor(h*.52);
+      for(let y=belt;y<belt+Math.max(2,Math.round(h*.05));y++)for(let x=0;x<w;x++)if(data[4*(y*w+x)+3]>128)waist.push(x);
+      waist.sort((a,b)=>a-b);
+      const pivot=waist.length?waist[waist.length>>1]:w/2;
+      const left=Math.max(1,Math.min(W-w-1,Math.round(W/2-pivot))),top=Math.max(0,H-14-h-Math.round((ground-b.top-b.height)*scale));
       const dest=Buffer.alloc(W*H*4);
       for(let y=0;y<h && y+top<H;y++)data.copy(dest,((top+y)*W+left)*4,y*w*4,(y+1)*w*4);
-      return dest;
+      return stylize(dest,W,H,[left,top,w,h],height*scale,profile(id,true));
     }));
   }));
 }
-async function pack(id,poses,out,authored={}){
-  const directions=await Promise.all(poses.map(arr=>Promise.all(arr.map(prepare))));
-  directions.forEach((variants,d)=>variants.forEach(pair=>{pair[0]=cutLayers(pair[0],pair[1],d);}));
+async function pack(id,poses,out,authored={},drawn=false){
+  const proportions=profile(id,drawn);
+  const directions=await Promise.all(poses.map(arr=>prepare(arr[0],proportions)));
+  const neutral=directions.map(p=>p[0]);
+  directions.forEach((pair,d)=>{pair[0]=cutLayers(pair[0],pair[1],d);});
   for(const [kind,count] of Object.entries(FRAMES)){
     const raw=Buffer.alloc(count*W*H*3*4),stride=count*W*4;
-    for(let dir=0;dir<3;dir++)for(let i=0;i<count;i++){
-      const cyclic=['idle','walk','run'].includes(kind), t=i/(cyclic?count:count-1);
-      const variants=directions[dir],alt=(kind==='walk'||kind==='run')&&variants.length>1&&i>=count/2?1:0;
-      const [src,box]=variants[alt],keys=authored[kind+'-'+dir];
-      const frame=keys ? keys[cyclic?Math.floor(i*keys.length/count):Math.round(t*(keys.length-1))] : sampleFrame(src,box,dir,motion(kind,t));
-      const painted=lightCel(frame,W,H,true);
-      for(let y=0;y<H;y++)painted.copy(raw,(dir*H+y)*stride+i*W*4,y*W*4,(y+1)*W*4);
+    for(let dir=0;dir<3;dir++){
+      const cyclic=['idle','walk','run'].includes(kind);
+      const keys=authored[kind+'-'+dir]?.slice();
+      if(keys&&!cyclic){keys[0]=neutral[dir];keys[keys.length-1]=neutral[dir];}
+      const sequence=keys?interpolate(keys,count,cyclic,W,H):null;
+      const [src,box]=directions[dir];
+      for(let i=0;i<count;i++){
+        const t=i/(cyclic?count:count-1);
+        const frame=sequence?sequence[i]:sampleFrame(src,box,dir,motion(kind,t));
+        const painted=lightCel(frame,W,H,true);
+        for(let y=0;y<H;y++)painted.copy(raw,(dir*H+y)*stride+i*W*4,y*W*4,(y+1)*W*4);
+      }
     }
     await sharp(raw,{raw:{width:count*W,height:3*H,channels:4}}).png({palette:true,colours:144,dither:0,effort:1})
       .toFile(path.join(out,id+(kind==='idle'?'':'-'+kind)+'.png'));
   }
-  return {w:W,h:H,anchor:H-14,figure};
+  return {w:W,h:H,anchor:H-14,figure,head:proportions[1]};
 }
 module.exports={pack,keyDrawings,FRAMES};

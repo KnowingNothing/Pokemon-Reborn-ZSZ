@@ -102,6 +102,31 @@ class IslandTest < Minitest::Test
     assert_operator @g.hero.distance(@g.pet),:<,1.15
   end
 
+  def test_gait_carries_the_planted_leg_across_speed_changes
+    actor=@g.hero
+    actor.footprint!(0.64,1.0,DT,false)
+    _,_,_,walk=actor.atlas_pose(1.0)
+    actor.footprint!(0.10,1.0+DT,DT,true)
+    tag,_,_,run=actor.atlas_pose(1.0+DT)
+    assert_equal :run,tag
+    assert_in_delta walk+0.10/3.03,run,0.0001
+    assert_equal :idle,actor.atlas_pose(1.2).first
+    assert_in_delta Azure::Motion::REACH_POSE,Azure::Motion.greeting_phase(Azure::Motion::GREET_TOUCH/Azure::Motion::GREET_SECONDS),0.0001
+  end
+
+  def test_half_turn_passes_through_a_quarter_view_without_redirecting_combat
+    actor=@g.pet
+    actor.face(-1,0)
+    actor.footprint!(0.09,1.0,DT)
+    actor.face(1,0)
+    actor.footprint!(0.08,1.0+DT,DT)
+    assert_equal 0,actor.atlas_pose(1.04)[2]
+    assert_equal [1,0],actor.forward
+    assert_equal 2,actor.atlas_pose(1.11)[2]
+    actor.pose!(:strike,1.04,0.24)
+    assert_equal 2,actor.atlas_pose(1.05)[2]
+  end
+
   def test_skill_and_trainer_item_in_same_tick
     stand(169,112)
     @g.pet.hp=44

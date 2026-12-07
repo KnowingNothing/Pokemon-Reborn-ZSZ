@@ -1,4 +1,4 @@
-// Package source artwork without changing its palette, face or proportions.
+// Package the field cast, facial close-ups and registered animation artwork.
 const fs=require('node:fs'), path=require('node:path');
 const root=path.resolve(__dirname,'../..'), work=path.join(root,'local/atelier'), sheet=path.join(root,'expedition/illustrations');
 const sharp=require(path.join(root,'build/retina/npm/node_modules/sharp'));
@@ -117,17 +117,18 @@ async function packPerson(id) {
     const file=join(sheet,'tv',name+'-'+id+'.png');
     if(!exists(file))continue;
     const boxes=await sheetRegions(file,4,6);
-    const cells=await actorMotion.keyDrawings(file,boxes);
+    const cells=await actorMotion.keyDrawings(file,boxes,id);
     rows.forEach(([clip,d],i)=>{authored[clip+'-'+d]=cells[i];});
   }
   if(authored['toss-1']){
     authored['command-1']=authored['toss-1'];
     authored['mend-1']=authored['greet-1'];
   }
-  const dims=await actorMotion.pack(id,poses,join(out,'people'),authored);
+  const dims=await actorMotion.pack(id,poses,join(out,'people'),authored,!!drawn);
   const idle=await celBounds(join(out,'people',id+'.png'),dims.w,dims.h,3);
-  const stand=[0,1,2].map(d=>median(idle.slice(d*6,(d+1)*6).map(box=>box[3])));
-  const rect=[0,1,2].map(d=>extent(idle.slice(d*6,(d+1)*6)));
+  const count=actorMotion.FRAMES.idle;
+  const stand=[0,1,2].map(d=>median(idle.slice(d*count,(d+1)*count).map(box=>box[3])));
+  const rect=[0,1,2].map(d=>extent(idle.slice(d*count,(d+1)*count)));
   generation.people[id]={...dims,stand,rect,turns:!!(drawn||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
   console.log('Actor',id);
 
@@ -179,12 +180,12 @@ async function packSpecies() {
     }
     const rect=[0,1,2,3].map(d=>extent(frames.idle.slice(d*count,(d+1)*count)));
     const reach=Math.max(...Object.values(frames).flat().map(b=>Math.max(b[2],b[3])*b[4]));
-    generation.mon[id]={w,h:w,dex:species.dex,dm,rise:neutral*metresPerUnit,reach,rect,frames};
+    generation.mon[id]={w,h:w,dex:species.dex,dm,rise:neutral*metresPerUnit,reach,rect,frames,detail:record.detail};
     // The same ink, textures and cel light as the field figure in every UI.
     const front=join(out,'mon',id+'-face.png');
     await Promise.all([
       compact(sharp(front).resize({width:194,height:194,fit:'inside'})).toFile(join(out,'icons',id+'.png')),
-      compact(sharp(front)).toFile(join(out,'plates',id+'.png'))
+      sharp(front).png().toFile(join(out,'plates',id+'.png'))
     ]);
   }
 }

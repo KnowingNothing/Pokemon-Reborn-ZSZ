@@ -131,7 +131,12 @@ def engine_task(app, task, groups=None, debug=False):
                     err = profile / 'errorlog.txt'
                     if err.exists():
                         raise ValueError(err.read_text(errors='replace')[-1500:])
-                    if time.monotonic()-started > (16 if task.startswith('close-') else 90):
+                    # A freshly staged app can still be opening Metal and
+                    # indexing its files. Measure closing from the actual
+                    # close request, independently of startup.
+                    if task.startswith('close-') and result.is_file() and time.time()-result.stat().st_mtime>4:
+                        raise ValueError('发出关闭请求后引擎未退出，请查看 ' + str(log))
+                    if time.monotonic()-started > 90:
                         raise ValueError('引擎测试超时，请查看 ' + str(log))
                     time.sleep(0.2)
                 if proc.returncode != 0 or not result.is_file():

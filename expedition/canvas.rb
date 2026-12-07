@@ -41,6 +41,7 @@ module Azure
       @pool.each(&:dispose)
       [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
+      @texture_pack.close
       @haze.dispose if @haze
       @cirrus.dispose if @cirrus
       @white.dispose
@@ -55,6 +56,8 @@ module Azure
     end
     def draw(scene)
       @next=0; @art_frame+=1
+      @warm_by=Process.clock_gettime(Process::CLOCK_MONOTONIC)+0.004
+      @upcoming.clear
       @scene=scene; @g=scene.game; @clock=scene.clock
       @buttons.clear
       if scene.mode==:title
@@ -89,6 +92,9 @@ module Azure
         label(W/2,113,scene.error,22,WHITE,:center,MENU+301)
       end
       (@next...@pool.size).each { |i| @pool[i].visible=false }
+      if @loaded_frame!=@art_frame && !@upcoming.empty? && Process.clock_gettime(Process::CLOCK_MONOTONIC)<@warm_by
+        art_file(@upcoming.min_by { |_,distance| distance }.first)
+      end
       trim_illustrations
       @chunks.shift.last.dispose while @chunks.size>28
       @areas.shift.last.dispose while @areas.size>5

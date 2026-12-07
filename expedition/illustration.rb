@@ -1,3 +1,5 @@
+require 'zlib'
+
 module Azure
   class Canvas
     LIBRARY='Expedition/gallery/'
@@ -9,7 +11,9 @@ module Azure
     def prepare_illustrations
       @collection=JSON.parse(File.binread(LIBRARY+'index.json'))
       @soles=JSON.parse(File.binread(LIBRARY+'soles.json'))
-      @drawings={}; @art_frame=0
+      @texture_index=JSON.parse(File.binread(LIBRARY+'textures.json'))
+      @texture_pack=File.open(LIBRARY+'textures.pack','rb')
+      @drawings={}; @upcoming={}; @art_frame=0; @texture_pixels=0
       @resident={6=>'dockhand',35=>'student',120=>'passenger',130=>'hiker'}
       City::CAST.each do |key,entry|
         @resident[entry[1]]=art_person(key) if entry[1]
@@ -30,14 +34,51 @@ module Azure
       @collection['people'].key?(art_person(role))
     end
     def art_file(path)
-      v=@drawings.delete(path)
-      @drawings[path]=[v ? v[0] : Bitmap.new(LIBRARY+path+'.png'),@art_frame]
-      @drawings[path][0]
+      cached=@drawings.delete(path)
+      if cached
+        cached[1]=@art_frame
+      else
+        if (page=@texture_index[path])
+          offset,bytes,w,h=page
+          rgba=Zlib::Inflate.inflate(@texture_pack.pread(bytes,offset))
+          bitmap=Bitmap.new(w,h)
+          bitmap.raw_data=rgba
+        else
+          bitmap=Bitmap.new(LIBRARY+path+'.png')
+        end
+        @texture_pixels+=bitmap.width*bitmap.height
+        @loaded_frame=@art_frame
+        cached=[bitmap,@art_frame]
+      end
+      @drawings[path]=cached
+      cached[0]
+    end
+    def pose_page(prefix,frame,count,slots,looping)
+      page,local=frame.divmod(slots)
+      # Stagger the colour and light uploads over quiet frames before a page
+      # boundary. Only warm pages for actors still visible this display tick.
+      left=[slots-local,count-frame].min
+      if @on_ground && left<=4 && (frame+left<count || looping)
+        following=frame+left==count ? 0 : page+1
+        next_path=prefix+following.to_s
+        @upcoming[next_path]=[@upcoming.fetch(next_path,left),left].min unless @drawings.key?(next_path)
+      end
+      [art_file(prefix+page.to_s),local]
     end
     def trim_illustrations
-      while @drawings.size>54 && @drawings.first[1][1]!=@art_frame
-        @drawings.shift[1][0].dispose
+      # Directional pages keep the current pose resident even in a crowded
+      # scene. Eviction follows actual GPU size, including large legendaries.
+      while (@texture_pixels>32*1024*1024 || @drawings.size>100) && @drawings.first[1][1]!=@art_frame
+        bitmap=@drawings.shift[1][0]
+        @texture_pixels-=bitmap.width*bitmap.height
+        bitmap.dispose
       end
+    end
+    def idle_frame(id)
+      ((@clock*0.67+id.bytes.sum*0.027)%1.0*Motion::COUNTS[:idle]).floor
+    end
+    def greeting_frame(age)
+      ((age/0.88).clamp(0.0,1.0)*(Motion::COUNTS[:greet]-1)).round
     end
     def fitted(b,x,y,maxw,maxh,z,tint=nil)
       scale=[maxw.to_f/b.width,maxh.to_f/b.height].min
@@ -79,11 +120,7 @@ module Azure
       kind=human ? 'people' : 'mon'
       entry=@collection[kind].fetch(id)
       d=human ? [0,1,1,2].fetch(dir) : dir
-      if frame.nil?
-        frame=(@clock*4.7+id.bytes.sum*0.17).floor%Motion::COUNTS[:idle]
-      end
-      path=kind+'/'+id+(clip==:idle ? '' : '-'+clip.to_s)
-      b=art_file(path)
+      frame=idle_frame(id) if frame.nil?
       w,h=entry.values_at('w','h')
       return if alpha<=0
       count=Motion::COUNTS.fetch(clip)
@@ -108,27 +145,44 @@ module Azure
         y-=drift; lift+=drift
       end
       cx=x+(w*0.5-mid)*scale; cy=y+(h*0.5-foot)*vertical
-      region=[frame*w,d*h,w,h]
+      # The body, two slopes and four projected silhouettes for this facing
+      # arrive in one bounded texture page. Combat never opens a whole atlas.
+      slots=@collection.fetch('page_frames')
+      looping=[:idle,:walk,:run].include?(clip)
+      b,local=pose_page("rig/#{kind}/#{id}/#{clip}-#{d}-",frame,count,slots,looping)
+      region=[local*w,0,w,h]
+      body_bitmap=b; body_region=region
+      body_x=cx; body_y=cy; body_w=w*scale; body_h=h*vertical
+      unless human
+        detail=entry.fetch('detail')
+        high,i=frame.divmod(detail['perPage'])
+        left,top,wide,high_rows=detail['pages'].fetch(clip.to_s)[d][high]
+        k=w.to_f/detail['side']
+        body_x=cx+((left+wide*0.5)*k-w*0.5)*scale
+        body_y=cy+((top+high_rows*0.5)*k-h*0.5)*vertical
+        body_w=wide*k*scale;body_h=high_rows*k*vertical
+        body_region=[i*wide,0,wide,high_rows]
+        body_bitmap,_=pose_page("detail/#{id}/#{clip}-#{d}-",frame,count,detail['perPage'],looping)
+      end
       mirror=human && dir==2
       if @on_ground
         tone,tint,luma=foot_light(ax,ay)
-        floor_projection(path,entry,d,frame,count,human ? 3 : 4,mirror,mid,foot,height,ax,ay,scale,lift,luma,alpha)
+        floor_projection(b,entry,local,mirror,mid,foot,height,ax,ay,scale,lift,luma,alpha)
         floor_reflection(b,region,mirror,cx,foot,ay,scale,vertical,lift,alpha)
       end
       if @g.contours
-        outline=put(b,cx+0.7,cy+1.0,w*scale,h*vertical,z-1,region,0x122435,alpha*0.56)
+        outline=put(body_bitmap,body_x+0.45,body_y+0.70,body_w,body_h,z-1,body_region,0x122435,alpha*0.56)
         outline.mirror=mirror
       end
-      sprite=put(b,cx,cy,w*scale,h*vertical,z,region,nil,alpha)
+      sprite=put(body_bitmap,body_x,body_y,body_w,body_h,z,body_region,nil,alpha)
       sprite.mirror=mirror
       if @on_ground
         sprite.tone.set(*tone,0)
         # These masks contain fabric folds and silhouette normals from the
         # current pose. Flipping the drawing also reverses its light normals.
-        slopes=art_file('light/'+path)
         right=(@sun.dx<0) != mirror
-        normal=[region[0]/2+(right ? slopes.width/2 : 0),region[1]/2,w/2,h/2]
-        light=put(slopes,cx,cy,w*scale,h*vertical,z+1,normal,@sun.key,alpha*@sun.key_strength)
+        normal=[local*w/2+(right ? b.width/2 : 0),h,w/2,h/2]
+        light=put(b,cx,cy,w*scale,h*vertical,z+1,normal,@sun.key,alpha*@sun.key_strength)
         light.mirror=mirror
         # Two soft bands of reflected ground colour along shoes, legs and paws.
         base=foot.round.clamp(1,h); band=[2,(height/vertical*0.13).round].max
@@ -146,7 +200,7 @@ module Azure
       if frame.nil? && speaking?(who)
         age=@clock-@scene.changed_at
         clip=:greet
-        frame=(age*7.8).floor.clamp(0,6)
+        frame=greeting_frame(age)
       end
       field_art(art_person(who),true,dir,frame,x,y,h,z,255,clip)
     end

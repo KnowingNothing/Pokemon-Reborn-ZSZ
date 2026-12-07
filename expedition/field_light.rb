@@ -92,9 +92,9 @@ module Azure
 
     # A continuous affine projection of the current cel, registered at its
     # actual sole. Short/long and left/right masks preserve asymmetric poses.
-    def floor_projection(path,original,dir,frame,count,rows,mirror,mid,foot,height,x,y,scale,lift,luma,alpha)
-      mask=art_file('shadow/'+path)
-      w,h=mask.width/count,mask.height/(rows*4)
+    def floor_projection(mask,original,frame,mirror,mid,foot,height,x,y,scale,lift,luma,alpha)
+      w=(original['w']*0.5+original['h']*0.27).ceil+4
+      h=(original['h']*0.32).ceil+4
       long=@sun.dx.abs>=0.35
       reverse=(@sun.dx<0) != mirror
       variant=(long ? 2 : 0)+(reverse ? 1 : 0)
@@ -110,7 +110,7 @@ module Azure
       mark(:glow,x,y+height*0.014,height*(0.48+gap*0.4),height*0.14,0x202c35,753,density*(1.22-gap))
       mark(:disc,x,y+height*0.006,height*0.28,height*0.064,0x172532,754,density*(0.67-gap))
       s=put(mask,cx,cy,w*2*scale*flat,h/0.32*scale*dy,755,
-            [frame*w,(dir+variant*rows)*h,w,h],0x293444,density*(1-gap*0.55))
+            [frame*w,original['h']*3/2+variant*h,w,h],0x293444,density*(1-gap*0.55))
       s.mirror=mirror
     end
 

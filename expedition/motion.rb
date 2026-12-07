@@ -1,9 +1,15 @@
+require 'json'
+
 module Azure
   # Simulation time also drives animation contact frames. A menu freezes both.
   module Motion
-    COUNTS={idle:6,walk:8,run:8,strike:7,beam:7,burst:7,hurt:5,greet:7,
-            toss:7,mend:7,dodge:6,command:6}.freeze
+    COUNTS=JSON.parse(File.read(File.join(__dir__,'motion_frames.json')),symbolize_names:true).freeze
     MOVES=[:strike,:beam,:burst].freeze
+    REACH=[0.0,-0.07,-0.16,0.36,0.28,0.09,0.0].freeze
+    GREET_SECONDS=1.12
+    GREET_TOUCH=0.48
+    REACH_POSE=0.60
+    OPPOSITE=[3,2,1,0].freeze
     WINDUP=[0.14,0.26,0.36].freeze
     RECOVERY=[0.23,0.32,0.44].freeze
     Response=Struct.new(:clip,:at,:life,:dir,:from,:to)
@@ -16,36 +22,78 @@ module Azure
       @motion && now<@motion.at+@motion.life
     end
 
+    def self.ease(t)
+      t=t.clamp(0.0,1.0)
+      t*t*(3-2*t)
+    end
+
+    # The painted hand reaches its farthest key at 60% of the sheet. Slow
+    # into that pose precisely when the simulation awards partner contact.
+    def self.greeting_phase(t)
+      contact=GREET_TOUCH/GREET_SECONDS
+      return REACH_POSE*ease(t/contact) if t<contact
+      REACH_POSE+(1-REACH_POSE)*ease((t-contact)/(1-contact))
+    end
+
+    def self.sample(clip,phase,dir,looping=false)
+      n=COUNTS.fetch(clip)
+      frame=looping ? (phase*n).floor%n : (phase*(n-1)).round.clamp(0,n-1)
+      [clip,frame,dir,phase]
+    end
+
     def atlas_pose(now,idle_clock=now)
-      if down
-        return [:hurt,2,dir]
-      end
+      return Motion.sample(:hurt,0.50,dir) if down
       if cast
-        g=cast
-        t=((now-g[:start])/(g[:end]-g[:start])).clamp(0.0,1.0)
-        return [MOVES.fetch(g[:slot]),(t*2.9).floor,dir]
+        t=((now-cast[:start])/(cast[:end]-cast[:start])).clamp(0.0,1.0)
+        return Motion.sample(MOVES.fetch(cast[:slot]),t*0.50,dir)
       end
       if animating?(now)
         m=@motion
         f=m.from+(m.to-m.from)*((now-m.at)/m.life).clamp(0.0,1.0)
-        return [m.clip,(f*(COUNTS.fetch(m.clip)-1)).round,m.dir]
+        f=Motion.greeting_phase(f) if m.clip==:greet
+        return Motion.sample(m.clip,f,m.dir)
       end
-      if @stepped_at && now-@stepped_at<0.10
-        tag=@running ? :run : :walk
-        return [tag,((@stride||0)*8/(@running ? 3.03 : 2.5)).floor%8,dir]
+      if @stepped_at && (age=now-@stepped_at)<0.14
+        phase=@stride_phase
+        # Finish transferring weight onto the supporting foot when released.
+        if age>0.035
+          t=((age-0.035)/0.105).clamp(0.0,1.0)
+          phase+=((phase*2).round*0.5-phase)*t*t*(3-2*t)
+        end
+        facing=@pivot_until && now<@pivot_until ? @pivot_side : dir
+        return Motion.sample(@running ? :run : :walk,phase%1.0,facing,true)
       end
-      [:idle,((idle_clock*4.7+x*0.28+y*0.15).floor%6),dir]
+      Motion.sample(:idle,(idle_clock*0.67+x*0.045+y*0.027)%1.0,dir,true)
     end
 
     def footprint!(length,now,dt,running=nil)
       return if length<=0.0001
-      @stride=(@stride||0)+length
+      if !@stepped_at || now-@stepped_at>=0.16
+        @stride_phase=0.0
+        @gait_dir=@pivot_until=nil
+      end
+      if @gait_dir!=dir
+        # A half-turn passes through a quarter view for five display ticks.
+        # Combat and collision continue to use the actor's true facing.
+        @pivot_until=@gait_dir==OPPOSITE.fetch(dir) ? now+0.085 : nil
+        if dir==1 || dir==2
+          @pivot_side=@last_vertical || 0
+          @last_horizontal=dir
+        else
+          @pivot_side=@last_horizontal || 2
+          @last_vertical=dir
+        end
+        @gait_dir=dir
+      end
+      # Walk and run share a phase. A speed change cannot swap the planted leg.
+      @running=running.nil? ? length/dt>(@running ? 5.05 : 5.65) : running
+      @stride_phase=(@stride_phase+length/(@running ? 3.03 : 2.5))%1.0
       @stepped_at=now
-      @running=running.nil? ? length/dt>5.35 : running
     end
 
     def clear_motion
       @motion=@stepped_at=@dash_vector=nil
+      @gait_dir=@pivot_until=@last_horizontal=@last_vertical=nil
     end
 
     attr_accessor :dash_vector
@@ -87,8 +135,8 @@ module Azure
         steer_to(pet,hero.x,hero.y,dt*5.4*speed(pet),1.01)
       else
         hero.face(dx,dy);pet.face(-dx,-dy)
-        hero.pose!(:greet,time,1.12);pet.pose!(:greet,time,1.12)
-        @greeting={contact:time+0.48,until:time+1.12}
+        hero.pose!(:greet,time,Motion::GREET_SECONDS);pet.pose!(:greet,time,Motion::GREET_SECONDS)
+        @greeting={contact:time+Motion::GREET_TOUCH,until:time+Motion::GREET_SECONDS}
         @greet_after=time+1.38
       end
     end

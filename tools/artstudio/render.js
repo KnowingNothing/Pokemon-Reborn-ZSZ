@@ -143,7 +143,7 @@ function touchesFrame(ctx,side,count,label) {
   }
   return false;
 }
-window.renderCreature=async function(id,dex) {
+window.renderCreature=async function(id,dex,dm,counts) {
   const asset=await loader.loadAsync('/mesh/'+dex+'.glb'),root=asset.scene;
   scene.add(root);
   root.traverse(o=>{
@@ -167,7 +167,7 @@ window.renderCreature=async function(id,dex) {
   if(id.startsWith('tangrowth'))gatherVines(root);
   const baseBounds=poseBounds(root);
   const length=bodyLength(root,id);
-  const gait=skeleton(root);
+  const gait=skeleton(root,id);
   let rigged=false;root.traverse(o=>{if(o.isSkinnedMesh)rigged=true;});
   const shade=celMaterials(root,id,baseBounds,rigged && gait.joints>=5);
   const bounds=baseBounds.clone();
@@ -179,7 +179,7 @@ window.renderCreature=async function(id,dex) {
     // origin. Follow the body, keeping the same neutral lens across its poses.
     const focus=poseBox.getCenter(new T.Vector3()),extent=poseBox.getSize(new T.Vector3());
     const distance=Math.max(radius,extent.x,extent.y,extent.z)*4;
-    const elev=portrait?.13:.45;
+    const elev=portrait?.13:(id==='arceus'?.26:.42);
     const eye=new T.Vector3(Math.sin(angle)*Math.cos(elev),Math.sin(elev),Math.cos(angle)*Math.cos(elev));
     camera.position.copy(focus).addScaledVector(eye,distance);
     camera.up.set(0,1,0);camera.lookAt(focus);
@@ -197,41 +197,70 @@ window.renderCreature=async function(id,dex) {
   }
   renderer.setSize(832,832,false);shot(.41,true);
   const portrait=ink(renderer.domElement,2.5).toDataURL('image/png').split(',')[1];
-  const side=208,atlases={},lens={};
+  // The small atlas registers footsteps, lighting and physical size. The
+  // colour image comes straight from the mesh at the Retina camera density.
+  const side=208,detailSide=Math.max(320,Math.min(1024,Math.ceil(dm*28.8/64)*64));
+  const perPage=Math.min(8,Math.floor(4096/detailSide));
+  const atlases={},lens={},pages={};
   const origin=root.position.clone(),unit=size.y||radius;
-  const native={idle, walk, run:find([/run/i]), strike:find([/buturi|physical|fight_b|attack01/i]),
+  const native={idle,walk,run:find([/run/i]),strike:find([/buturi|physical|fight_b|attack01/i]),
     beam:find([/tokusyu|special|fight_d|impactrueno/i]),burst:find([/roar|appeal|fight_d/i]),hurt:find([/damage|hitreact/i])};
-  for(const [kind,count] of Object.entries(poses)){
+  renderer.setSize(detailSide,detailSide,false);
+  for(const kind of poses){
+    const count=counts[kind],loop=['walk','idle','run'].includes(kind),clip=native[kind];
     const atlas=document.createElement('canvas');atlas.width=side*count;atlas.height=side*4;
-    const ctx=atlas.getContext('2d',{willReadFrequently:true});renderer.setSize(side,side,false);
-    lens[kind]=[];
-    const clip=native[kind];
-    // Shader-deformed meshes can extend beyond the imported skeleton bounds.
-    // Inspect the actual alpha around every frame and widen the whole shot if
-    // needed, keeping a stable lens during the action.
+    const ctx=atlas.getContext('2d',{willReadFrequently:true});
+    lens[kind]=[];pages[kind]=[[],[],[],[]];
     for(let padding=1;;padding*=1.30){
       ctx.clearRect(0,0,atlas.width,atlas.height);
-      // Restore the imported base before switching from an authored clip to a posed one.
-      action(clip||neutral);mixer.setTime((idle?.duration||0)*.12);
-      root.position.copy(origin);
-      for(let phase=0;phase<count;phase++){
-        const loop=['walk','idle','run'].includes(kind),t=phase/(loop?count:count-1);
-        const p=movement(kind,t);
-        if(clip) mixer.setTime(Math.min(clip.duration-.0001,clip.duration*t));
-        else gait(p,kind);
-        shade(p);
-        root.position.y=origin.y+unit*(p.lift+(kind==='idle'?.011*p.breath:0));
-        root.updateMatrixWorld(true);
-        const live=poseBounds(root);
-        for(let d=0;d<4;d++){
-          lens[kind][d*count+phase]=shot([.15,Math.PI*.417,-Math.PI*.417,Math.PI-.16][d],false,live,padding);
-          ctx.drawImage(renderer.domElement,phase*side,d*side);
+      for(let d=0;d<4;d++){
+        action(clip||neutral);mixer.setTime((idle?.duration||0)*.12);
+        root.position.copy(origin);
+        for(let first=0;first<count;first+=perPage){
+          const n=Math.min(perPage,count-first), source=document.createElement('canvas');
+          source.width=detailSide*n;source.height=detailSide;
+          const capture=source.getContext('2d');
+          for(let i=0;i<n;i++){
+            const phase=first+i,t=phase/(loop?count:count-1),p=movement(kind,t);
+            if(clip)mixer.setTime(Math.min(clip.duration-.0001,clip.duration*t));
+            else gait(p);
+            shade(p);
+            root.position.y=origin.y+unit*(p.lift+(kind==='idle'?.011*p.breath:0));
+            root.updateMatrixWorld(true);
+            lens[kind][d*count+phase]=shot([.15,Math.PI*.39,-Math.PI*.39,Math.PI-.16][d],false,poseBounds(root),padding);
+            capture.drawImage(renderer.domElement,i*detailSide,0);
+          }
+          const inked=ink(source,1.1+detailSide*.0015);
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(inked,first*side,d*side,n*side,side);
+          // Trim each page to a common cel rectangle before shipping it to
+          // the GPU. Keep the origin so even an off-centre hit registers.
+          const raw=ctx.getImageData(first*side,d*side,n*side,side).data;
+          let l=side,t=side,r=0,b=0;
+          for(let y=0;y<side;y++)for(let x=0;x<n*side;x++){
+            if(raw[(y*n*side+x)*4+3]<3)continue;
+            const local=x%side;l=Math.min(l,local);r=Math.max(r,local+1);t=Math.min(t,y);b=Math.max(b,y+1);
+          }
+          if(r<=l)throw Error(id+'/'+kind+' empty detail page');
+          const ratio=detailSide/side;
+          l=Math.max(0,Math.floor(l*ratio)-4);t=Math.max(0,Math.floor(t*ratio)-4);
+          r=Math.min(detailSide,Math.ceil(r*ratio)+4);b=Math.min(detailSide,Math.ceil(b*ratio)+4);
+          const w=r-l,h=b-t,strip=document.createElement('canvas');
+          strip.width=n*w;strip.height=h;
+          const dst=strip.getContext('2d');
+          for(let i=0;i<n;i++)dst.drawImage(inked,i*detailSide+l,t,w,h,i*w,0,w,h);
+          const page=first/perPage;
+          pages[kind][d][page]=[l,t,w,h];
+          // Only one cropped texture crosses the browser boundary at a time.
+          await window.saveDetail(kind,d,page,strip.toDataURL('image/png').split(',')[1]);
+          source.width=inked.width=strip.width=1;
         }
       }
       if(!touchesFrame(ctx,side,count,id+' '+kind))break;
       if(padding>2.5)throw Error(id+' '+kind+' exceeded the camera after reframing');
     }
-    atlases[kind]=ink(atlas).toDataURL('image/png').split(',')[1];
+    atlases[kind]=atlas.toDataURL('image/png').split(',')[1];
+    atlas.width=1;
   }
   scene.remove(root,deco);mixer.uncacheRoot(root);
   const drop=new Set();
@@ -239,6 +268,6 @@ window.renderCreature=async function(id,dex) {
     drop.add(m);for(const tex of Object.values(m))if(tex?.isTexture) drop.add(tex);
   }});
   for(const o of drop)o.dispose();
-  return {portrait,atlases,lens,length,walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
+  return {portrait,atlases,lens,length,detail:{side:detailSide,perPage,pages},walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
 };
 window.atelierReady=true;

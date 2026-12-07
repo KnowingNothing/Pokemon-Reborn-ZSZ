@@ -70,12 +70,16 @@ if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
       # The capture effect draws a second, contracting :hurt cel at the ball.
       return sprite if clip==:hurt && !@actor_feet
       entry=@collection[human ? 'people' : 'mon'].fetch(id)
-      row=sprite.src_rect.y/entry['h']; col=sprite.src_rect.x/entry['w']
+      row=human ? [0,1,1,2][dir] : dir
+      count=Azure::Motion::COUNTS.fetch(clip); col=(frame||idle_frame(id))%count
       if human
         measured=sprite.zoom_y*entry['stand'][row]/Azure::Canvas::CAST_METRES.fetch(id,Azure::Canvas::TRAINER_METRES)
       else
         pose=entry['frames'].fetch(clip.to_s).fetch(row*Azure::Motion::COUNTS.fetch(clip)+col)
-        measured=sprite.zoom_y/pose[4]
+        detail=entry.fetch('detail');page,local=col.divmod(detail['perPage'])
+        _,_,w,h=detail.fetch('pages').fetch(clip.to_s)[row][page]
+        raise "Wrong field texture for #{id}" unless sprite.src_rect.x==local*w && sprite.src_rect.width==w && sprite.src_rect.height==h
+        measured=sprite.zoom_y*detail['side']/entry['w']/pose[4]
       end
       expected=map_metre*Azure::PIXELS
       raise "Field scale changed for #{id}/#{clip} in zone #{@g.zone}" if (measured-expected).abs>expected*0.001

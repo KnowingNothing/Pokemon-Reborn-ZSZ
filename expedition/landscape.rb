@@ -102,7 +102,7 @@ module Azure
       trainer=a.side==:trainer
       id=actor_art_id(a)
       body=field_height(id,trainer)
-      clip,frame,dir=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
+      clip,frame,dir,phase=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       dz=depth(a.y)+6
       # Size the selection mark from the footprint. Small targets keep a
       # generous clickable area independently of the painted silhouette.
@@ -131,24 +131,29 @@ module Azure
       end
       lift=0.0
       if clip==:dodge
-        lift=body*0.15*Math.sin(frame*Math::PI/5)
+        lift=body*0.15*Math.sin(phase*Math::PI)
       elsif clip==:run
-        lift=body*0.034*Math.sin(frame*Math::PI/4)**2
+        lift=body*0.034*Math.sin(phase*Math::PI*2)**2
       end
       if [:strike,:beam,:burst].include?(clip)
-        reach=[0.0,-0.10,-0.23,0.43,0.33,0.10,0.0][frame]*@cell
+        # Windup, contact and recovery stay continuous between sampled cels.
+        keys=Motion::REACH
+        pos=phase.clamp(0.0,1.0)*6; idx=pos.floor; f=pos-idx
+        reach=(keys[idx]+((keys[idx+1]||keys[idx])-keys[idx])*Motion.ease(f))*@cell
         dx,dy=[[0,1],[-1,0],[1,0],[0,-1]].fetch(dir)
         u+=dx*reach;v+=dy*reach
         lift+=reach.abs*0.25
       elsif clip==:greet && !trainer
-        reach=Math.sin(frame*Math::PI/6)*@cell*0.27
+        apex=Motion::REACH_POSE
+        hop=phase<apex ? Motion.ease((phase-0.08)/(apex-0.08)) : Motion.ease((1-phase)/(1-apex))
+        reach=hop*@cell*0.27
         u+=du*reach; v+=dv*reach
         # A knee-high partner springs up to the outstretched hand. Its body
         # and its shadow keep their normal size throughout the greeting.
         hand=actor_height(@g.hero)*0.40
-        lift+=[hand-body*0.82,0.0].max*Math.sin(frame*Math::PI/6)+reach*0.22
+        lift+=[hand-body*0.82,0.0].max*hop+reach*0.22
       elsif clip==:hurt
-        recoil=Math.sin(frame*Math::PI/4)*@cell*0.23
+        recoil=Math.sin(phase*Math::PI)*@cell*0.23
         u-=du*recoil;lift+=recoil*0.38
       end
       @actor_feet=[u,v,lift]

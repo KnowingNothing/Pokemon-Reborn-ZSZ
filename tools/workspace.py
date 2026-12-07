@@ -107,6 +107,18 @@ def bake_island(name='island'):
             output.rename(cached)
     return cached
 
+def field_textures(gallery):
+    writer = ROOT / 'tools/field_textures.cjs'
+    key = hashlib.sha256((gallery / 'version').read_bytes() + writer.read_bytes()).hexdigest()
+    cache = ROOT / 'build/retina' / ('field-textures-' + key)
+    if not cache.is_dir():
+        with tempfile.TemporaryDirectory(dir=cache.parent, prefix='texture-packs-') as temp:
+            packed = Path(temp) / 'complete'
+            packed.mkdir()
+            subprocess.run(['node', writer, gallery, packed], check=True)
+            packed.rename(cache)
+    return cache
+
 def stage_island(game):
     from tools.knocks import write_knocks
     from tools.artstudio.build import ensure
@@ -117,7 +129,17 @@ def stage_island(game):
     for item in (ROOT / 'expedition').iterdir():
         if item.name != 'illustrations':
             clone(item, target / item.name)
-    clone(gallery, target / 'gallery')
+    # Source animation sheets are used for baking and verification. The
+    # live renderer reads only the cropped colour and lighting pages.
+    packed = target / 'gallery'
+    (packed / 'people').mkdir(parents=True)
+    for name in ('icons','plates','soles.json','index.json','version'):
+        clone(gallery / name, packed / name)
+    textures = field_textures(gallery)
+    for name in ('textures.pack','textures.json'):
+        clone(textures / name, packed / name)
+    for face in (gallery / 'people').glob('*-face.png'):
+        shutil.copy2(face, packed / 'people' / face.name)
     write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')

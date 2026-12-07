@@ -124,6 +124,7 @@ module Azure
     def reset_camera
       @view_x,@view_y=hero.x,hero.y
       @zoom=1.0
+      @velocity_x=@velocity_y=0.0
       @locked=nil
     end
     def together
@@ -266,7 +267,20 @@ module Azure
     end
 
     def advance_trainer(dt,dx,dy,run)
-      move(hero,dx,dy,(run ? 6.8 : 4.5)*dt*speed(hero))
+      # A short weight shift when changing direction also rounds diagonal
+      # corners. Collision and input still run on every simulation tick.
+      length=Math.hypot(dx,dy)
+      target=length>0 ? (run ? 6.8 : 4.5)*speed(hero)/length : 0.0
+      ease=1-Math.exp(-dt*(length>0 ? 19 : 33))
+      @velocity_x=(@velocity_x||0.0)*(1-ease)+dx*target*ease
+      @velocity_y=(@velocity_y||0.0)*(1-ease)+dy*target*ease
+      pace=Math.hypot(@velocity_x,@velocity_y)
+      if pace<0.10 || (length==0 && (@greeting || hero.animating?(time)))
+        @velocity_x=@velocity_y=0.0
+        hero.walk=0
+      else
+        move(hero,@velocity_x,@velocity_y,pace*dt)
+      end
     end
 
     def move(a,dx,dy,amount)
