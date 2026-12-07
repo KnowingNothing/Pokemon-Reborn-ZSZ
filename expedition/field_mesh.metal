@@ -65,6 +65,17 @@ float2 eyeUV(float2 uv,float4 eye,float sign,constant View &v){
 }
 float4 costume(Varying v,constant View &cam,device const Surface *mats,texture2d<float> atlas) {
     constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
+    if(mats[v.material].flags&8){
+        // The hidden length of a ponytail has no painted face to project.
+        // Shade the curved strand itself, with highlights along its length.
+        float3 n=normalize(v.normal);
+        float light=dot(n,normalize(float3(cam.sunX>0?-.48:.48,.69,.64)));
+        float rib=.5+.5*cos((v.tint.b+.15*v.uv.y)*17.);
+        float3 base=mats[v.material].rect.rgb;
+        float3 coat=base*(.72+.32*smoothstep(-.42,.31,light));
+        coat+=float3(.13,.115,.095)*smoothstep(.38,.85,light)*(.38+.62*rib);
+        return float4(saturate(coat),1);
+    }
     float facing=mix(cam.yawC,cam.yawC*cam.headC-cam.yawS*cam.headS,v.tint.a);
     float lateral=mix(cam.yawS,cam.yawS*cam.headC+cam.yawC*cam.headS,v.tint.a);
     float2 frontUV=v.uv, sideUV=float2(v.tint.r,v.uv.y);
@@ -97,11 +108,6 @@ float4 costume(Varying v,constant View &cam,device const Surface *mats,texture2d
     }
     frontUV=eyeUV(eyeUV(frontUV,mats[1].rect,1,cam),mats[2].rect,1,cam);
     sideUV=eyeUV(sideUV,profile,lateral>0?-1:1,cam);
-    float band=atlas.get_height()>256?.5:1.0;
-    float row=(mats[v.material].flags&8)?band:0;
-    frontUV.y=clamp(frontUV.y,0.002,.998)*band+row;
-    sideUV.y=clamp(sideUV.y,0.002,.998)*band+row;
-    backUV.y=clamp(backUV.y,0.002,.998)*band+row;
     float3 front=atlas.sample(s,float2(frontUV.x/3,frontUV.y)).rgb;
     float3 side=atlas.sample(s,float2((1+sideUV.x)/3,sideUV.y)).rgb;
     float3 back=atlas.sample(s,float2((2+backUV.x)/3,backUV.y)).rgb;

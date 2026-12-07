@@ -53,6 +53,7 @@ def normals(pos, faces):
 
 
 HAIR={'misty':(.79,.996,1), 'jessie':(.30,.83,1), 'girl':(.38,.86,-1)}
+HAIR_COLOUR={'misty':(.94,.42,.10), 'jessie':(.66,.20,.37), 'girl':(.215,.193,.218)}
 def hair_layers(name,views):
     layers=[]
     for im in views:
@@ -95,8 +96,21 @@ def geometry(name,views,head,hair):
                 c,d=bounds(ph,(.085,.104))
                 taper=.18+.82*min(ease(lo,lo+.03,y),ease(-hi,-hi+.022,-y))
                 cx=(a+b)*.5;cz=(c+d)*.5
+                # Place the root inside the main hair mass. A side ponytail
+                # grows upward and long hair hangs from the upper attachment.
+                root=ease(-lo-.11,-lo,-y) if name=='misty' else ease(hi-.12,hi,y)
+                cx=cx*(1-root*.26);cz=cz*(1-root*.48)
                 a,b=cx+(a-cx)*taper,cx+(b-cx)*taper
                 c,d=cz+(c-cz)*taper,cz+(d-cz)*taper
+                if name=='girl':
+                    # The long ponytail leaves the green tie, bows behind the
+                    # shoulder, then tapers back towards the jacket.
+                    k=(y-lo)/(hi-lo);knots=[0,.19,.43,.68,.88,1]
+                    cx=np.interp(k,knots,[-.139,-.174,-.157,-.111,-.060,-.030])
+                    cz=np.interp(k,knots,[.168,.212,.238,.228,.167,.098])
+                    rx=np.interp(k,knots,[.006,.038,.061,.074,.055,.025])
+                    rz=np.interp(k,knots,[.007,.039,.061,.071,.056,.026])
+                    a,b,c,d=cx-rx,cx+rx,cz-rz,cz+rz
             elif part=='head':
                 if name=='misty':
                     b=min(b,.178);d=min(d,.123)
@@ -138,7 +152,8 @@ def geometry(name,views,head,hair):
         # a highlight, a stray ink pixel or a hair tip crosses a scan line.
         sections=np.array(sections)
         filt=np.array([.08,.23,.38,.23,.08])
-        for j in range(4):sections[:,j]=np.convolve(np.pad(sections[:,j],2,mode='edge'),filt,mode='valid')
+        if part=='hair':filt=np.convolve(filt,filt)
+        for j in range(4):sections[:,j]=np.convolve(np.pad(sections[:,j],len(filt)//2,mode='edge'),filt,mode='valid')
         start=sum(len(v) for v in positions);ns=len(sa)
         for row,(y,(a,b,c,d)) in enumerate(zip(heights,sections)):
             x=(a+b)*.5+sa*max(.003,(b-a)*.5);z=-(c+d)*.5+ca*max(.003,(d-c)*.5)
@@ -206,7 +221,7 @@ def rotate(p,n,w,axis,angle,pivot):
     n[:,i]=x*c-y*s;n[:,j]=x*s+y*c
 
 
-def poses(rest,base_normals,parts,head):
+def poses(name,rest,base_normals,parts,head):
     x,y,z=rest.T
     sign=np.where(x>=0,1.,-1.)
     arm=(parts=='arm').astype(float)
@@ -236,6 +251,11 @@ def poses(rest,base_normals,parts,head):
             rotate(p,n,arm,2,sign*(.32*greet+.12*reach+.14*dodge),(0,.51,0))
             rotate(p,n,core,0,(.14 if run else .025 if w else 0)+.17*dodge+.08*reach-.09*hurt,(0,.30,0))
             rotate(p,n,skull,1,.034*math.sin(a-.28)*w+.065*greet,(0,1-head,0))
+            if name in HAIR:
+                lo,hi,_=HAIR[name];root=lo if name=='misty' else hi
+                tail=(parts=='hair')*ease(.0,hi-lo,abs(y-root))
+                sway=np.sin(a-1.6*tail)*(.15 if run else .092 if w else .018)
+                rotate(p,n,tail,1,sway,(0,root,-.09))
             p[:,1]+=lift-.052*dodge-.024*mend+core*.0032*math.sin(a)
             packed=np.empty((len(p),4),dtype='<i2');packed[:,:3]=np.round(p*2048)
             octa=n/np.maximum(np.abs(n).sum(axis=1,keepdims=True),1e-12)
@@ -255,7 +275,7 @@ def build(name,signature):
     hair=hair_layers(name,views) if name in HAIR else []
     masks=[v[:,:,3]>90 for v in hair]
     p,faces,parts,longitude=geometry(name,views,head,masks);n=normals(p,faces)
-    frames,skull=poses(p,n,parts,head)
+    frames,skull=poses(name,p,n,parts,head)
     f=np.zeros(len(p),np.dtype([('uv','<f4',(2,)),('tint','u1',(4,)),('mat','<u4')]))
     landmarks=eyes(views[0],head,False,name in ('brock','brock_dp','fern'))+eyes(views[1],head,True,name in ('brock','brock_dp','fern'))
     front=(128+p[:,0]*HEIGHT)/SIDE
@@ -265,12 +285,11 @@ def build(name,signature):
     tint=np.stack([side,(128-p[:,0]*HEIGHT)/SIDE,longitude*.5+.5,skull],axis=1)
     f['tint']=np.clip(np.rint(tint*255),0,255)
     if hair:f['mat'][parts=='hair']=4
-    atlas=Image.new('RGB',(SIDE*3,SIDE*(2 if hair else 1)))
+    atlas=Image.new('RGB',(SIDE*3,SIDE))
     for i,image in enumerate(views):atlas.paste(dilated_texture(image),(i*SIDE,0))
-    for i,image in enumerate(hair):atlas.paste(dilated_texture(image),(i*SIDE,SIDE))
     material=struct.pack('<4f3If',0,0,1,1,1,1,4,.1)
     for rect in landmarks:material+=struct.pack('<4f3If',*rect,0,0,0,0)
-    if hair:material+=struct.pack('<4f3If',0,.5,1,.5,1,1,12,.1)
+    if hair:material+=struct.pack('<4f3If',*HAIR_COLOUR[name],1,1,1,12,.1)
     raw=b''.join([struct.pack('<5I',0x314d5246,len(p),faces.size,len(frames),len(material)//32),f.tobytes(),faces.tobytes(),material,*frames])
     def save(ext,data):
         dest=out.with_suffix(ext);tmp=out.with_suffix(ext+'.tmp');tmp.write_bytes(data);tmp.replace(dest)
