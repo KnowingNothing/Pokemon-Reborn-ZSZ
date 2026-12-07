@@ -52,10 +52,45 @@
     "passenger",
     "hiker"
   ],
+  "10": [
+    "ash",
+    "misty",
+    "dawn",
+    "brock"
+  ],
+  "11": [
+    "ash_dp",
+    "ash_xy",
+    "brock_dp",
+    "serena"
+  ],
+  "12": [
+    "alt",
+    "red",
+    "oak",
+    "delia"
+  ],
+  "13": [
+    "jessie",
+    "james",
+    "boss",
+    "game_boss"
+  ],
   "14": [
     "game_oak",
     "cynthia",
     "lance",
     "may"
+  ],
+  "15": [
+    "blue",
+    "sam",
+    "father",
+    "molly"
+  ],
+  "16": [
+    "max",
+    "koko",
+    "young_ash"
   ]
 }

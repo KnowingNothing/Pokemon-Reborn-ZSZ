@@ -37,6 +37,7 @@ module Azure
         'landing'=>[%i[lin zhou aspect]], 'ages'=>[%i[lin celebi]],
         'wings'=>[%i[lin latias_ridge]],
         'twin'=>[%i[lin ash red brock misty dawn serena zhou],%i[aspect red lin ash brock dawn]],
+        'postmarks'=>[%i[lin ash delia chu],%i[lin misty m_corsola],%i[lin dawn d_piplup mesprit],%i[mum zhou lin]],
         'fold'=>[%i[ash oak lin celebi]],'dish'=>[%i[lin rocket_meowth delia jessie james]],
         'cage'=>[%i[lin ash boss new_mewtwo lance]],'water'=>[%i[lin misty ash latias_canals]],
         'knot'=>[%i[lin serena ash diancie]],'rest'=>[%i[lin zhou dawn cynthia]],
@@ -138,6 +139,9 @@ module Azure
         first=album['quotes']
         return first.fetch(key.to_s,[]).map { |who,t| [who.to_sym,t] } if replay
         out=[]
+        if key==:music_after && endings.key?('postmarks')
+          out<<[:ning,'你妈妈托我捎张明信片。小智画的，这回记得在背面写门牌号了。']
+        end
         if key==:altar_after && endings.key?('twin')
           out<<[:aspect,'上回吾准两个真新镇在此停靠。林渡，汝是回来探望旧客，还是又有人未归？']
           out<<[:aspect,'小智只肯借吾一半伞。另一半，留给后来的人。'] if endings.key?('umbrella')

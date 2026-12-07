@@ -28,7 +28,7 @@ module Azure
       guiding=@g.time<@g.manual || (@g.post && pet.at(*@g.post)>0.2)
       engaged=@g.greeting || guiding
       partner_priority=@g.greeting ? 13 : (guiding ? 9 : 3.7)
-      @subjects=[Attention::Target.new(:hero,hero.x,hero.y,CAST_METRES.fetch(hero_id,TRAINER_METRES)*0.89,
+      @subjects=[Attention::Target.new(:hero,hero.x,hero.y,person_eye_height(hero_id,CAST_METRES.fetch(hero_id,TRAINER_METRES)),
                                       hero_speaks ? 15 : 4.3,hero_speaks ? 12 : 4.1,!hero_speaks,hero_speaks),
                  Attention::Target.new(:partner,pet.x,pet.y,mon_eye_height(pet.field_species),
                                       partner_priority,engaged ? 9 : 3.6,!engaged)]
@@ -94,6 +94,10 @@ module Azure
 
     # Register the places where the game actually drew people and story
     # Pokémon, including camera-adjusted staging in the film memories.
+    def person_eye_height(id,metres)
+      metres*(1-@collection.fetch('people').fetch(id).fetch('head')*0.66)
+    end
+
     def observe_field(id,human,x,y,metres,dir)
       wx,wy=world_point(x,y)
       hero=human && @field_actor.equal?(@g.hero)
@@ -107,13 +111,13 @@ module Azure
         else
           [:cast,id,wx.round,wy.round]
         end
-        @next_cast[key]=Attention::Target.new(key,wx,wy,metres*(human ? 0.89 : 0.82),
+        @next_cast[key]=Attention::Target.new(key,wx,wy,(human ? person_eye_height(id,metres) : metres*0.82),
                                               human ? 4.6 : 6.6,human ? 4.4 : 7.0,true)
       end
       return unless human
       key=:hero if hero
       key||=[:cast,id,wx.round,wy.round]
-      eye_height=metres*0.89
+      eye_height=person_eye_height(id,metres)
       if @field_actor
         wx=@field_actor.x; wy=@field_actor.y
       end
@@ -136,8 +140,8 @@ module Azure
       d=leaf.split('-')[1].to_i
       entry=@collection['people'].fetch(id); w,h=entry.values_at('w','h')
       # A hat or dark glasses stay intact. Brock's resting eyes are drawn shut.
-      facing=%w[brock fern].include?(id) ? 3 : d
-      head=entry['stand'][d]*0.20
+      facing=%w[brock brock_dp fern].include?(id) ? 3 : d
+      head=entry.fetch('stand')[d]*entry.fetch('head')
       (page_width/w).times.map { |i| FacePose.prepare(rgba,page_width,i*w,w,h,head,facing) }
     end
 

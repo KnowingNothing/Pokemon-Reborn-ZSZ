@@ -78,7 +78,7 @@ class KantoTest < Minitest::Test
     TIDE_ORDER.each { |k| @g.record[k.to_s]=0 }
   end
   def test_index_people_and_locks
-    assert_equal [6,24,12],Stories::TABS.map(&:length)
+    assert_equal [6,24,13],Stories::TABS.map(&:length)
     assert_equal (1998..2020).to_a,Stories::TABS[1].map { |r| r.year.to_i }.uniq
     assert_equal Stories::ALL.size,Stories::TABS.flatten.size
     assert_empty Stories::ALL.keys & SCRIPT.keys.map(&:to_s)
@@ -139,6 +139,18 @@ class KantoTest < Minitest::Test
     play('umbrella')
     refute_equal first,@g.added_testimony(:altar_after)
     assert_equal first,load_copy(@g).added_testimony(:altar_after,true)
+  end
+  def test_family_letters_are_earned_in_this_save
+    after_supper
+    assert_equal ['twin'],@g.missing(Stories::ALL.fetch('postmarks'))
+    assert_empty @g.added_testimony(:music_after)
+    assert_equal [nil,:unverified],Memory.recall(:delia,:lin,{})
+    %w[call twin postmarks].each { |id| play(id,0,true) }
+    archived=load_copy(@g)
+    assert Stories::THREADS['postmarks'].all? { |id,s| Stories.quote(archived,id,s) }
+    assert_includes archived.added_testimony(:music_after).first.last,'门牌号'
+    assert_equal ['postmarks',:remembers],Memory.recall(:delia,:lin,archived.testimony)
+    assert_equal [nil,:unverified],Memory.recall(:alt,:lin,archived.testimony,'postmarks')
   end
   def test_personal_memory_differs_from_player_access
     %i[ash brock dawn chu].each { |p| assert_equal ['2009',:remembers],Memory.recall(:aspect,p,{}) }

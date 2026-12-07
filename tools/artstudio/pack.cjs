@@ -15,121 +15,50 @@ async function drawnRow(id) {
   const boxes=sheetCache.get(key)[row];
   return Promise.all(boxes.map(box=>sharp(file).extract(box).png().toBuffer()));
 }
-// Locate figures by their alpha components rather than cutting hair, hands or
-// boots at an approximate grid line. Row and column order encode identity.
+// Each registered model or action cell has its own transparent gutter. Keep
+// disconnected details such as earrings and shoe laces inside that cell.
 async function sheetRegions(file,rows,columns=4) {
-  const {data,info}=await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  const {width:w,height:h}=info,seen=new Uint8Array(w*h),queue=new Int32Array(w*h),parts=[];
-  for(let n=0;n<w*h;n++){
-    if(seen[n]||data[n*4+3]<48)continue;
-    let i=0,count=1,l=w,t=h,r=0,b=0;queue[0]=n;seen[n]=1;
-    while(i<count){
-      const v=queue[i++],x=v%w,y=Math.floor(v/w);
-      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
-      for(const k of [x>0?v-1:-1,x<w-1?v+1:-1,v-w,v+w]){
-        if(k<0||k>=w*h||seen[k]||data[k*4+3]<48)continue;seen[k]=1;queue[count++]=k;
-      }
+  const {data,info}=await sharp(file).ensureAlpha().extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
+  const {width,height}=info;
+  return Array.from({length:rows},(_,row)=>Array.from({length:columns},(_,col)=>{
+    const x0=Math.round(width*col/columns),x1=Math.round(width*(col+1)/columns);
+    const y0=Math.round(height*row/rows),y1=Math.round(height*(row+1)/rows);
+    let left=x1,top=y1,right=-1,bottom=-1;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      if(data[y*width+x]<12)continue;
+      left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=y;
     }
-    if(b-t>h/rows*.30 && count>w*h/(rows*columns)*.035)parts.push({l,r,t,b,count});
-  }
-  const out=[];
-  for(let j=0;j<rows;j++){
-    const members=parts.filter(a=>Math.min(rows-1,Math.floor((a.t+a.b)*.5/h*rows))===j).sort((a,b)=>b.count-a.count).slice(0,columns).sort((a,b)=>(a.l+a.r)-(b.l+b.r));
-    if(members.length!==columns)throw Error(file+' row '+j+' has '+members.length+' figures');
-    out.push(members.map(({l,r,t,b})=>({left:Math.max(0,l-1),top:Math.max(0,t-1),width:Math.min(w-1,r+1)-Math.max(0,l-1)+1,height:Math.min(h-1,b+1)-Math.max(0,t-1)+1})));
-  }
-  return out;
+    if(right<left)throw Error('Empty figure: '+file+' '+row+'/'+col);
+    return {left,top,width:right-left+1,height:bottom-top+1};
+  }));
 }
 const generation={people:{},mon:{}};
 const compact=image=>image.png({palette:true,colours:240,effort:4,dither:.45});
-async function crop(file,col,row,nx,ny) {
-  const {width,height}=await sharp(file).metadata(),cx=Math.round(col*width/nx),cy=Math.round(row*height/ny);
-  const data=await sharp(file).extract({left:cx,top:cy,width:Math.round((col+1)*width/nx)-cx,height:Math.round((row+1)*height/ny)-cy}).ensureAlpha().png().toBuffer();
-  return isolate(data);
-}
-async function isolate(data) {
-  // Isolate the figure from stray ink belonging to its neighbour at a cell
-  // boundary. Keep disconnected accessories that lie inside its silhouette box.
-  const {data:raw,info}=await sharp(data).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  const w=info.width,h=info.height,seen=new Uint8Array(w*h),q=new Int32Array(w*h);let biggest=null;
-  for(let n=0;n<w*h;n++){
-    if(seen[n]||raw[n*4+3]<40)continue;
-    let count=1,i=0,l=w,r=0,t=h,b=0;q[0]=n;seen[n]=1;
-    while(i<count){const j=q[i++],x=j%w,y=Math.floor(j/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
-      const add=k=>{if(!seen[k]&&raw[k*4+3]>=40){seen[k]=1;q[count++]=k;}};
-      if(x)add(j-1);if(x<w-1)add(j+1);if(y)add(j-w);if(y<h-1)add(j+w);
-    }
-    if(!biggest||count>biggest.count)biggest={count,l,r,t,b};
-  }
-  if(!biggest||biggest.count<w*h*.008)throw Error('Empty artwork cell');
-  const margin=Math.ceil(Math.max(w,h)*.025),l=Math.max(0,biggest.l-margin),t=Math.max(0,biggest.t-margin);
-  const r=Math.min(w,biggest.r+1+margin),b=Math.min(h,biggest.b+1+margin);
-  const clipped=await sharp(data).extract({left:l,top:t,width:r-l,height:b-t}).png().toBuffer();
-  return sharp(clipped).trim({background:'#00000000',threshold:7}).png().toBuffer();
-}
 async function face(file,id) {
   const image=sharp(file).resize({width:820,height:820,fit:'inside',withoutEnlargement:true});
   return compact(image).toFile(join(out,'people',id+'-face.png'));
 }
 async function packPerson(id) {
-  const original=Object.hasOwn(cast,id);
-  const source=original?join(sheet,'cast',id+'.png'):join(work,'profiles',id+'.png');
-  const cel=join(work,'cels',id+'.png'),steps=join(sheet,'walk',id+'.png');
-  const drawn=turnarounds.has(id)?await drawnRow(id):null;
-  if(original && !drawn)throw Error('Missing TV turnaround '+id);
-  let poses;
-  if(drawn) poses=drawn.slice(1).map(img=>[img]);
-  else if(exists(steps)){
-    const [front,other,left,back]=await Promise.all([[0,0],[1,0],[0,1],[1,1]].map(([c,r])=>crop(steps,c,r,2,2)));
-    poses=[[front,other],[left],[back]];
-  } else {
-    const full=join(work,'cut-angles',id+'-front.png'),cut=join(work,'cut-profiles',id+'.png');
-    const front=await isolate(exists(full)?full:(exists(cut)?cut:source));
-    poses=[[front],[front],[front]];
-  }
-  if(!drawn)for(const [r,name] of ['front','left','back'].entries()){
-    const alternate=join(work,'cut-angles',id+'-'+name+'.png');
-    if(exists(alternate))poses[r]=[await isolate(alternate)];
-  }
-  let portrait;
-  if(exists(cel)){
-    let pixels=fs.readFileSync(cel);
-    if(id==='ash'){
-      // In EP004 the Samurai touches Ash's sleeve. Preserve the brim, tufts
-      // and fingers from the cel with a hand-traced holdout at the overlap.
-      const m=await sharp(pixels).metadata();
-      const path='M305 0H461Q477 20 480 73L502 71V327H211L217 254Q227 243 266 221L279 211 299 193 311 190 308 185 282 192 303 181 291 179 276 184 297 168 280 172 294 162 277 166 282 157 253 162 273 151 267 146 280 139 252 142 275 128 252 129 271 114 243 126 245 115 266 92 247 109 247 91 233 92Q216 88 229 76Q247 62 291 56Q294 22 305 0Z';
-      const mask=Buffer.from('<svg width="'+m.width+'" height="'+m.height+'" viewBox="0 0 578 327" preserveAspectRatio="none"><path fill="white" d="'+path+'"/></svg>');
-      pixels=await sharp(pixels).ensureAlpha().composite([{input:mask,blend:'dest-in'}]).png().toBuffer();
-    }
-    portrait=await isolate(pixels);
-  }
-  else if(drawn)portrait=drawn[0];
-  else {
-    const body=poses[0][0];
-    const {width,height}=await sharp(body).metadata();
-    const cropped=await sharp(body).extract({left:0,top:0,width,height:Math.min(height,Math.round(height*.53))}).png().toBuffer();
-    portrait=await sharp(cropped).trim({background:'#00000000'}).png().toBuffer();
-  }
+  const [portrait,...poses]=await drawnRow(id);
   await face(portrait,id);
   const authored={};
   for(const [name,rows] of [['action',[['walk',1],['run',1],['greet',1],['toss',1]]],['stride',[['walk',0],['walk',2],['run',0],['run',2]]]]){
     const file=join(sheet,'tv',name+'-'+id+'.png');
     if(!exists(file))continue;
     const boxes=await sheetRegions(file,4,6);
-    const cells=await actorMotion.keyDrawings(file,boxes,id);
+    const cells=await actorMotion.keyDrawings(file,boxes);
     rows.forEach(([clip,d],i)=>{authored[clip+'-'+d]=cells[i];});
   }
   if(authored['toss-1']){
     authored['command-1']=authored['toss-1'];
     authored['mend-1']=authored['greet-1'];
   }
-  const dims=await actorMotion.pack(id,poses,join(out,'people'),authored,!!drawn);
+  const dims=await actorMotion.pack(id,poses,join(out,'people'),authored);
   const idle=await celBounds(join(out,'people',id+'.png'),dims.w,dims.h,3);
   const count=actorMotion.FRAMES.idle;
   const stand=[0,1,2].map(d=>median(idle.slice(d*count,(d+1)*count).map(box=>box[3])));
   const rect=[0,1,2].map(d=>extent(idle.slice(d*count,(d+1)*count)));
-  generation.people[id]={...dims,stand,rect,turns:!!(drawn||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
+  generation.people[id]={...dims,stand,rect,turns:true};
   console.log('Actor',id);
 
 }

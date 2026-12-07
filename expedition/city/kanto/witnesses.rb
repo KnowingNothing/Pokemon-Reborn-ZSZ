@@ -12,6 +12,7 @@ module Azure
         'dish'=>{0=>%i[jessie james meowth],2=>%i[jessie delia meowth]},
         'knot'=>{0=>%i[serena braixen],2=>%i[diancie lin]},
         'rest'=>{2=>[:zhou]},'cage'=>{2=>%i[lance boss ash]},
+        'postmarks'=>{1=>%i[ash pikachu],2=>[:corsola],3=>[:misty],4=>%i[lin piplup],5=>[:mum]},
         'hearing'=>{3=>%i[game_boss boss red lance]},'shoulder'=>{2=>[:pikachu,:lin]},
         '1998'=>{2=>[:mewtwo]},'1999'=>{2=>%i[moltres articuno zapdos]},
         '2000'=>{2=>%i[molly delia]}, '2001'=>{2=>%i[sam misty brock]},
@@ -36,6 +37,7 @@ module Azure
         'rest'=>[['call','板凳抬起来'],['2007','空的半拍'],['rest','空白都得填']],
         'hearing'=>[['cage','每一个笔画'],['2011b','一路向左'],['2011w','一路向右'],['hearing','受害者拿自己']],
         'shoulder'=>[['ash','另一顶帽子'],['2017','肩膀疼不疼'],['shoulder','不疼了反而']],
+        'postmarks'=>[['postmarks','姨表亲'],['postmarks','爷爷是亲兄弟'],['postmarks','奶奶和你外婆是亲姐妹']],
         'all'=>[['2006','另一头关掉'],['2016','问它自己'],['2020','亲属一栏'],['all','想在这两列车']]
       }
       def self.thread(book)

@@ -36,7 +36,8 @@ mon=%i[idle walk run strike beam burst hurt greet dodge]
     size(File.join(gallery,group,key+'-face.png'))
   end
 end
-%w[ash misty brock dawn serena].each { |who| raise who unless art['people'][who]['cel'] }
+layouts=JSON.parse(File.read(File.join(__dir__,'tv_sheets.json'))).values.flatten
+raise 'Incomplete chibi turnarounds' unless layouts.sort==art['people'].keys.sort && layouts.uniq.size==layouts.size
 art['mon'].each do |k,v|
   %w[icons plates].each { |role| size(File.join(gallery,"#{role}/#{k}.png")) }
   raise k unless v['rect'].size==4 && v['rect'].all? { |x,y,w,h| w>0 && h>0 && x+w<=v['w'] && y+h<=v['h'] }
@@ -56,7 +57,7 @@ art['mon'].each do |id,entry|
   side=entry['frames']['idle'].slice(n,n).map { |_,_,_,h,unit| h*unit }.sort
   raise "Scale drift in #{id}" unless ((side[(n-1)/2]+side[n/2])/2-rise).abs<0.001
 end
-art['people'].each { |id,e| raise "Missing stature #{id}" unless e['stand'].size==3 && e['stand'].all?(&:positive?) }
+art['people'].each { |id,e| raise "Missing stature #{id}" unless e['stand'].size==3 && e['stand'].all?(&:positive?) && e.fetch('head').between?(0.34,0.55) }
 slots=art.fetch('page_frames')
 [[art['people'],'people',3,human],[art['mon'],'mon',4,mon]].each do |entries,group,rows,moves|
   entries.each do |id,e|

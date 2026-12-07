@@ -88,7 +88,7 @@ static VALUE prepare(VALUE self,VALUE bytes,VALUE stridev,VALUE offsetv,VALUE wi
                      VALUE heightv,VALUE sizev,VALUE facingv) {
     const int stride=rb_num2int(stridev),off=rb_num2int(offsetv),w=rb_num2int(widthv);
     const int h=rb_num2int(heightv),facing=rb_num2int(facingv);
-    double size=bound(rb_num2dbl(sizev),12,100);
+    double size=bound(rb_num2dbl(sizev),12,144);
     int n=length(bytes);
     if(w<=0||w>1024||h<=0||h>1024||stride<w||stride>8192||off<0||off>stride-w||
        (int64_t)4*stride*h>n)rb_raise(rb_eArgError,"Invalid field cel");

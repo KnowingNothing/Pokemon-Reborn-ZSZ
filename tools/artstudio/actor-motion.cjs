@@ -3,7 +3,7 @@
 const path=require('node:path');
 const sharp=require(path.resolve(__dirname,'../../build/retina/npm/node_modules/sharp'));
 const {lightCel}=require('./relief.cjs');
-const {profile,stylize,sample}=require('./actor-stature.cjs');
+const {sample}=require('./actor-stature.cjs');
 const {interpolate}=require('./inbetweens.cjs');
 const counts=require('../../expedition/motion_frames.json');
 const W=256,H=288,figure=245;
@@ -26,21 +26,28 @@ function motion(kind,t) {
     breath:Math.sin(a), id:kind};
 }
 function turn(x,y,px,py,a){const c=Math.cos(a),s=Math.sin(a),dx=x-px,dy=y-py;return [px+c*dx-s*dy,py+s*dx+c*dy];}
-function vertex(x,y,sideView,back,p,half,part){
+// Locate pivots in the short body below the chin so head, sleeves and knees
+// stay on their own layers even on a hat with a particularly high crown.
+function joints(head) {
+  const below=fraction=>head+(1-head)*fraction;
+  return {shoulder:below(.065),elbow:below(.32),hip:below(.44),knee:below(.72)};
+}
+function vertex(x,y,sideView,back,p,half,part,j){
   const leg=Math.abs(part)===1,arm=Math.abs(part)===2,side=Math.sign(part);
   const lean=(p.lean*.43+p.mend*.21+p.greet*.14+p.hit*-.23+(p.run?.16:0))*(sideView?-1:.36);
   let xx=x,yy=y;
   if(leg){
     const swing=side*p.step;
     const k=Math.max(0,-swing)*(p.run?.66:.37);
-    if(y>.73)[xx,yy]=turn(xx,yy,x*.25,.73,sideView?k*smooth(.70,.84,y):0);
-    [xx,yy]=turn(xx,yy,sideView?0:side*half*.35,.55,sideView?swing*(p.run?.84:.57):swing*.11);
-    yy-=(sideView?.025:.095)*Math.max(0,swing)*smooth(.55,.91,y);
+    if(y>j.knee)[xx,yy]=turn(xx,yy,x*.25,j.knee,sideView?-k*smooth(j.knee-.03,j.knee+.09,y):0);
+    const release=smooth(j.hip-.035,j.hip+.13,y);
+    [xx,yy]=turn(xx,yy,sideView?0:side*half*.35,j.hip,release*swing*(sideView?(p.run?.75:.50):.11));
+    yy-=(sideView?.025:.095)*Math.max(0,swing)*smooth(j.hip,.94,y);
   } else {
-    if(arm && y>.48){
+    if(arm && y>j.elbow){
       // The elbow leads the returning forearm; sleeves follow the shoulder.
       const bend=(p.run?.43:.19)*Math.max(0,p.swing*side)+p.greet*.29+p.mend*.44;
-      [xx,yy]=turn(xx,yy,side*half*.74,.48,sideView?bend:-side*bend*.40);
+      [xx,yy]=turn(xx,yy,side*half*.74,j.elbow,sideView?bend:-side*bend*.40);
     }
     if(arm){
       const leader=(sideView || side===(back?-1:1))?1:.08;
@@ -48,19 +55,50 @@ function vertex(x,y,sideView,back,p,half,part){
       const throwAngle=p.toss*1.60*leader;
       const gesture=(p.greet*.98+p.mend*.68)*leader;
       const angle=-p.step*side*(sideView?.70:.23)+sig*(throwAngle+gesture+.32*p.lean);
-      [xx,yy]=turn(xx,yy,side*half*.67,.32,angle);
+      [xx,yy]=turn(xx,yy,side*half*.67,j.shoulder,angle);
     }
     // Torso, head and sleeves turn together around the hips.
-    [xx,yy]=turn(xx,yy,0,.57,-lean);
+    [xx,yy]=turn(xx,yy,0,j.hip,-lean);
     yy+=.037*p.mend+.024*p.greet+.045*p.lean+.004*p.breath;
   }
   if(p.w)yy-=(p.run?.035:.018)*Math.abs(p.step);
   return [xx,yy];
 }
-function cutLayers(base,box,dir){
+// Trace the overlap between two shoes in a strict profile. An idle cel can
+// show only a strip of the far leg. Complete its hidden half from the near
+// leg before rotating either knee, so a passing step still has two shoes.
+function profileOverlap(base,box,split){
+  const [l,t,w,h]=box,rows=[],start=Math.floor(t+h*split);
+  const ink=(x,y)=>{const k=(y*W+x)*4;return .27*base[k]+.55*base[k+1]+.18*base[k+2];};
+  let score=0,tested=0;
+  for(let y=start;y<t+h;y++){
+    let a=l,b=l+w-1;
+    while(a<=b && base[(W*y+a)*4+3]<64)a++;
+    while(b>=a && base[(W*y+b)*4+3]<64)b--;
+    if(b-a<5)continue;
+    const width=b-a,previous=rows[y-1];
+    const target=a+width*.30,range=Math.max(1,Math.round(width*.065));
+    let best=-Infinity,position=Math.round(target),contrast=0;
+    for(let x=Math.ceil(a+width*.13);x<=b-width*.48;x++){
+      const shade=ink(x,y),ridge=Math.min(ink(x-range,y),ink(x+range,y))-shade;
+      const value=ridge-Math.abs(x-target)*.43-(previous?Math.abs(x-previous.cut)*.8:0);
+      if(value>best){best=value;position=x;contrast=ridge;}
+    }
+    rows[y]={cut:position,left:a,width};
+    if(y>t+h*.77 && y<t+h*.96){tested++;if(contrast>8)score++;}
+  }
+  if(!tested || score/tested<=.31)return null;
+  return rows.map((row,y)=>{
+    const neighbors=rows.slice(Math.max(start,y-3),y+4).filter(Boolean);
+    const fractions=neighbors.map(r=>(r.cut-r.left)/r.width).sort((a,b)=>a-b);
+    const offset=Math.round(row.width*fractions[fractions.length>>1]);
+    return {cut:row.left+offset,offset};
+  });
+}
+function cutLayers(base,box,dir,j){
   const [l,t,w,h]=box, cx=l+w/2, layers=new Map();
   for(const k of [-1,1,0,-2,2])layers.set(k,Buffer.alloc(W*H*4));
-  const split=.58, side=dir===1;
+  const split=j.hip+.02, side=dir===1;
   let separatedRows=0;
   for(let y=Math.floor(t+.78*h);y<Math.floor(t+.96*h);y++){
     let spans=0,len=0;
@@ -71,8 +109,9 @@ function cutLayers(base,box,dir){
     if(spans>1)separatedRows++;
   }
   const duplicate=side && separatedRows<h*.065;
+  const overlaps=duplicate ? profileOverlap(base,box,split) : null;
   const seams=[[],[]];
-  const start=t+Math.round(h*.29),end=t+Math.round(h*.68);
+  const start=t+Math.round(h*(j.shoulder-.015)),end=t+Math.round(h*(j.hip+.085));
   for(const [j,sign] of [-1,1].entries()){
     let last=-1,hits=0;
     for(let y=start;y<=end;y++){
@@ -97,12 +136,19 @@ function cutLayers(base,box,dir){
       if(!base[k+3])continue;
       const val=base.readUInt32LE(k), sign=x<cx?-1:1;
       const limb=sign<0?outer[0]:outer[1],detached=limb>=0 && (x-limb)*sign>=0;
-      if(detached){layers.get(sign*2).writeUInt32LE(val,k);if(v<.35)layers.get(0).writeUInt32LE(val,k);continue;}
+      if(detached){layers.get(sign*2).writeUInt32LE(val,k);if(v<j.shoulder+.045)layers.get(0).writeUInt32LE(val,k);continue;}
       if(v>=split){
         if(duplicate){
-          layers.get(1).writeUInt32LE(val,k);
-          const far=layers.get(-1);
-          for(let c=0;c<3;c++)far[k+c]=Math.round(base[k+c]*.78);far[k+3]=base[k+3];
+          const overlap=overlaps && overlaps[y],far=layers.get(-1);
+          if(!overlap || x>=overlap.cut){
+            layers.get(1).writeUInt32LE(val,k);
+            const dx=overlap ? x-overlap.offset : x;
+            if(!overlap || dx>=overlap.cut){
+              const dest=4*(y*W+dx);
+              for(let c=0;c<3;c++)far[dest+c]=Math.round(base[k+c]*.85);
+              far[dest+3]=base[k+3];
+            }
+          }else far.writeUInt32LE(val,k);
         }else layers.get(sign).writeUInt32LE(val,k);
       }
       if(v<split+.065)layers.get(0).writeUInt32LE(val,k);
@@ -111,7 +157,7 @@ function cutLayers(base,box,dir){
   return Array.from(layers);
 }
 const CEL=8;
-function sampleFrame(layers,bounds,dir,p) {
+function sampleFrame(layers,bounds,dir,p,joints) {
   const out=Buffer.alloc(W*H*4);
   const [left,top,width,height]=bounds, cx=left+width/2, half=width/height*.5;
   for(const [part,buf] of layers){
@@ -120,7 +166,7 @@ function sampleFrame(layers,bounds,dir,p) {
       const line=[];grid.push(line);
       for(let i=0;i<=cols;i++){
         const x=left-2+i*(width+4)/cols,y=top-2+j*(height+4)/rows;
-        const [u,v]=vertex((x-cx)/height,(y-top)/height,dir===1,dir===2,p,half,part);
+        const [u,v]=vertex((x-cx)/height,(y-top)/height,dir===1,dir===2,p,half,part,joints);
         line.push([x,y,cx+u*height,top+v*height]);
       }
     }
@@ -142,25 +188,19 @@ function sampleFrame(layers,bounds,dir,p) {
   }
   return out;
 }
-async function prepare(source,proportions){
+async function prepare(source){
   const {data,info}=await sharp(source).ensureAlpha().trim({background:'#00000000',threshold:10})
     .resize({width:W-40,height:figure,fit:'inside'}).raw().toBuffer({resolveWithObject:true});
   const left=Math.floor((W-info.width)/2),top=H-14-info.height, base=Buffer.alloc(W*H*4);
   for(let y=0;y<info.height;y++)data.copy(base,(W*(top+y)+left)*4,y*info.width*4,(y+1)*info.width*4);
-  const box=[left,top,info.width,info.height];
-  const result=stylize(base,W,H,box,info.height,proportions);
-  return [result,bounds(result)];
+  return [base,[left,top,info.width,info.height]];
 }
-function bounds(src){
-  let l=W,t=H,r=0,b=0;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(src[4*(y*W+x)+3]>12){
-    l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1);
-  }
-  return [l,t,r-l,b-t];
-}
-async function keyDrawings(file,rows,id){
-  const height=rows[0][0].height,width=Math.max(...rows.flat().map(b=>b.width));
-  const scale=Math.min(figure/height,(W-12)/width);
+async function keyDrawings(file,rows){
+  const walking=rows[0].map(b=>b.height).sort((a,b)=>a-b);
+  const height=(walking[2]+walking[3])*.5;
+  const width=Math.max(...rows.flat().map(b=>b.width));
+  const maxRise=Math.max(...rows.map(row=>Math.max(...row.map(b=>b.top+b.height))-Math.min(...row.map(b=>b.top))));
+  const scale=Math.min(figure/height,(W-12)/width,(H-16)/maxRise);
   return Promise.all(rows.map(async boxes=>{
     const ground=Math.max(...boxes.map(b=>b.top+b.height));
     return Promise.all(boxes.map(async b=>{
@@ -168,22 +208,24 @@ async function keyDrawings(file,rows,id){
       const {data}=await sharp(file).extract(b).resize(w,h).ensureAlpha().raw().toBuffer({resolveWithObject:true});
       // Register the belt, not the silhouette centre: a reaching hand
       // must not push the whole body backwards between successive drawings.
-      const waist=[];const belt=Math.floor(h*.52);
+      const waist=[];const belt=Math.floor(h*.64);
       for(let y=belt;y<belt+Math.max(2,Math.round(h*.05));y++)for(let x=0;x<w;x++)if(data[4*(y*w+x)+3]>128)waist.push(x);
       waist.sort((a,b)=>a-b);
       const pivot=waist.length?waist[waist.length>>1]:w/2;
       const left=Math.max(1,Math.min(W-w-1,Math.round(W/2-pivot))),top=Math.max(0,H-14-h-Math.round((ground-b.top-b.height)*scale));
       const dest=Buffer.alloc(W*H*4);
       for(let y=0;y<h && y+top<H;y++)data.copy(dest,((top+y)*W+left)*4,y*w*4,(y+1)*w*4);
-      return stylize(dest,W,H,[left,top,w,h],height*scale,profile(id,true));
+      return dest;
     }));
   }));
 }
-async function pack(id,poses,out,authored={},drawn=false){
-  const proportions=profile(id,drawn);
-  const directions=await Promise.all(poses.map(arr=>prepare(arr[0],proportions)));
+async function pack(id,poses,out,authored={}){
+  const head=require('./chibi_heads.json')[id];
+  if(!(head>=.34 && head<=.55))throw Error('Missing crown-to-chin measurement for '+id);
+  const skeleton=joints(head);
+  const directions=await Promise.all(poses.map(prepare));
   const neutral=directions.map(p=>p[0]);
-  directions.forEach((pair,d)=>{pair[0]=cutLayers(pair[0],pair[1],d);});
+  directions.forEach((pair,d)=>{pair[0]=cutLayers(pair[0],pair[1],d,skeleton);});
   for(const [kind,count] of Object.entries(FRAMES)){
     const raw=Buffer.alloc(count*W*H*3*4),stride=count*W*4;
     for(let dir=0;dir<3;dir++){
@@ -194,7 +236,7 @@ async function pack(id,poses,out,authored={},drawn=false){
       const [src,box]=directions[dir];
       for(let i=0;i<count;i++){
         const t=i/(cyclic?count:count-1);
-        const frame=sequence?sequence[i]:sampleFrame(src,box,dir,motion(kind,t));
+        const frame=sequence?sequence[i]:sampleFrame(src,box,dir,motion(kind,t),skeleton);
         const painted=lightCel(frame,W,H,true);
         for(let y=0;y<H;y++)painted.copy(raw,(dir*H+y)*stride+i*W*4,y*W*4,(y+1)*W*4);
       }
@@ -202,6 +244,6 @@ async function pack(id,poses,out,authored={},drawn=false){
     await sharp(raw,{raw:{width:count*W,height:3*H,channels:4}}).png({palette:true,colours:144,dither:0,effort:1})
       .toFile(path.join(out,id+(kind==='idle'?'':'-'+kind)+'.png'));
   }
-  return {w:W,h:H,anchor:H-14,figure,head:proportions[1]};
+  return {w:W,h:H,anchor:H-14,figure,head};
 }
 module.exports={pack,keyDrawings,FRAMES};

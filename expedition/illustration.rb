@@ -111,7 +111,7 @@ module Azure
       tx=gaze && gaze.key ? gaze.eyes_x : ([:lin,:you].include?(who) ? -0.65 : 0.65)
       ty=gaze && gaze.key ? gaze.eyes_y*0.55 : -0.16
       state.aim(@clock,tx,(ty+nod*0.20).clamp(-1,1))
-      patch=expression_bitmap(record,state,false,0.24)
+      patch=expression_bitmap(record,state,false,marks['lid'] ? 0.24 : 1.0)
       left,top,w,h=record
       scale=[286.0/b.width,237.0/b.height].min
       put(patch,219+(left+w.div(2)-b.width.div(2))*scale,y+(top+h.div(2)-b.height.div(2))*scale,
