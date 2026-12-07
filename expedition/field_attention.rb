@@ -130,17 +130,6 @@ module Azure
       state.tick(@attention_time,@attention_cue,wx,wy,eye_height,dir,subjects,@g.world)
     end
 
-    def prepare_face_page(path,rgba,page_width)
-      return unless path.start_with?('rig/people/')
-      _,_,id,leaf=path.split('/')
-      d=leaf.split('-')[1].to_i
-      entry=@collection['people'].fetch(id); w,h=entry.values_at('w','h')
-      # A hat or dark glasses stay intact. Brock's resting eyes are drawn shut.
-      facing=%w[brock brock_dp fern].include?(id) ? 3 : d
-      head=entry.fetch('stand')[d]*entry.fetch('head')
-      (page_width/w).times.map { |i| FacePose.prepare(rgba,page_width,i*w,w,h,head,facing) }
-    end
-
     def expression_bitmap(record,state,mirror,lid_travel=0.60)
       _,_,w,h,patch=record
       sign=mirror ? -1 : 1
@@ -154,24 +143,5 @@ module Azure
       entry[0]
     end
 
-    def draw_human_pose(bitmap,region,record,state,mirror,cx,cy,w,h,scale,vertical,z,alpha,tone)
-      left,top,cw,ch=record
-      cut=top+ch
-      hx=cx+((mirror ? w-left-cw : left)+cw.div(2)-w.div(2))*scale
-      hy=cy+(top+ch.div(2)-h.div(2))*vertical
-      by=cy+(cut+(h-cut).div(2)-h.div(2))*vertical
-      rect=[region[0],cut,w,h-cut]
-      head=expression_bitmap(record,state,mirror)
-      if @g.contours
-        put(bitmap,cx+0.45,by+0.70,w*scale,(h-cut)*vertical,z-1,rect,0x122435,alpha*0.56).mirror=mirror
-        put(head,hx+0.45,hy+0.70,cw*scale,ch*vertical,z-1,nil,0x122435,alpha*0.56).mirror=mirror
-      end
-      body=put(bitmap,cx,by,w*scale,(h-cut)*vertical,z,rect,nil,alpha)
-      body.mirror=mirror
-      face=put(head,hx,hy,cw*scale,ch*vertical,z,nil,nil,alpha)
-      face.mirror=mirror;face.tone.set(*tone,0)
-      @rendered_head=face
-      body
-    end
   end
 end

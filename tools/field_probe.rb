@@ -17,7 +17,7 @@ module RebornTask::IslandDriver
   end
   def held(key)
     super if @step<40
-    (key==:D && (35..157).include?(@step)) ||
+    (key==:E && @step==20) || (key==:D && (35..157).include?(@step)) ||
       (key==:UP && (141..153).include?(@step)) ||
       (key==:J && (@step==180 || (235..308).include?(@step))) ||
       (key==:L && (@step==251 || @step==571)) ||
@@ -36,6 +36,9 @@ module RebornTask::IslandDriver
     name={4=>'title',10=>'camp',15=>'map',19=>'team',21=>'outfit',31=>'help',
           175=>'warning',187=>'fight',260=>'discharge',358=>'capture',
           445=>'guardian',453=>'flame',493=>'sea',567=>'maze',584=>'ambush',694=>'lighthouse'}[@step]
+    if @step==21
+      raise 'Outfit model did not turn' unless outfit && model_yaw>0.34 && @canvas.buttons.any? { |b| b[0]==:turn_left }
+    end
     photo(name) if name
     @zoom=game.zoom if @step==187
     @manual=game.manual>game.time && game.pet.y < game.hero.y-0.65 if @step==154

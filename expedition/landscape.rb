@@ -110,19 +110,7 @@ module Azure
       body=actor_height(a)
       clip,frame,dir,phase=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       dz=depth(a.y)+6
-      # Size the selection mark from the footprint. Small targets keep a
-      # generous clickable area independently of the painted silhouette.
-      if trainer
-        span=body*0.58; tall=body
-      else
-        left_offset,top_offset,width,tall=mon_bounds(id,dir,clip,frame,body)
-        span=width.clamp(@cell*0.50,@cell*3.1)
-      end
       selected=(a==@g.focus && !down)
-      if selected || (friendly && (@g.battle? || @now<@g.manual))
-        color=friendly ? (trainer ? WHITE : AQUA) : RED
-        mark(selected ? :target : :ring,u,v,span*1.52,span*0.78,color,959,250)
-      end
       if @now<a.immune || @now<a.stun
         mark(:field,u,v-body*0.38,body*1.24,body*1.24,AQUA,dz+2,176)
       end
@@ -143,8 +131,7 @@ module Azure
         keys=Motion::REACH
         pos=phase.clamp(0.0,1.0)*6; idx=pos.floor; f=pos-idx
         reach=(keys[idx]+((keys[idx+1]||keys[idx])-keys[idx])*Motion.ease(f))*@cell
-        dx,dy=[[0,1],[-1,0],[1,0],[0,-1]].fetch(dir)
-        u+=dx*reach;v+=dy*reach
+        u+=du*reach;v+=dv*reach
         lift+=reach.abs*0.25
       elsif clip==:greet && !trainer
         apex=Motion::REACH_POSE
@@ -160,17 +147,22 @@ module Azure
         u-=du*recoil;lift+=recoil*0.38
       end
       @actor_feet=[u,v,lift]
-      @field_actor=a; @rendered_head=nil
+      @field_actor=a; @mesh_phase=phase
       v-=lift
       sprite=field_art(id,trainer,dir,frame,u,v,body,dz,down ? 140 : 255,clip)
-      @actor_feet=@field_actor=nil
+      @actor_feet=@field_actor=@mesh_phase=nil
+      left,top,width,tall=sprite_bounds(sprite)
+      span=trainer ? body*0.58 : width.clamp(@cell*0.50,@cell*3.1)
+      if selected || (friendly && (@g.battle? || @now<@g.manual))
+        color=friendly ? (trainer ? WHITE : AQUA) : RED
+        mark(selected ? :target : :ring,u,v+lift,span*1.52,span*0.78,color,959,250)
+      end
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
-      @rendered_head.color=sprite.color if @rendered_head && @now-a.hit<0.15
-      at=v+(trainer ? -tall : top_offset)-9
+      at=(trainer ? v-body : top)-9
       if !friendly
         if @scene.mode==:play && !down
-          mon_button([:lock,a],sprite,u+left_offset,v+top_offset,width,tall)
+          mon_button([:lock,a],sprite,left,top,width,tall)
         end
         if @g.recruitable(a)
           icon("item267",u,at-12,31,43995)

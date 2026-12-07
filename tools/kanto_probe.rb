@@ -24,9 +24,10 @@ module RebornTask::BookDriver
     if name=='misty-2'
       x,y,dir,placement=@canvas.story_mark(:gyarados,*game.waypoint)
       raise 'Gyarados is on the platform' if game.world.open?(x.round,y.round)
-      h=@canvas.field_height('gyarados',at:[x,y],placement:placement)
-      left,_,wide,=@canvas.mon_bounds('gyarados',dir,:idle,@canvas.idle_frame('gyarados'),h)
-      right=@canvas.sx(x)+left+wide
+      hit=@canvas.buttons.reverse.find { |key,_,_,_,_,sprite| key==:cue && sprite }
+      raise 'No selectable Gyarados surface' unless hit
+      left,_,wide,=@canvas.sprite_bounds(hit.last)
+      right=left+wide
       raise 'Gyarados covers the switch' unless right < @canvas.sx(game.waypoint[0])-24
     end
     image=Graphics.snap_to_bitmap

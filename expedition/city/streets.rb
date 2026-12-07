@@ -199,7 +199,7 @@ module Azure
         mark(:ring,sx(x),sy(y)-h*0.25,h*0.93,h*0.80,GOLD,z-4,170,-@clock*8,true)
         mark(:glow,sx(x),sy(y)-h*0.42,h*1.40,h*1.36,GOLD,z-3,136,0,true)
         dir=Actor.facing(@g.hero.x-x,@g.hero.y-y)
-        @altar_sprite=field_mon('arceus',sx(x),sy(y),z,dir,:altar)
+        @altar_sprite=field_mon('arceus',sx(x),sy(y),z,dir,:altar,heading:Math.atan2(@g.hero.x-x,@g.hero.y-y))
         if @g.second_voice?
           x,y=City::POINT[:moon]
           walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),map_metre,depth(y))

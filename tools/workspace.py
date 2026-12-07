@@ -194,6 +194,14 @@ def stage_island(game):
     (packed / 'people').mkdir(parents=True)
     for name in ('icons','plates','soles.json','index.json','version'):
         clone(gallery / name, packed / name)
+    subprocess.run(['node',ROOT/'tools/field_mesh/build.cjs'], cwd=ROOT, check=True)
+    subprocess.run(['python3',ROOT/'tools/field_mesh/trainers.py'],cwd=ROOT,check=True)
+    clone(LOCAL/'atelier/field-models', packed/'models')
+    renderer = target / 'field_mesh.bundle'
+    subprocess.run(['/usr/bin/clang','-fobjc-arc','-O3','-arch','arm64','-arch','x86_64','-mmacosx-version-min=10.13',
+                    '-bundle','-undefined','dynamic_lookup','-framework','Foundation','-framework','Metal',
+                    '-framework','MetalKit','-lz',ROOT/'tools/field_mesh/renderer.m','-o',renderer],check=True)
+    subprocess.run(['/usr/bin/codesign','--force','--sign','-',renderer],check=True)
     textures = field_textures(gallery)
     for name in ('textures.pack','textures.json'):
         clone(textures / name, packed / name)

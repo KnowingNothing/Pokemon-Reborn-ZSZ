@@ -72,13 +72,28 @@ class IslandTest < Minitest::Test
     assert_operator view.field_fit('arceus',x,Azure::City.origin(18)[1]+5,:altar),:<,royal
   end
 
-  def test_bounds_use_each_cels_metres_per_pixel_for_both_position_and_size
-    require_relative '../expedition/illustration'
-    view=Azure::Canvas.allocate
-    entry={'rise'=>2,'rect'=>[[10,5,30,40]],'frames'=>{'idle'=>[[13,12,28,32,0.02]]}}
-    view.instance_variable_set(:@collection,{'mon'=>{'lapras'=>entry}})
-    view.instance_variable_set(:@soles,{'mon'=>{'lapras'=>{'idle'=>[42]}}})
-    assert_equal [-24.0,-60.0,56.0,64.0],view.mon_bounds('lapras',0,:idle,0,200.0)
+  def test_live_figures_turn_through_diagonals_and_blend_interrupted_actions
+    require_relative '../expedition/field_mesh'
+    [true,false].each do |human|
+      motion=Azure::MeshMotion.new(human)
+      motion.update(1.0,0,:idle,0.3,false)
+      motion.update(1+DT,Math::PI/4,:walk,0.16,false)
+      assert_operator motion.yaw,:>,0
+      assert_operator motion.yaw,:<,Math::PI/4
+      9.times { |i| motion.update(1+(i+2)*DT,Math::PI/4,:walk,0.2+i*0.03,false) }
+      turn=motion.yaw
+      samples=motion.update(1+11*DT,-Math::PI,human ? :toss : :strike,0.04,false)
+      mixed=motion.update(1+12*DT,-Math::PI,:hurt,0.16,false)
+      [samples,mixed].each do |row|
+        assert_operator row[0],:<=,8
+        assert_in_delta 1.0,row.drop(1).each_slice(2).sum(&:last),0.0001
+      end
+      assert_operator (motion.yaw-turn).abs,:<,0.8
+    end
+    @g.pet.face(1,-1)
+    g=@g.shape(@g.pet,nil,1)
+    assert_in_delta Math.sqrt(0.5),g[:ux],0.00001
+    assert_in_delta -Math.sqrt(0.5),g[:uy],0.00001
   end
 
   def test_large_follower_makes_room_and_respects_manual_orders

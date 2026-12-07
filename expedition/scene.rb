@@ -1,6 +1,6 @@
 module Azure
   class Scene
-    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit
+    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit,:model_yaw
 
     def initialize
       @world=World.new('Expedition/land/island.json')
@@ -20,6 +20,7 @@ module Azure
     end
     def menu(mode,index=0)
       @mode=mode; @index=index; @outfit=false
+      @model_yaw=0.32 if mode==:party
     end
     def main
       previous=[$ResizeFactorMul,$ResizeOffsetX,$ResizeOffsetY,Graphics.frame_rate,Graphics.show_cursor]
@@ -140,6 +141,10 @@ module Azure
         resume unless game.notes
       when :party
         return resume if back || tap(:P)
+        turn=axis(:Q,:E)*dt*2.5
+        turn+=Math::PI/4 if @click==:turn_right
+        turn-=Math::PI/4 if @click==:turn_left
+        @model_yaw=(@model_yaw+turn)%(2*Math::PI)
         @index=(index+dx+dy*6)%game.roster.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:select
         @outfit=false if dx!=0 || dy!=0 || (@click.is_a?(Array) && @click.first==:select)

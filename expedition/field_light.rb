@@ -90,30 +90,6 @@ module Azure
       [tone,tint,luma]
     end
 
-    # A continuous affine projection of the current cel, registered at its
-    # actual sole. Short/long and left/right masks preserve asymmetric poses.
-    def floor_projection(mask,original,frame,mirror,mid,foot,height,x,y,scale,lift,luma,alpha)
-      w=(original['w']*0.5+original['h']*0.27).ceil+4
-      h=(original['h']*0.32).ceil+4
-      long=@sun.dx.abs>=0.35
-      reverse=(@sun.dx<0) != mirror
-      variant=(long ? 2 : 0)+(reverse ? 1 : 0)
-      slope=long ? 0.52 : 0.27
-      reach=1+(luma-120)*0.0012
-      flat=(@sun.dx.abs*reach/slope).clamp(0.77,1.04)
-      dx=slope*flat*(@sun.dx<0 ? -1 : 1); dy=@sun.dy*reach
-      offset=(foot-original['h']*0.5)*scale+lift
-      cx=x+(original['w']*0.5-mid)*scale*flat+dx*offset
-      cy=y+dy*offset
-      density=@sun.density*alpha/255.0
-      gap=(lift/height).clamp(0.0,0.65)
-      mark(:glow,x,y+height*0.014,height*(0.48+gap*0.4),height*0.14,0x202c35,753,density*(1.22-gap))
-      mark(:disc,x,y+height*0.006,height*0.28,height*0.064,0x172532,754,density*(0.67-gap))
-      s=put(mask,cx,cy,w*2*scale*flat,h/0.32*scale*dy,755,
-            [frame*w,original['h']*3/2+variant*h,w,h],0x293444,density*(1-gap*0.55))
-      s.mirror=mirror
-    end
-
     def floor_reflection(bitmap,region,mirror,cx,foot,y,xscale,yscale,lift,alpha)
       return unless @sun.gloss>0 && lift<14
       rx,ry,w,h=region

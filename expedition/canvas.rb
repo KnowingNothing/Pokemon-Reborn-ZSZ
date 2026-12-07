@@ -1,4 +1,5 @@
 require_relative 'field_light'
+require_relative 'field_mesh'
 require_relative 'field_attention'
 module Azure
   W,H = 1440,864
@@ -30,6 +31,7 @@ module Azure
       @files={}; @chunks={}; @labels={}; @plates={}
       @areas={}
       prepare_illustrations
+      prepare_field_meshes
       prepare_field_light
       @marks=file("Expedition/art/marks")
       @white=Bitmap.new(4,4)
@@ -43,6 +45,7 @@ module Azure
       [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
       @expressions.each_value { |entry| entry[0].dispose }
+      trim_field_meshes(true)
       @texture_pack.close
       @haze.dispose if @haze
       @cirrus.dispose if @cirrus
@@ -58,8 +61,6 @@ module Azure
     end
     def draw(scene)
       @next=0; @art_frame+=1
-      @warm_by=Process.clock_gettime(Process::CLOCK_MONOTONIC)+0.004
-      @upcoming.clear
       @scene=scene; @g=scene.game; @clock=scene.clock
       @buttons.clear
       if scene.mode==:title
@@ -94,9 +95,7 @@ module Azure
         label(W/2,113,scene.error,22,WHITE,:center,MENU+301)
       end
       (@next...@pool.size).each { |i| @pool[i].visible=false }
-      if @loaded_frame!=@art_frame && !@upcoming.empty? && Process.clock_gettime(Process::CLOCK_MONOTONIC)<@warm_by
-        art_file(@upcoming.min_by { |_,distance| distance }.first)
-      end
+      trim_field_meshes
       trim_illustrations
       @expressions.delete_if do |_,entry|
         next false if @art_frame-entry[3]<=12
@@ -200,11 +199,14 @@ module Azure
       mx,my=@scene.mouse
       mx>=x && mx<x+w && my>=y && my<y+h
     end
-    def silhouette_button(key,sprite)
+    def sprite_bounds(sprite)
       rect=sprite.src_rect
       left=(sprite.x-sprite.ox*sprite.zoom_x)/PIXELS
       top=(sprite.y-sprite.oy*sprite.zoom_y)/PIXELS
-      button(key,left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS,sprite)
+      [left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS]
+    end
+    def silhouette_button(key,sprite)
+      button(key,*sprite_bounds(sprite),sprite)
     end
     def mon_button(key,sprite,x,y,w,h)
       # Large cels can have empty sky between their wings. A small companion

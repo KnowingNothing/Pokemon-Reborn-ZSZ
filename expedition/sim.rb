@@ -3,7 +3,8 @@ require_relative 'motion'
 module Azure
   class Actor
     include Motion
-    attr_accessor :x,:y,:id,:dir,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
+    attr_reader :dir
+    attr_accessor :x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
                   :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
     def initialize(id,x,y,hp,side)
       @id,@x,@y,@max,@hp,@side=id,x.to_f,y.to_f,hp,hp,side
@@ -21,11 +22,24 @@ module Azure
     def self.facing(dx,dy)
       dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
     end
+    def dir=(cardinal)
+      @dir=cardinal
+      @heading=@axis=nil
+    end
+    def heading
+      @heading || [0.0,-Math::PI/2,Math::PI/2,Math::PI].fetch(dir)
+    end
     def face(dx,dy)
       return if dx==0 && dy==0
+      @heading=Math.atan2(dx,dy)
+      length=Math.hypot(dx,dy)
+      @axis=[dx/length,dy/length]
       @dir=Actor.facing(dx,dy)
     end
-    def forward; [[0,1],[-1,0],[1,0],[0,-1]][dir]; end
+    def forward
+      return @axis if @axis && side!=:trainer
+      [[0,1],[-1,0],[1,0],[0,-1]].fetch(dir)
+    end
   end
 
   class Game
@@ -291,7 +305,6 @@ module Azure
         a.walk=0
         return 0
       end
-      a.face(dx,dy)
       x,y=a.x,a.y
       # Small collision steps for fast dodge rolls and slower macOS frames.
       steps=[1,(amount/0.22).ceil].max
@@ -301,6 +314,8 @@ module Azure
         a.y+=sy if world.walk?(a.x,a.y+sy)
       end
       length=a.at(x,y)
+      dx,dy=a.x-x,a.y-y if length>0.0001
+      a.face(dx,dy)
       a.footprint!(length,time,@tick_seconds||1.0/60)
       a.walk=length>0 ? a.walk+length : 0
       length

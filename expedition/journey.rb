@@ -214,7 +214,7 @@ module Azure
       @balls-=1; @item_at=time+1.15
       hero.face(w.x-hero.x,w.y-hero.y)
       hero.pose!(:toss,time,0.66)
-      emit(:ball,hero.x,hero.y,0.88,to:[w.x,w.y],id:w.id,dir:w.dir)
+      emit(:ball,hero.x,hero.y,0.88,to:[w.x,w.y],id:w.id,dir:w.dir,heading:w.heading)
       w.down=time; w.hp=0; w.cast=w.aggro=nil
       recruit(w.id)
       say("#{w.name}加入了探险队！打开伙伴手册 P 可以上阵。")

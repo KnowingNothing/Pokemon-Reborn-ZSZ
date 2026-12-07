@@ -118,7 +118,9 @@ module Azure
         h=field_height(e[:id],at:e[:to])
         if t<0.80
           size=[1-(t-0.60).clamp(0.0,0.20)*4.6,1].min
-          field_art(e[:id],false,e[:dir],2,x,y,h*size,depth(e[:to][1])+9,255,:hurt)
+          facing_mesh(e[:heading]) do
+            field_art(e[:id],false,e[:dir],2,x,y,h*size,depth(e[:to][1])+9,255,:hurt)
+          end
         end
         u+=((x-u)<=>0)*@cell*0.26;v-=actor_height(@g.hero)*0.55
         icon('item267',u+(x-u)*f,v+(y-h*0.43-v)*f-@cell*1.13*Math.sin(f*Math::PI),map_metre*0.18,44015)

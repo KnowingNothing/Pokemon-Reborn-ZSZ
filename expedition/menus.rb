@@ -61,6 +61,14 @@ module Azure
       label(1044,780,"↑ ↓  选择地点     ·     探险已暂停",17,MUTE,:left,MENU+6)
     end
 
+    def turn_controls(x,y,z)
+      [[:turn_left,-1,'‹'],[:turn_right,1,'›']].each do |key,side,text|
+        cx=x+side*76;hot=button(key,cx-21,y-18,42,36)
+        label(cx,y,text,27,hot ? GOLD : WHITE,:center,z,true)
+      end
+      label(x,y,'Q / E  旋转',16,MUTE,:center,z)
+    end
+
     def team
       idx=@scene.index
       id=SPECIES.keys[idx]; name,type=SPECIES[id]
@@ -91,19 +99,16 @@ module Azure
         mark(:glow,1132,308,376,210,AQUA,z-1,72)
         fitted(art_file('people/'+AVATARS[@g.avatar]+'-face'),1132,316,355,190,z)
         box(944,420,376,1,EDGE,z)
-        [0,3].each_with_index do |d,i|
-          x=1036+i*195
-          person(:you,x,695,254,z,d)
-          label(x,715,i.zero? ? '正面' : '背面',17,MUTE,:center,z)
-        end
-        label(1132,759,'点选伙伴或按方向键返回伙伴资料',17,MUTE,:center,z)
+        model_preview(AVATARS[@g.avatar],true,1132,691,245,z)
+        turn_controls(1132,730,z)
         return
       end
       label(946,199,name,30,WHITE,:left,MENU+5,true)
       mark(type,1263,199,33,33,col,MENU+5)
       label(1330,199,TYPES[type][0],18,col,:right,MENU+6,true)
       mark(:glow,1132,344,340,240,col,MENU+4,83)
-      mon_art(id,1132,334,205,MENU+5)
+      model_preview(id,false,1132,417,177,MENU+5)
+      turn_controls(1132,431,MENU+6)
       if known
         label(946,461,"体力   #{@g.heart(id)} / #{@g.max_hp(id)}",18,MUTE,:left,MENU+5)
         bar(1124,457,187,9,@g.heart(id).to_f/@g.max_hp(id),AQUA,MENU+5)

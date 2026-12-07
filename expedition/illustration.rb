@@ -12,11 +12,10 @@ module Azure
       require File.expand_path('face_pose.bundle',__dir__)
       @collection=JSON.parse(File.binread(LIBRARY+'index.json'))
       @pokemon_scale=TRAINER_METRES/@collection.fetch('mon').fetch('pikachu').fetch('rise')
-      @soles=JSON.parse(File.binread(LIBRARY+'soles.json'))
       @texture_index=JSON.parse(File.binread(LIBRARY+'textures.json'))
       @texture_pack=File.open(LIBRARY+'textures.pack','rb')
-      @drawings={}; @upcoming={}; @art_frame=0; @texture_pixels=0
-      @head_pages={}; @expressions={}
+      @drawings={}; @art_frame=0; @texture_pixels=0
+      @expressions={}
       @portrait_marks=JSON.parse(File.binread(File.join(__dir__,'portrait_eyes.json')))
       @portrait_poses={}
       @resident={6=>'dockhand',35=>'student',120=>'passenger',130=>'hiker'}
@@ -48,36 +47,20 @@ module Azure
           rgba=Zlib::Inflate.inflate(@texture_pack.pread(bytes,offset))
           bitmap=Bitmap.new(w,h)
           bitmap.raw_data=rgba
-          heads=prepare_face_page(path,rgba,w)
-          @head_pages[bitmap]=heads if heads
         else
           bitmap=Bitmap.new(LIBRARY+path+'.png')
         end
         @texture_pixels+=bitmap.width*bitmap.height
-        @loaded_frame=@art_frame
         cached=[bitmap,@art_frame]
       end
       @drawings[path]=cached
       cached[0]
-    end
-    def pose_page(prefix,frame,count,slots,looping)
-      page,local=frame.divmod(slots)
-      # Stagger the colour and light uploads over quiet frames before a page
-      # boundary. Only warm pages for actors still visible this display tick.
-      left=[slots-local,count-frame].min
-      if @on_ground && left<=4 && (frame+left<count || looping)
-        following=frame+left==count ? 0 : page+1
-        next_path=prefix+following.to_s
-        @upcoming[next_path]=[@upcoming.fetch(next_path,left),left].min unless @drawings.key?(next_path)
-      end
-      [art_file(prefix+page.to_s),local]
     end
     def trim_illustrations
       # Directional pages keep the current pose resident even in a crowded
       # scene. Eviction follows actual GPU size, including large legendaries.
       while (@texture_pixels>32*1024*1024 || @drawings.size>100) && @drawings.first[1][1]!=@art_frame
         bitmap=@drawings.shift[1][0]
-        @head_pages.delete(bitmap)
         @texture_pixels-=bitmap.width*bitmap.height
         bitmap.dispose
       end
@@ -204,108 +187,48 @@ module Azure
         [x-wide*0.5,y-tall,x+wide*0.5,y]
       end
     end
-    def mon_bounds(id,dir,clip,frame,height)
-      entry=@collection['mon'].fetch(id)
-      index=dir*Motion::COUNTS.fetch(clip)+frame
-      left,top,w,h,unit=entry['frames'].fetch(clip.to_s).fetch(index)
-      unit*=height/entry.fetch('rise')
-      rest=entry['rect'][dir]
-      sole=@soles['mon'][id][clip.to_s][index]
-      [(left-rest[0]-rest[2]*0.5)*unit,(top-sole)*unit-shadow_lift(id,height),w*unit,h*unit]
-    end
     def shadow_lift(id,height)
       return 0.0 unless id=='arceus' || HOVER.include?(id)
       height*(0.081+Math.sin(@now*2.65+id.bytes.sum)*0.023)
     end
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
+      return if alpha<=0
+      if @on_ground
+        if !human && !@field_actor && @large_scenery && clip==:idle && height>H*0.17
+          wx,wy=world_point(x,y)
+          @large_scenery<<[id,wx,wy,height/field_height(id)]
+        end
+        look=observe_field(id,human,x,y,height/map_metre,dir) if @next_cast
+        return mesh_art(id,human,dir,frame,x,y,height,z,alpha,clip,look)
+      end
+      # A printed story cover still uses its authored illustration.
       kind=human ? 'people' : 'mon'
       entry=@collection[kind].fetch(id)
       d=human ? [0,1,1,2].fetch(dir) : dir
-      frame=idle_frame(id) if frame.nil?
       w,h=entry.values_at('w','h')
-      return if alpha<=0
-      if @on_ground && !human && !@field_actor && @large_scenery && clip==:idle && height>H*0.17
-        wx,wy=world_point(x,y)
-        @large_scenery<<[id,wx,wy,height/field_height(id)]
-      end
-      look=observe_field(id,human,x,y,height/map_metre,dir) if @on_ground && @next_cast
-      count=Motion::COUNTS.fetch(clip)
-      frame%=count; index=d*count+frame
+      count=Motion::COUNTS.fetch(clip);frame=(frame||idle_frame(id))%count
       if human
-        vertical=height.to_f/entry.fetch('stand').fetch(d)
-        scale=vertical/(@on_ground ? 0.94 : 1.0)
-        mid=w*0.5; foot=entry.fetch('anchor')
+        scale=height.to_f/entry.fetch('stand').fetch(d)
+        slots=@collection.fetch('page_frames');page,local=frame.divmod(slots)
+        bitmap=art_file("rig/people/#{id}/#{clip}-#{d}-#{page}")
+        region=[local*w,0,w,h];cx=x;cy=y+(h*0.5-entry.fetch('anchor'))*scale
       else
-        left,_,width,_=entry.fetch('rect').fetch(d)
-        mid=left+width*0.5
-        pose=entry.fetch('frames').fetch(clip.to_s).fetch(index)
-        # Metres per source pixel include the offline lens of this exact cel.
-        # Turning and stretching no longer resize the entire creature.
-        scale=vertical=height/entry.fetch('rise')*pose[4]
-        foot=pose[1]+pose[3]
+        left,_,wide,_=entry.fetch('rect').fetch(d)
+        pose=entry.fetch('frames').fetch(clip.to_s).fetch(d*count+frame)
+        detail=entry.fetch('detail');page,local=frame.divmod(detail['perPage'])
+        l,t,sw,sh=detail.fetch('pages').fetch(clip.to_s)[d][page]
+        source=height/entry.fetch('rise')*pose[4];scale=source*w/detail['side']
+        cx=x+(l+sw*0.5)*scale-(left+wide*0.5)*source
+        cy=y+(t+sh*0.5)*scale-(pose[1]+pose[3])*source
+        w=sw;h=sh;region=[local*w,0,w,h]
+        bitmap=art_file("detail/#{id}/#{clip}-#{d}-#{page}")
       end
-      if @on_ground
-        foot=@soles.fetch(kind).fetch(id).fetch(clip.to_s).fetch(index)
-        ax,ay,lift=@actor_feet || [x,y,0.0]
-        drift=human ? 0.0 : shadow_lift(id,height)
-        y-=drift; lift+=drift
+      if @g.contours
+        outline=put(bitmap,cx+0.45,cy+0.70,w*scale,h*scale,z-1,region,0x122435,alpha*0.56)
+        outline.mirror=human && dir==2
       end
-      cx=x+(w*0.5-mid)*scale; cy=y+(h*0.5-foot)*vertical
-      # The body, two slopes and four projected silhouettes for this facing
-      # arrive in one bounded texture page. Combat never opens a whole atlas.
-      slots=@collection.fetch('page_frames')
-      looping=[:idle,:walk,:run].include?(clip)
-      b,local=pose_page("rig/#{kind}/#{id}/#{clip}-#{d}-",frame,count,slots,looping)
-      region=[local*w,0,w,h]
-      body_bitmap=b; body_region=region
-      body_x=cx; body_y=cy; body_w=w*scale; body_h=h*vertical
-      unless human
-        detail=entry.fetch('detail')
-        high,i=frame.divmod(detail['perPage'])
-        left,top,wide,high_rows=detail['pages'].fetch(clip.to_s)[d][high]
-        k=w.to_f/detail['side']
-        body_x=cx+((left+wide*0.5)*k-w*0.5)*scale
-        body_y=cy+((top+high_rows*0.5)*k-h*0.5)*vertical
-        body_w=wide*k*scale;body_h=high_rows*k*vertical
-        body_region=[i*wide,0,wide,high_rows]
-        body_bitmap,_=pose_page("detail/#{id}/#{clip}-#{d}-",frame,count,detail['perPage'],looping)
-      end
-      mirror=human && dir==2
-      if @on_ground
-        tone,tint,luma=foot_light(ax,ay)
-        floor_projection(b,entry,local,mirror,mid,foot,height,ax,ay,scale,lift,luma,alpha)
-        floor_reflection(b,region,mirror,cx,foot,ay,scale,vertical,lift,alpha)
-      end
-      record=look && @head_pages.fetch(b).fetch(local)
-      if record
-        sprite=draw_human_pose(b,region,record,look,mirror,cx,cy,w,h,scale,vertical,z,alpha,tone)
-      else
-        if @g.contours
-          outline=put(body_bitmap,body_x+0.45,body_y+0.70,body_w,body_h,z-1,body_region,0x122435,alpha*0.56)
-          outline.mirror=mirror
-        end
-        sprite=put(body_bitmap,body_x,body_y,body_w,body_h,z,body_region,nil,alpha)
-        sprite.mirror=mirror
-      end
-      if @on_ground
-        sprite.tone.set(*tone,0)
-        # These masks contain fabric folds and silhouette normals from the
-        # current pose. Flipping the drawing also reverses its light normals.
-        right=(@sun.dx<0) != mirror
-        cut=record ? (record[1]+record[3]+1)/2 : 0
-        normal=[local*w/2+(right ? b.width/2 : 0),h+cut,w/2,h/2-cut]
-        light=put(b,cx,cy+cut*vertical,w*scale,(h-2*cut)*vertical,z+1,normal,@sun.key,alpha*@sun.key_strength)
-        light.mirror=mirror
-        # Two soft bands of reflected ground colour along shoes, legs and paws.
-        base=foot.round.clamp(1,h); band=[2,(height/vertical*0.13).round].max
-        2.times do |i|
-          last=base-i*band; break if last<=0
-          n=[band,last].min; row=last-n
-          glow=put(b,cx,y+(row+n*0.5-foot)*vertical,w*scale,n*vertical,z+1,
-                   [region[0],region[1]+row,w,n],tint,alpha*(i==0 ? 0.104 : 0.044))
-          glow.mirror=mirror
-        end
-      end
+      sprite=put(bitmap,cx,cy,w*scale,h*scale,z,region,nil,alpha)
+      sprite.mirror=human && dir==2
       sprite
     end
     def person(who,x,y,h,z,dir=0,frame=nil,clip=:idle)
@@ -319,10 +242,16 @@ module Azure
     def speaking?(who)
       @scene.mode==:dialogue && @scene.lines && @scene.lines[@scene.page][0]==who && @clock-@scene.changed_at<0.9
     end
-    def field_mon(id,x,y,z,dir=0,placement=nil)
+    def field_mon(id,x,y,z,dir=0,placement=nil,heading:nil)
       key=id==:copy ? 'meowth' : id.to_s
       h=field_height(key,at:world_point(x,y),placement:placement)
-      field_art(key,false,dir,nil,x,y,h,z)
+      facing_mesh(heading) { field_art(key,false,dir,nil,x,y,h,z) }
+    end
+    def facing_mesh(heading)
+      previous=@mesh_heading; @mesh_heading=heading
+      yield
+    ensure
+      @mesh_heading=previous
     end
     def mon_art(id,x,y,h,z)
       id=id==:copy ? 'meowth' : id.to_s

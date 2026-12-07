@@ -85,8 +85,9 @@ module Azure
           button(:cue,u-hit_w/2,v-h/2-hit_h/2,hit_w,hit_h)
           top=-h
         else
-          left,top,wide,tall=mon_bounds(id,dir,:idle,idle_frame(id),h)
-          mon_button(:cue,sprite,u+left,v+top,wide,tall)
+          left,screen_top,wide,tall=sprite_bounds(sprite)
+          top=screen_top-v
+          mon_button(:cue,sprite,left,screen_top,wide,tall)
         end
         label(u,v+top-12,Books.who(npc),20,WHITE,:center,44030,true,true)
         if g.kind=='hold' && g.station && !g.lit
