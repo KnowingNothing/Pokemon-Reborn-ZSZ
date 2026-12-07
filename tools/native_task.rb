@@ -96,7 +96,12 @@ elsif RebornTask::JOB.fetch('task').start_with?('close-')
       @click=:city if @count==3 && scenario!='title'
       @click=:advance if scenario=='dialogue' && @count==6
       if @count==10
-        if %w[play map globe].include?(scenario)
+        if scenario=='reel'
+          game.complete while game.event
+          @game=Azure::City::Reel.new(game,'call',@power)
+          resume
+          @click=:advance
+        elsif %w[play map globe].include?(scenario)
           game.complete while game.event
           resume
           open_atlas(true) if scenario=='map'
@@ -105,14 +110,18 @@ elsif RebornTask::JOB.fetch('task').start_with?('close-')
         end
       end
       if @count==12
-        raise "Wrong scene #{mode}" unless mode.to_s==scenario
+        raise "Wrong scene #{mode}" unless (reel? && mode==:dialogue ? "reel" : mode.to_s)==scenario
         path=File.join(RebornTask::STAGING,'result.json')
-        File.write(path,JSON.generate(mode:mode,profile:RTP.getSaveFolder))
+        File.write(path,JSON.generate(mode:scenario,profile:RTP.getSaveFolder))
         require File.join(RebornTask::STAGING,'window_close.bundle')
       end
     end
   end
   Azure::Scene.prepend(RebornTask::Close)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
+elsif RebornTask::JOB.fetch('task') == 'kanto'
+  load File.join(RebornTask::STAGING, 'kanto_probe.rb')
+  Azure::Scene.prepend(RebornTask::BookDriver)
   PokemonOptions.prepend(RebornTask::QuietProfile)
 elsif RebornTask::JOB.fetch('task') == 'world'
   load File.join(RebornTask::STAGING, 'world_probe.rb')

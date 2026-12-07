@@ -135,6 +135,7 @@ module Azure
       put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
     end
     def streets
+      return story_field if @scene.reel?
       z=@g.zone
       city_population
       tide_scene if @g.abroad?
@@ -341,6 +342,7 @@ module Azure
     def city_weather
       z=@scene.mode==:title ? 0 : @g.zone
       t=@clock
+      z=0 if @scene.reel? && @g.script.key=='ash' && (1..3).cover?(@g.n)
       if [0,2,7].include?(z) && !@g.morning?
         49.times do |i|
           u=(i*431.73-t*(168+i)-@g.view_x*@cell)%W

@@ -77,6 +77,7 @@ module Azure
           raise '城市存档中的章节无效' unless valid && BEATS.key?(@step) && (!@event || SCRIPT.key?(@event)) &&
             @page.is_a?(Integer) && @page>=0 && [0,1,2].include?(@task)
         end
+        read_album(state)
         world.repair(@record)
         state=load_map(state)
         super(world,power,state)
@@ -91,7 +92,7 @@ module Azure
         stage_escort if step==:quay
       end
       def snapshot
-        super.merge(chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker,mooring:@mooring},
+        super.merge(stories:album,chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker,mooring:@mooring},
                     story:{step:step.to_s,event:event && event.to_s,page:page,
                            task:task,record:record.dup,battle:!!battle_key})
       end
@@ -267,3 +268,4 @@ module Azure
 end
 require_relative 'travel'
 require_relative 'ports'
+require_relative 'kanto/play'

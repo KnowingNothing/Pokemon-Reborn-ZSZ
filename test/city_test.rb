@@ -459,3 +459,5 @@ class CityTest
   def test_tides_original; interlude(0); end
   def test_tides_prediction; interlude(1); end
 end
+
+require_relative 'kanto_test'

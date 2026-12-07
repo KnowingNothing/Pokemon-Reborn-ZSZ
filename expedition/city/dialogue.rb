@@ -39,8 +39,13 @@ module Azure
         keys=progress.keys.take(progress.keys.index(old.to_s)+1)
         progress=progress.slice(*keys)
       end
-      @opts=City::SCRIPT.fetch(script_id)[:options]
-      @lines=City.lines(script_id,progress)
+      if reel?
+        @opts=game.cue.options
+        @lines=game.lines
+      else
+        @opts=City::SCRIPT.fetch(script_id)[:options]
+        @lines=City.lines(script_id,progress)+game.added_testimony(script_id,!!old)
+      end
       @page=old ? 0 : [game.page,lines.size-1].min
       @changed_at=clock
       @choice_open=false
@@ -55,7 +60,8 @@ module Azure
       line_cue
     end
     def dialogue_input(back,enter,dx,dy)
-      if back
+      if back || (reel? && (tap(:C) || @click==:pause))
+        return shelf if reel? && !choice_open
         return menu(:log,@log_index) if replay
         return previous if choice_open
         persist
@@ -94,6 +100,7 @@ module Azure
       end
     end
     def commit_dialog(pick)
+      return chapter_commit(pick) if reel?
       if script_id==:brake
         @impact_at=clock
         game.sound('Explosion')
@@ -115,6 +122,7 @@ module Azure
     end
     def history; game.record.keys.reverse.map(&:to_sym); end
     def journal_input(back,enter,dx,dy)
+      return shelf(3) if tap(:C) || @click==:witnesses
       if back || tap(:N)
         @replay=nil
         return resume
@@ -147,6 +155,10 @@ module Azure
       end
     end
     def city_music
+      if reel?
+        return 'Battle- Rival' if game.battle_key
+        return 'Atmosphere- '+%w[Pine Copper Waves Triumph Reconnect Mirage Crystal Smoke Pine].fetch(game.zone-19) if game.zone>=19
+      end
       b=game.battle_key
       return 'Battle- Rival' if b==:cain
       return 'Battle- Legendary' if [:years,:flight].include?(b)

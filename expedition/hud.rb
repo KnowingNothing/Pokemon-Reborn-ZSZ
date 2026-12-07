@@ -133,6 +133,9 @@ module Azure
       pill(W-424,H-170,142,"TAB","换伙伴",:swap)
       pill(W-275,H-170,139,"T",@g.auto ? "自动出招" : "手动出招",:auto,@g.auto ? AQUA : WHITE)
       pill(W-129,H-170,105,"R","召回",:recall)
+      move_buttons
+    end
+    def move_buttons
       type=@g.pet.type
       col=TYPES[type][1]
       3.times do |slot|

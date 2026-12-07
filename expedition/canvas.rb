@@ -51,6 +51,12 @@ module Azure
       @buttons.clear
       if scene.mode==:title
         city_title
+      elsif scene.mode==:shelf
+        books
+      elsif scene.mode==:threads
+        threads
+      elsif scene.mode==:readout
+        first_testimony
       elsif scene.mode==:globe
         planet
       elsif scene.mode==:dialogue
@@ -58,7 +64,7 @@ module Azure
       else
         landscape
         if scene.mode==:play
-          hud
+          scene.reel? ? story_hud : hud
         else
           box(0,0,W,H,INK,MENU,208)
           case scene.mode
@@ -95,6 +101,7 @@ module Azure
       s.ox=sw/2; s.oy=sh/2
       s.zoom_x=w.to_f/sw; s.zoom_y=h.to_f/sh
       s.x=x.round; s.y=y.round; s.z=z.to_i
+      s.mirror=false
       s.angle=rot
       s.opacity=alpha.to_i.clamp(0,255)
       s.blend_type=add ? 1 : 0

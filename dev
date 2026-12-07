@@ -202,7 +202,7 @@ def build(command, all_data=False, debug=False, probe=False):
             call('/usr/bin/clang', '-bundle', '-framework', 'Cocoa', TOOLS / 'window_close.m',
                  '-o', stage / 'window_close.bundle')
             save = stage / 'profile/RebornAtlas.json'
-            for mode in ('title','dialogue','play','map','globe'):
+            for mode in ('title','dialogue','play','map','globe','reel'):
                 report = engine_task(app,'close-'+mode)
                 if Path(report['profile']).resolve() != stage/'profile' or report['mode'] != mode:
                     raise ValueError('关闭窗口测试目录或场景不符。')
@@ -213,11 +213,13 @@ def build(command, all_data=False, debug=False, probe=False):
                     state=read(save)
                     if (mode=='dialogue' and state['story']['page']!=1) or (mode in ('play','map','globe') and state['avatar']!=2):
                         raise ValueError('关闭时进度没有写入。')
+                    if mode=='reel' and state['stories']['pending']['call']['page']!=1:
+                        raise ValueError('关闭窗口时列传没有保存到当前页。')
                     save.unlink() # isolated temporary profile
                 print(f'Mac 关闭窗口 {mode}，{elapsed:.2f} 秒退出。',flush=True)
             if command == 'close-test':
                 return
-        for task, title in (('field', '蔚蓝岛'), ('city', '零号站台'), ('world', '门外的人')):
+        for task, title in (('field', '蔚蓝岛'), ('city', '零号站台'), ('world', '门外的人'), ('kanto','旅人列传')):
             if command != task + '-test' and not probe:
                 continue
             hook = task + '_probe.rb'
@@ -248,7 +250,7 @@ def build(command, all_data=False, debug=False, probe=False):
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description='构建并运行本地《重生》开发版')
-    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit','city-test','city-unit','world-test','close-test'],nargs='?',default='run')
+    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit','city-test','city-unit','world-test','kanto-test','close-test'],nargs='?',default='run')
     parser.add_argument('--all-data',action='store_true',help='编译全部玩法数据表')
     parser.add_argument('--debug-test',action='store_true',help='测试调试入口')
     parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测重生市、蔚蓝岛和原剧情开场')

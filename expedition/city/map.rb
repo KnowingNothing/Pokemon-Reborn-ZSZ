@@ -117,6 +117,10 @@ module Azure
         label(left+281,153,@g.guided ? 'H  收起' : 'H  指路',17,GOLD,:right)
         button(:guide,left,133,298,40)
       end
+      unless @g.battle?
+        t=@g.endings.key?('call') ? '旅人列传' : '站台来电'
+        pill(left,179,140,'C',t,:shelf,GOLD)
+      end
       p=@g.pet
       x=@g.battle? ? left : (hy>H-118 && hx<380 ? 347 : 24)
       y=@g.battle? ? 137 : H-106

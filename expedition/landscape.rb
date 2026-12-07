@@ -99,7 +99,8 @@ module Azure
       scale*=0.9 if @g.city?
       pulse_form=(a.id=='tangrowth' && a.trial==:park)
       dz=depth(a.y)+6
-      body=file("Graphics/Characters/"+name).height/4*scale
+      guest=@scene.reel? && (trainer || !has_walker?(name))
+      body=guest ? guest_size(a) : file("Graphics/Characters/"+name).height/4*scale
       body=@cell*2.78 if pulse_form
       span=body*0.71
       mark(:disc,u,v,span,span*0.36,INK,950,96)
@@ -116,7 +117,9 @@ module Azure
       leap=Math.sin([1,(@now-a.lunge)/0.33].min*Math::PI)*@cell*0.34
       du,dv=a.forward
       lift=(!trainer && !down && a.walk==0 ? Math.sin(@now*4+a.x)*2 : 0)
-      if pulse_form
+      if guest
+        sprite=guest_body(a,u+leap*du,v+lift+leap*(dv-0.4),body,frame,dz)
+      elsif pulse_form
         sprite=pulse_sprite(u+leap*du,v+leap*(dv-0.4),dz)
       else
         sprite=walker(name,a.dir,frame,u+leap*du,v+lift+leap*(dv-0.4),scale,dz,down ? 140 : 255)

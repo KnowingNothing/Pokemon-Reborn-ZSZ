@@ -119,6 +119,8 @@ module Azure
           @slots[@slot][:started]=@playing=@started=true
           resume
         end
+      when :shelf,:readout,:threads
+        shelf_input(back,enter,dx,dy)
       when :dialogue
         dialogue_input(back,enter,dx,dy)
       when :journal,:log
@@ -177,6 +179,8 @@ module Azure
       persist
     end
     def play(dt)
+      return chapter_play(dt) if reel?
+      return shelf if game.city? && (tap(:C) || @click==:shelf)
       return menu(:journal,game.abroad? ? 0 : game.task) if game.city? && (tap(:N) || @click==:journal)
       return menu(:pause) if tap(:ESCAPE) || @click==:pause
       if game.city?
@@ -193,6 +197,9 @@ module Azure
         return menu(:map,game.pin || game.zone)
       end
       return menu(:party,SPECIES.keys.index(game.pet.id)) if tap(:P) || @click==:party
+      field_input(dt)
+    end
+    def field_input(dt)
       game.approach(@click[1],@click[2]) if @click.is_a?(Array) && @click.first==:visit
       game.walk_to(*@click.last) if @click.is_a?(Array) && @click.first==:walk
       game.lock(@click.last) if @click.is_a?(Array) && @click.first==:lock

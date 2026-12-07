@@ -41,6 +41,7 @@ module Azure
     end
 
     def cinematic(key)
+      return story_scene if @scene.reel?
       cut=[:train,:brake,:shelter,:account].include?(key)
       if cut || @scene.replay
         if cut
@@ -66,6 +67,7 @@ module Azure
     end
 
     def portrait(who)
+      return story_portrait(who) if @scene.reel? && !City::CAST.key?(who)
       index=[:ning,:zhou,:mum,:dad].index(who)
       if index
         b=file('Expedition/city/globe/house')
@@ -106,7 +108,7 @@ module Azure
       cinematic(key)
       who,text,_,_,cue=s.lines[s.page]
       clue(cue) unless s.choice_open
-      name=City::CAST.fetch(who)[0]
+      name=City::Stories.who(who)
       if s.choice_open
         box(0,70,W,H-70,0x071725,MENU,123)
         y=529-s.opts.length*79
@@ -201,6 +203,8 @@ module Azure
         label(x+91,179,txt,22,sel ? GOLD : MUTE,:center,z+6,true)
         box(x,205,185,3,sel ? GOLD : EDGE,z+4)
       end
+      button(:witnesses,555,154,195,52)
+      label(651,179,'C   旅人证词',21,AQUA,:center,z+6,true)
       label(1280,180,'← →  切换     ↑ ↓  选择     回车  确认',18,MUTE,:right,z+5)
       if history
         h=@scene.history

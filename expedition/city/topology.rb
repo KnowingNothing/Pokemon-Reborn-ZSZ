@@ -25,6 +25,7 @@ module Azure
       [[2,6,5],[0,1,3],[0,7,4]][((y.round-8)/48).clamp(0,2)][(x.round/64).clamp(0,2)]
     end
 
+    SETS={}
     LOC=[]; POINT={}; GATES=Array.new(DISTRICTS.size) { {} }
     SHAPES=[]; NESTS=[]; DETAIL=Array.new(DISTRICTS.size) { [] }
     here=nil
@@ -32,9 +33,9 @@ module Azure
       cmd,*args=line.split
       next unless cmd && !cmd.start_with?('#')
       case cmd
-      when 'room'
+      when 'room','set'
         here=args[0].to_i
-        LOC[here]=position(here,*args[1].split(',').map(&:to_i))
+        (cmd=='room' ? LOC : SETS)[here]=position(here,*args[1].split(',').map(&:to_i))
       when 'lane','floor','wall'
         radius=cmd=='lane' ? args.shift.to_i/2.0 : nil
         SHAPES << [here,cmd,radius,args.map { |p| p.split(',').map(&:to_i) }]
@@ -59,7 +60,7 @@ module Azure
     # Only used by the offline bake. The runtime reads the resulting bytes.
     class Plan
       def initialize
-        @solid=Array.new(56*((LOC.size+3)/4)) { '1'*(80*4) }
+        @solid=Array.new(56*((LOC.size+SETS.size+3)/4)) { '1'*(80*4) }
         SHAPES.each { |z,k,r,pts| trace(z,k,r,pts) }
       end
       def trace(z,k,r,pts)
