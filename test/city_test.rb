@@ -288,6 +288,8 @@ class CityTest < Minitest::Test
       50.times { tick }
       @g.swap(id)
       tick(0=>true)
+      assert_nil @g.event
+      12.times { tick; break if @g.event }
       assert_equal :"#{key}_on",@g.event
       @g.complete
       assert @g.activated?(key)

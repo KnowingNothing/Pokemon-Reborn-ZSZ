@@ -1,0 +1,61 @@
+{
+  "01": [
+    "boy",
+    "girl",
+    "nb",
+    "boy2"
+  ],
+  "02": [
+    "girl2",
+    "nb2",
+    "zhou",
+    "ning"
+  ],
+  "03": [
+    "mum",
+    "dad",
+    "he",
+    "kid"
+  ],
+  "04": [
+    "ame",
+    "julia",
+    "cain",
+    "vic"
+  ],
+  "05": [
+    "fern",
+    "flo",
+    "amaria",
+    "aster"
+  ],
+  "06": [
+    "eclipse",
+    "sirius",
+    "zel",
+    "guard"
+  ],
+  "07": [
+    "luo",
+    "meteor",
+    "clerk",
+    "tech"
+  ],
+  "08": [
+    "gardener",
+    "nurse",
+    "elder",
+    "dockhand"
+  ],
+  "09": [
+    "student",
+    "passenger",
+    "hiker"
+  ],
+  "14": [
+    "game_oak",
+    "cynthia",
+    "lance",
+    "may"
+  ]
+}

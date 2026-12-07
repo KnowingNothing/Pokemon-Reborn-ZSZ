@@ -107,15 +107,22 @@ module Azure
         original=@focus
         @focus=mark
         fired=super
-        @focus=original
-        if fired && contains?(shape(pet,mark,slot),mark)
-          if pet.type==ASPECTS[key]
-            begin_event(:"#{key}_on")
-          else
-            say("需要#{TYPES[ASPECTS[key]].first}属性。按 P 换伙伴，靠近目标按 J。")
-          end
-        end
+        @windups.last[:fixture]=key if fired
         fired
+      ensure
+        @focus=original if mark
+      end
+      def resolve(source,area)
+        super
+        key=area[:fixture]
+        return unless key && !event && !activated?(key)
+        marker=Actor.new('marker',*POINT.fetch(key),1,:trainer)
+        return unless contains?(area,marker)
+        if source.type==ASPECTS[key]
+          begin_event(:"#{key}_on")
+        else
+          say("需要#{TYPES[ASPECTS[key]].first}属性。按 P 换伙伴，靠近目标按 J。")
+        end
       end
     end
   end

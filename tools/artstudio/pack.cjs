@@ -5,10 +5,43 @@ const sharp=require(path.join(root,'build/retina/npm/node_modules/sharp'));
 const out=path.join(work,'library');
 const spec=require('./species.json'), cast=require('./cast.json').characters, tv=require('./animation.json');
 const exists=fs.existsSync,join=path.join;
-const tileW=248,tileH=304;
+const actorMotion=require('./actor-motion.cjs');
+const layouts=require('./tv_sheets.json');
+const turnarounds=new Map(), sheetCache=new Map();
+for(const [key,rows] of Object.entries(layouts))rows.forEach((id,row)=>turnarounds.set(id,{key,row,total:rows.length}));
+async function drawnRow(id) {
+  const {key,row,total}=turnarounds.get(id),file=join(sheet,'tv','sheet-'+key+'.png');
+  if(!sheetCache.has(key))sheetCache.set(key,await sheetRegions(file,total));
+  const boxes=sheetCache.get(key)[row];
+  return Promise.all(boxes.map(box=>sharp(file).extract(box).png().toBuffer()));
+}
+// Locate figures by their alpha components rather than cutting hair, hands or
+// boots at an approximate grid line. Row and column order encode identity.
+async function sheetRegions(file,rows,columns=4) {
+  const {data,info}=await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const {width:w,height:h}=info,seen=new Uint8Array(w*h),queue=new Int32Array(w*h),parts=[];
+  for(let n=0;n<w*h;n++){
+    if(seen[n]||data[n*4+3]<48)continue;
+    let i=0,count=1,l=w,t=h,r=0,b=0;queue[0]=n;seen[n]=1;
+    while(i<count){
+      const v=queue[i++],x=v%w,y=Math.floor(v/w);
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+      for(const k of [x>0?v-1:-1,x<w-1?v+1:-1,v-w,v+w]){
+        if(k<0||k>=w*h||seen[k]||data[k*4+3]<48)continue;seen[k]=1;queue[count++]=k;
+      }
+    }
+    if(b-t>h/rows*.30 && count>w*h/(rows*columns)*.035)parts.push({l,r,t,b,count});
+  }
+  const out=[];
+  for(let j=0;j<rows;j++){
+    const members=parts.filter(a=>Math.min(rows-1,Math.floor((a.t+a.b)*.5/h*rows))===j).sort((a,b)=>b.count-a.count).slice(0,columns).sort((a,b)=>(a.l+a.r)-(b.l+b.r));
+    if(members.length!==columns)throw Error(file+' row '+j+' has '+members.length+' figures');
+    out.push(members.map(({l,r,t,b})=>({left:Math.max(0,l-1),top:Math.max(0,t-1),width:Math.min(w-1,r+1)-Math.max(0,l-1)+1,height:Math.min(h-1,b+1)-Math.max(0,t-1)+1})));
+  }
+  return out;
+}
 const generation={people:{},mon:{}};
 const compact=image=>image.png({palette:true,colours:240,effort:4,dither:.45});
-const clear={r:0,g:0,b:0,alpha:0};
 async function crop(file,col,row,nx,ny) {
   const {width,height}=await sharp(file).metadata(),cx=Math.round(col*width/nx),cy=Math.round(row*height/ny);
   const data=await sharp(file).extract({left:cx,top:cy,width:Math.round((col+1)*width/nx)-cx,height:Math.round((row+1)*height/ny)-cy}).ensureAlpha().png().toBuffer();
@@ -38,42 +71,23 @@ async function face(file,id) {
   const image=sharp(file).resize({width:820,height:820,fit:'inside',withoutEnlargement:true});
   return compact(image).toFile(join(out,'people',id+'-face.png'));
 }
-async function illustratedWalk(id,poses,group='people') {
-  const layers=[];
-  for(let r=0;r<poses.length;r++){
-    const frames=poses[r];
-    for(let c=0;c<4;c++){
-      // Ground anchors coincide for both key poses. Short passing poses have
-      // a slight knee bend, while the contact poses retain full height.
-      const source=frames[c%frames.length];
-      const riser=(c%2===0?0:2);
-      const {data,info}=await sharp(source).resize({width:tileW-8,height:tileH-8-riser,fit:'inside'}).png().toBuffer({resolveWithObject:true});
-      layers.push({input:data,left:c*tileW+Math.floor((tileW-info.width)/2),top:r*tileH+tileH-info.height-4-riser});
-    }
-  }
-  const pic=sharp({create:{width:tileW*4,height:tileH*poses.length,channels:4,background:clear}}).composite(layers);
-  await compact(pic).toFile(join(out,group,id+'.png'));
-}
 async function packPerson(id) {
   const original=Object.hasOwn(cast,id);
   const source=original?join(sheet,'cast',id+'.png'):join(work,'profiles',id+'.png');
   const cel=join(work,'cels',id+'.png'),steps=join(sheet,'walk',id+'.png');
-  const parts=original?await Promise.all([[0,0],[1,0],[0,1],[1,1]].map(([c,r])=>crop(source,c,r,2,2))):null;
+  const drawn=turnarounds.has(id)?await drawnRow(id):null;
+  if(original && !drawn)throw Error('Missing TV turnaround '+id);
   let poses;
-  const strides=join(sheet,'strides',id+'.png');
-  if(exists(strides)){
-    poses=await Promise.all([0,1,2].map(c=>Promise.all([0,1].map(r=>crop(strides,c,r,3,2)))));
-  } else if(exists(steps)){
+  if(drawn) poses=drawn.slice(1).map(img=>[img]);
+  else if(exists(steps)){
     const [front,other,left,back]=await Promise.all([[0,0],[1,0],[0,1],[1,1]].map(([c,r])=>crop(steps,c,r,2,2)));
     poses=[[front,other],[left],[back]];
-  } else if(parts) poses=[[parts[1]],[parts[2]],[parts[3]]];
-  else {
-    const full=join(work,'cut-angles',id+'-front.png');
-    const cut=join(work,'cut-profiles',id+'.png');
-    const solid=exists(full)?full:(exists(cut)?cut:source);
-    const front=await isolate(solid);poses=[[front],[front],[front]];
+  } else {
+    const full=join(work,'cut-angles',id+'-front.png'),cut=join(work,'cut-profiles',id+'.png');
+    const front=await isolate(exists(full)?full:(exists(cut)?cut:source));
+    poses=[[front],[front],[front]];
   }
-  for(const [r,name] of ['front','left','back'].entries()){
+  if(!drawn)for(const [r,name] of ['front','left','back'].entries()){
     const alternate=join(work,'cut-angles',id+'-'+name+'.png');
     if(exists(alternate))poses[r]=[await isolate(alternate)];
   }
@@ -90,18 +104,33 @@ async function packPerson(id) {
     }
     portrait=await isolate(pixels);
   }
-  else if(parts)portrait=parts[0];
+  else if(drawn)portrait=drawn[0];
   else {
     const body=poses[0][0];
     const {width,height}=await sharp(body).metadata();
     const cropped=await sharp(body).extract({left:0,top:0,width,height:Math.min(height,Math.round(height*.53))}).png().toBuffer();
     portrait=await sharp(cropped).trim({background:'#00000000'}).png().toBuffer();
   }
-  await Promise.all([face(portrait,id),illustratedWalk(id,poses)]);
-  generation.people[id]={w:tileW,h:tileH,turns:!!(parts||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
+  await face(portrait,id);
+  const authored={};
+  for(const [name,rows] of [['action',[['walk',1],['run',1],['greet',1],['toss',1]]],['stride',[['walk',0],['walk',2],['run',0],['run',2]]]]){
+    const file=join(sheet,'tv',name+'-'+id+'.png');
+    if(!exists(file))continue;
+    const boxes=await sheetRegions(file,4,6);
+    const cells=await actorMotion.keyDrawings(file,boxes);
+    rows.forEach(([clip,d],i)=>{authored[clip+'-'+d]=cells[i];});
+  }
+  if(authored['toss-1']){
+    authored['command-1']=authored['toss-1'];
+    authored['mend-1']=authored['greet-1'];
+  }
+  const dims=await actorMotion.pack(id,poses,join(out,'people'),authored);
+  generation.people[id]={...dims,turns:!!(drawn||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
+  console.log('Actor',id);
+
 }
 async function usedRect(image,side,d) {
-  const {data,info}=await sharp(image).extract({left:0,top:d*side,width:4*side,height:side}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const {data,info}=await sharp(image).extract({left:0,top:d*side,width:6*side,height:side}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   let l=side,t=side,r=0,b=0;for(let y=0;y<side;y++)for(let x=0;x<info.width;x++){
     if(data[(y*info.width+x)*4+3]<24)continue;
     const u=x%side;l=Math.min(l,u);t=Math.min(t,y);r=Math.max(r,u);b=Math.max(b,y);
@@ -115,10 +144,8 @@ async function packSpecies() {
     const w=record.side;
     const rect=await Promise.all([0,1,2,3].map(d=>usedRect(model,w,d)));
     generation.mon[id]={w,h:w,dex:species.dex,dm:species.height,rect};
-    const key=join(work,'keys',(id==='zarude'?10192:species.dex)+'.png');
-    const unique=id==='tangrowth_pulse';
-    const ref=unique?join(out,'mon',id+'-face.png'):key;
-    const front=await sharp(ref).trim({background:'#00000000',threshold:8}).png().toBuffer();
+    // The same ink, textures and cel light as the field figure in every UI.
+    const front=join(out,'mon',id+'-face.png');
     await Promise.all([
       compact(sharp(front).resize({width:194,height:194,fit:'inside'})).toFile(join(out,'icons',id+'.png')),
       compact(sharp(front)).toFile(join(out,'plates',id+'.png'))

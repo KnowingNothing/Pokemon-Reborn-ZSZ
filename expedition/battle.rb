@@ -62,16 +62,14 @@ module Azure
     end
 
     def skill(slot)
-      return false if cooldown(slot)>0 || pet.stun>time
-      @clocks[pet.id][slot]=time+CD.fetch(slot)
-      resolve(pet,shape(pet,focus,slot))
-      true
+      accept_move(slot)
     end
 
     def resolve(source,g)
       type,slot=g[:type],g[:slot]
       color=TYPES[type][1]
       source.lunge=time
+      source.pose!(Motion::MOVES.fetch(slot),time,Motion::RECOVERY.fetch(slot),0.5,1.0)
       sound(SOUNDS[type][slot])
       emit(:attack,g[:x],g[:y],0.52,area:g,color:color)
       base=@power.fetch(MOVES[type][slot][0],55)
@@ -105,6 +103,7 @@ module Azure
       return if a.down || a.immune>time
       a.hp=[0,a.hp-n].max
       a.hit=time
+      a.pose!(:hurt,time,0.28) unless a.animating?(time) && [:toss,:mend].include?(a.motion.clip)
       color=a.side==:wild ? (advantage ? 0xffe087 : 0xffffff) : 0xff9b8e
       emit(:text,a.x,a.y-0.87,0.73,text:"#{advantage ? '克制 ' : ''}#{n}",color:color)
       if a.side==:wild
@@ -171,6 +170,7 @@ module Azure
       w.x,w.y=w.home
       w.aggro=w.cast=w.down=w.path=nil
       w.hp=w.max
+      w.clear_motion
       w.stun=-1
       w.ready=time+1
     end

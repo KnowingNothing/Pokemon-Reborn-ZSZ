@@ -46,6 +46,7 @@ module Azure
       end
       def lines; Reel.lines(cue,known,pick); end
       def enter(save=nil)
+        clear_actions
         fresh=cue.spawn || !@pet.is_a?(Guest)
         here=cue.spawn || [hero.x,hero.y]
         here=save['xy'] if save && world.walk?(*save['xy']) && world.zone(*save['xy'])==cue.z
@@ -155,12 +156,21 @@ module Azure
         if kind=='cast' && station && pet.at(*waypoint)<4.1
           target=Guest.new('eevee',*waypoint,1,:ally)
           return false if cooldown(slot)>0 || !world.sight?(pet.x,pet.y,target)
-          @clocks[pet.id][slot]=time+CD.fetch(slot)
-          resolve(pet,shape(pet,target,slot))
-          illuminate
-          return true
+          previous=@focus
+          @focus=target
+          begin
+            fired=accept_move(slot)
+            @windups.last[:cue]=n if fired
+            return fired
+          ensure
+            @focus=previous
+          end
         end
         Game.instance_method(:skill).bind(self).call(slot)
+      end
+      def resolve(source,area)
+        super
+        illuminate if area[:cue]==n && !lit && !event && station
       end
       def fight
         ids=pattern=='blue' ? ['pidgeot','alakazam','rhydon']+Stories::RIVALS.fetch(pick).split('+') : pattern.split(',')

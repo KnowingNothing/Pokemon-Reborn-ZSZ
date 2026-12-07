@@ -1,5 +1,6 @@
 // Offline orthographic sprite photography. One camera scale covers the entire walk cycle.
 import * as T from 'three';
+import {clips as poses,movement,skeleton,celMaterials,ink} from './creature-motion.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
@@ -12,9 +13,9 @@ const ktx=new KTX2Loader().setTranscoderPath('/three/examples/jsm/libs/basis/').
 const loader=new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
 const camera=new T.OrthographicCamera();
 const scene=new T.Scene();
-scene.add(new T.HemisphereLight(0xfff9f4,0xb6c3de,1.72));
+scene.add(new T.HemisphereLight(0xfffcf7,0xc6cada,1.06));
 function light(color,power,x,y,z) { const l=new T.DirectionalLight(color,power); l.position.set(x,y,z);scene.add(l); }
-light(0xfff1d8,1.65,-4,7,5); light(0xe6f2ff,0.85,4,3,-3);
+light(0xfff1d8,1.35,-4,7,5); light(0xe6f2ff,0.20,4,3,-3);
 // Pose even models supplied without a walk clip. Animate actual joints in their
 // bind axes; the camera can see the far legs crossing from the reverse view.
 function restPose(root,id) {
@@ -54,29 +55,6 @@ function gatherVines(root) {
     }
     a.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingBox();m.geometry.computeBoundingSphere();
   });
-}
-function fieldGait(root) {
-  const joints=[];
-  root.traverse(b=>{
-    if (!b.isBone) return;
-    const n=b.name.toLowerCase().replace(/^[^a-z]+/,'').replace(/[^a-z0-9]/g,'');
-    const side=/^(l(?!ower)|left)/.test(n)?1:/^(r(?!oot)|right)/.test(n)?-1:0;
-    let axis='x',gain=0,delay=0;
-    if(side && /thigh|upperleg|upleg|hindleg|hip|frontleg/.test(n))gain=.26;
-    else if(side && /shoulder|upperarm|^(l|r)arm\d*$/.test(n))gain=-.21;
-    else if(side && /wing(1|a|base)?\d*$/.test(n)){axis='z';gain=.20;}
-    else if(/tail(0?1|a)[0-9]*$/.test(n)){axis='y';gain=.12;delay=.8;}
-    else if(/^neck(0?1)?\d*$/.test(n)){gain=.045;delay=1.2;}
-    if(gain) joints.push({b,q:b.quaternion.clone(),axis,gain:gain*(side||1),delay});
-  });
-  const start=root.quaternion.clone(),a=new T.Quaternion();
-  return phase=>{
-    if(!joints.length)root.quaternion.copy(start).multiply(a.setFromAxisAngle(new T.Vector3(0,0,1),.052*Math.sin(phase)));
-    for(const j of joints){
-      const axis=j.axis==='x'?new T.Vector3(1,0,0):j.axis==='z'?new T.Vector3(0,0,1):new T.Vector3(0,1,0);
-      j.b.quaternion.copy(j.q).multiply(a.setFromAxisAngle(axis,j.gain*Math.sin(phase+j.delay)));
-    }
-  };
 }
 function poseBounds(root) {
   const bounds=new T.Box3();
@@ -126,10 +104,30 @@ function specials(root,id,b) {
   }
   return group;
 }
+function touchesFrame(ctx,side,count,label) {
+  const width=side*count,rows=4;
+  const bytes=ctx.getImageData(0,0,width,rows*side).data;
+  const opaque=(x,y)=>bytes[(y*width+x)*4+3]>35;
+  for(let d=0;d<rows;d++)for(let frame=0;frame<count;frame++){
+    const left=side*frame,top=side*d,right=left+side-1,bottom=top+side-1;
+    let solid=0;
+    for(let y=2;y<side && solid<5;y+=3){
+      for(let x=2;x<side && solid<5;x+=3)if(opaque(left+x,top+y))solid++;
+    }
+    if(solid<5)throw Error(label+' has an empty cel in direction '+d+' frame '+frame);
+    for(let i=0;i<side;i++){
+      if(opaque(left+i,top+1)||opaque(left+i,bottom-1)||opaque(left+1,top+i)||opaque(right-1,top+i))return true;
+    }
+  }
+  return false;
+}
 window.renderCreature=async function(id,dex) {
   const asset=await loader.loadAsync('/mesh/'+dex+'.glb'),root=asset.scene;
   scene.add(root);
   root.traverse(o=>{
+    // Skeletons with root motion can leave the rest-pose bounding sphere.
+    // Every mesh in this offline scene belongs to the one subject in frame.
+    if(o.isMesh)o.frustumCulled=false;
     for(const m of [o.material].flat().filter(Boolean)){
       if(!m.isMeshStandardMaterial)continue;
       m.metalness=0;m.roughness=.83;if('specularIntensity' in m)m.specularIntensity=.20;
@@ -137,56 +135,85 @@ window.renderCreature=async function(id,dex) {
   });
   const clips=asset.animations;
   const find=(words)=>words.map(w=>clips.find(c=>w.test(c.name))).find(Boolean);
-  const idle=find([/battle.?wait/i,/idle/i,/wait/i,/stand/i]) || (id==='pikachu'?clips[0]:undefined);
+  const idle=find([/battle.?wait/i,/defaultwait/i,/wait/i,/idle/i,/stand/i]);
+  const neutral=idle || (id==='pikachu'?clips[0]:undefined);
   const walk=find([/walk/i,/run/i,/move/i,/locomotion/i]);
   const mixer=new T.AnimationMixer(root);
   const action=(clip)=>{mixer.stopAllAction();if(clip) mixer.clipAction(clip).reset().play();};
-  action(idle);mixer.setTime((idle?.duration||0)*.12);
+  action(neutral);mixer.setTime((idle?.duration||0)*.12);
   restPose(root,id);
   if(id.startsWith('tangrowth'))gatherVines(root);
-  const gait=fieldGait(root);
-  const stride=f=>walk?mixer.setTime(f*walk.duration):gait(f*Math.PI*2);
-  if(walk)action(walk);
-  const bounds=new T.Box3();
-  for(const f of [.05,.30,.55,.80]) {stride(f);bounds.union(poseBounds(root));}
-  if(!walk)gait(0);
-  if(walk){action(idle);mixer.setTime((idle?.duration||0)*.12);}
-  bounds.union(poseBounds(root));
+  const baseBounds=poseBounds(root);
+  const gait=skeleton(root);
+  let rigged=false;root.traverse(o=>{if(o.isSkinnedMesh)rigged=true;});
+  const shade=celMaterials(root,id,baseBounds,rigged && gait.joints>=5);
+  const bounds=baseBounds.clone();
   const deco=specials(root,id,bounds);
-  const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+  const size=bounds.getSize(new T.Vector3());
   const radius=Math.max(size.x,size.y,size.z)||1;
-  function shot(angle,portrait) {
-    const elev=portrait?.102:.265;
+  function shot(angle,portrait,poseBox=bounds,padding=1) {
+    // Imported clips can move their rig a considerable distance from its rest
+    // origin. Follow the body, keeping the same neutral lens across its poses.
+    const focus=poseBox.getCenter(new T.Vector3()),extent=poseBox.getSize(new T.Vector3());
+    const distance=Math.max(radius,extent.x,extent.y,extent.z)*4;
+    const elev=portrait?.13:.45;
     const eye=new T.Vector3(Math.sin(angle)*Math.cos(elev),Math.sin(elev),Math.cos(angle)*Math.cos(elev));
-    camera.position.copy(center).addScaledVector(eye,radius*4);
-    camera.up.set(0,1,0);camera.lookAt(center);
+    camera.position.copy(focus).addScaledVector(eye,distance);
+    camera.up.set(0,1,0);camera.lookAt(focus);
     camera.updateMatrixWorld(true);
     const right=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0),up=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,1);
     // Bound an articulated volume at this angle. Later packing removes the fixed margin across poses.
-    const fit=(v)=>Math.abs(v.x)*size.x+Math.abs(v.y)*size.y+Math.abs(v.z)*size.z;
-    const diameter=Math.max(fit(up),fit(right),.01)*1.028;
+    const fit=(v,s)=>Math.abs(v.x)*s.x+Math.abs(v.y)*s.y+Math.abs(v.z)*s.z;
+    const rest=Math.max(fit(up,size),fit(right,size),.01)*(portrait?1.10:1.49);
+    const reach=Math.max(fit(up,extent),fit(right,extent))*(portrait?1.06:1.18);
+    const diameter=Math.max(rest,reach)*padding;
     camera.left=camera.bottom=-diameter/2;camera.right=camera.top=diameter/2;
-    camera.near=radius*.01;camera.far=radius*9;camera.updateProjectionMatrix();
+    camera.near=radius*.01;camera.far=distance*2.25;camera.updateProjectionMatrix();
     renderer.render(scene,camera);
   }
   renderer.setSize(832,832,false);shot(.41,true);
-  const portrait=renderer.domElement.toDataURL('image/png').split(',')[1];
-  const side=280,atlas=document.createElement('canvas');atlas.width=side*4;atlas.height=side*4;
-  const ctx=atlas.getContext('2d');renderer.setSize(side,side,false);
-  if(walk)action(walk);
-  for(let d=0;d<4;d++) for(let phase=0;phase<4;phase++) {
-    const t=[.05,.3,.55,.8][phase];
-    stride(t);root.updateMatrixWorld(true);
-    shot([.12,Math.PI*.51,-Math.PI*.51,Math.PI-.12][d],false);
-    ctx.drawImage(renderer.domElement,phase*side,d*side);
+  const portrait=ink(renderer.domElement,2.5).toDataURL('image/png').split(',')[1];
+  const side=208,atlases={};
+  const origin=root.position.clone(),unit=size.y||radius;
+  const native={idle, walk, run:find([/run/i]), strike:find([/buturi|physical|fight_b|attack01/i]),
+    beam:find([/tokusyu|special|fight_d|impactrueno/i]),burst:find([/roar|appeal|fight_d/i]),hurt:find([/damage|hitreact/i])};
+  for(const [kind,count] of Object.entries(poses)){
+    const atlas=document.createElement('canvas');atlas.width=side*count;atlas.height=side*4;
+    const ctx=atlas.getContext('2d',{willReadFrequently:true});renderer.setSize(side,side,false);
+    const clip=native[kind];
+    // Shader-deformed meshes can extend beyond the imported skeleton bounds.
+    // Inspect the actual alpha around every frame and widen the whole shot if
+    // needed, keeping a stable lens during the action.
+    for(let padding=1;;padding*=1.30){
+      ctx.clearRect(0,0,atlas.width,atlas.height);
+      // Restore the imported base before switching from an authored clip to a posed one.
+      action(clip||neutral);mixer.setTime((idle?.duration||0)*.12);
+      root.position.copy(origin);
+      for(let phase=0;phase<count;phase++){
+        const loop=['walk','idle','run'].includes(kind),t=phase/(loop?count:count-1);
+        const p=movement(kind,t);
+        if(clip) mixer.setTime(Math.min(clip.duration-.0001,clip.duration*t));
+        else gait(p,kind);
+        shade(p);
+        root.position.y=origin.y+unit*(p.lift+(kind==='idle'?.011*p.breath:0));
+        root.updateMatrixWorld(true);
+        const live=poseBounds(root);
+        for(let d=0;d<4;d++){
+          shot([.15,Math.PI*.417,-Math.PI*.417,Math.PI-.16][d],false,live,padding);
+          ctx.drawImage(renderer.domElement,phase*side,d*side);
+        }
+      }
+      if(!touchesFrame(ctx,side,count,id+' '+kind))break;
+      if(padding>2.5)throw Error(id+' '+kind+' exceeded the camera after reframing');
+    }
+    atlases[kind]=ink(atlas).toDataURL('image/png').split(',')[1];
   }
-  const frames=atlas.toDataURL('image/png').split(',')[1];
   scene.remove(root,deco);mixer.uncacheRoot(root);
   const drop=new Set();
   for(const tree of [root,deco]) tree.traverse(o=>{if(o.geometry) drop.add(o.geometry); for(const m of [o.material].flat().filter(Boolean)) {
     drop.add(m);for(const tex of Object.values(m))if(tex?.isTexture) drop.add(tex);
   }});
   for(const o of drop)o.dispose();
-  return {portrait,frames,walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
+  return {portrait,atlases,walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
 };
 window.atelierReady=true;

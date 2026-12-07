@@ -87,10 +87,42 @@ module Azure
         mark(:streak,u+dx*30,v+dy*30-23,2*@cell,@cell*2,WHITE,44006,a*0.62,degrees(dx,dy),true)
       when :text
         label(u+48,v-48-72*t,e[:text],27,e[:color],:center,45000,true,true,a*3)
+      when :charge
+        g=e[:area]; body=e[:source];x=sx(body.x);y=sy(body.y)-@cell*0.64
+        z=depth(body.y)+88
+        4.times do |i|
+          angle=i*Math::PI/2+1.6*t
+          rad=@cell*(0.18+(1-t)*0.69)
+          mark(:spark,x+Math.cos(angle)*rad,y+Math.sin(angle)*rad,12+9*t,17+10*t,e[:color],z,210,angle*57,true)
+        end
+      when :bond
+        3.times do |i|
+          age=(t-i*0.12).clamp(0.0,1.0)
+          next if age<=0
+          xx=u+(i-1)*@cell*0.37+Math.sin(age*5+i)*6
+          yy=v-@cell*(0.70+age*1.29)
+          mark(:heart,xx,yy,21+age*10,21+age*10,i==1 ? e[:color] : 0xffabac,44020,255*(1-age))
+        end
+      when :remedy
+        from=e[:source]
+        hx=sx(from.x)+from.forward[0]*@cell*0.30;hy=sy(from.y)-@cell*0.95
+        icon('item217',hx,hy,29,44008) if t<0.72
+        e[:who].each do |actor|
+          f=t.clamp(0.0,1.0)
+          x=hx+(sx(actor.x)-hx)*f;y=hy+(sy(actor.y)-@cell*0.55-hy)*f
+          mark(:spark,x,y-Math.sin(f*Math::PI)*23,20,31,0xa8ffbd,44009,a,0,true)
+        end
       when :ball
-        x,y=sx(e[:to][0]),sy(e[:to][1]); f=[1,t*1.75].min
-        icon("item267",u+(x-u)*f,v+(y-v)*f-27-115*Math.sin(f*Math::PI),51,44015)
-        mark(:glow,x,y-28,285,285,GOLD,44005,a*2,0,true) if f>=1
+        x,y=sx(e[:to][0]),sy(e[:to][1])
+        f=((t-0.23)/0.47).clamp(0.0,1.0)
+        h=art_height('pkmn_'+e[:id])*1.81*@g.zoom
+        if t<0.80
+          size=[1-(t-0.60).clamp(0.0,0.20)*4.6,1].min
+          field_art(e[:id],false,e[:dir],2,x,y,h*size,depth(e[:to][1])+9,255,:hurt)
+        end
+        u+=((x-u)<=>0)*@cell*0.26;v-=@cell*0.95
+        icon('item267',u+(x-u)*f,v+(y-16-v)*f-@cell*1.13*Math.sin(f*Math::PI),43,44015)
+        mark(:ring,x,y-18,116*(0.55+t),80*(0.55+t),GOLD,44016,230*(1-t),0,true) if f>=0.91
       when :attack
         attack_fx(e,t)
       end
@@ -105,7 +137,13 @@ module Azure
       angle=degrees(dx,dy)
       r=g[:rad]*@cell
       a=255*(1-t**1.4)
-      z=1310
+      z=depth([g[:oy],g[:y]].max)+55
+      name=MOVES.fetch(type).fetch(g[:slot]).last
+      label(x,y-@cell*(1.14+0.27*t),name,19,WHITE,:center,44012,true,true,[255,a*1.9].min)
+      if g[:slot]==2
+        ring=(0.43+1.4*t)*r
+        mark(:ring,u,v,ring*2,ring*1.08,color,z+5,a,0,true)
+      end
       if type==:electric
         2.times do |i|
           src=g[:slot]==2 && i==0

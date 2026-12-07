@@ -209,7 +209,7 @@ module Azure
       game.lock(@click.last) if @click.is_a?(Array) && @click.first==:lock
       k={walk:[axis(:A,:D),axis(:W,:S)], steer:[axis(:LEFT,:RIGHT),axis(:UP,:DOWN)],
          run:held(:LSHIFT) || held(:RSHIFT), swap:tap(:TAB), dodge:tap(:SPACE),
-         use:tap(:F), auto:tap(:T), heal:tap(:Q), throw:tap(:E), recall:tap(:R),
+         use:tap(:F), greet:tap(:Y), auto:tap(:T), heal:tap(:Q), throw:tap(:E), recall:tap(:R),
          0=>held(:J),1=>held(:K),2=>held(:L)}
       if Input.trigger?(Input::MOUSERIGHT) && mouse[0]>=0
         k[:post]=@canvas.world_point(*mouse)

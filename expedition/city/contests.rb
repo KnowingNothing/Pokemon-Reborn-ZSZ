@@ -52,6 +52,8 @@ module Azure
             steer_to(ally,other.x,other.y,dt*3.45,2.5)
             if ally.ready<=time && other.distance(ally)<4.6 && world.sight?(ally.x,ally.y,other)
               ally.lunge=time
+              ally.face(other.x-ally.x,other.y-ally.y)
+              ally.pose!(:strike,time,0.30,0.5,1.0)
               g=shape(ally,other,0)
               emit(:attack,g[:x],g[:y],0.54,area:g,color:TYPES[ally.type][1])
               damage(other,14)
@@ -74,6 +76,7 @@ module Azure
         end
       end
       def settle(won)
+        clear_actions
         key=battle_key
         @battle_key=@ally=@locked=@focus=@surge=nil
         @wild.reject!(&:trial)

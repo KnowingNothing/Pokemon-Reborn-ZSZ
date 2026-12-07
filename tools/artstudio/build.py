@@ -15,7 +15,6 @@ ART = ROOT / 'tools/artstudio'
 WORK = ROOT / 'local/atelier'
 BUILD = ROOT / 'build/retina'
 MODELS = 'https://raw.githubusercontent.com/Pokemon-3D-api/assets/429de1288cea0d43f5b4f56305d2276e94239d65/'
-PLATES = 'https://raw.githubusercontent.com/PokeAPI/sprites/d7b009d97244ac1454f6ef44ed808ad5b9f8edab/sprites/pokemon/other/official-artwork/'
 MATTE_PROFILES = ['delia', 'father', 'molly', 'sam', 'young_ash']
 
 def fetch(item):
@@ -68,8 +67,6 @@ def build():
     for species in load('species').values():
         n = str(species['dex'])
         jobs[WORK / 'meshes' / (n + '.glb')] = MODELS + species['model']
-        jobs[WORK / 'keys' / (n + '.png')] = PLATES + n + '.png'
-    jobs[WORK / 'keys/10192.png'] = PLATES + '10192.png'
     stills = load('stills')
     for folder, catalogue in [('profiles', load('animation')), ('stills', stills)]:
         for name, url in catalogue.items():
@@ -98,6 +95,8 @@ def build():
     subprocess.run(['node',ART/'poses.cjs'], cwd=ROOT, check=True)
     subprocess.run(['node',ART/'photograph.cjs'], cwd=ROOT, check=True)
     subprocess.run(['node',ART/'pack.cjs'], cwd=ROOT, check=True)
+    for renderer in ['incident.cjs','shadows.cjs']:
+        subprocess.run(['node',ART/renderer], cwd=ROOT, check=True)
     subprocess.run(['/usr/bin/ruby','-EUTF-8',ART/'verify.rb',WORK/'library'], cwd=ROOT, check=True)
 if __name__ == '__main__':
     ensure()

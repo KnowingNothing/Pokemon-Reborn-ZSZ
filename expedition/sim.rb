@@ -1,6 +1,8 @@
 # All durations are simulation seconds. No dependence on RGSS or on the render rate.
+require_relative 'motion'
 module Azure
   class Actor
+    include Motion
     attr_accessor :x,:y,:id,:dir,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
                   :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
     def initialize(id,x,y,hp,side)
@@ -42,6 +44,7 @@ module Azure
       x,y=world.places.first
       @hero=Actor.new("trainer",x,y,120,:trainer)
       @pet=Actor.new("pikachu",x+1.12,y+0.12,104,:party)
+      clear_actions
       restore(state) if state
       world.nests.each do |u,v,seed|
         z=world.zone(u,v)
@@ -136,6 +139,7 @@ module Azure
       @bag[pet.id]=pet.hp
       pet.id,pet.hp,pet.max=id,bag[id],max_hp(id)
       pet.stun=pet.lunge=pet.hit=-1
+      clear_actions
       @swap_at=time+0.62
       emit(:switch,pet.x,pet.y,0.52,color:TYPES[pet.type][1])
       sound("Healing Pulse")
@@ -177,6 +181,7 @@ module Azure
     # per frame. The big map and party UI explicitly pause the simulation.
     def tick(dt,k={})
       @time+=dt
+      @tick_seconds=dt
       refresh if time>=@refresh
       @fx.reject! { |f| f[:start]+f[:life]<time }
       dx,dy=k[:walk] || [0,0]
@@ -187,10 +192,16 @@ module Azure
       if u!=0 || v!=0
         @post=nil; @manual=time+1.5
       end
+      if @greeting && (dx!=0 || dy!=0 || u!=0 || v!=0 || battle? || [:dodge,:use,:heal,:throw,:post,:recall,0,1,2].any? { |action| k[action] })
+        @greeting=nil
+        [hero,pet].each { |a| a.clear_motion if a.motion && a.motion.clip==:greet }
+      end
+      greet_partner if k[:greet]
       if k[:recall]
         @manual=0; @post=nil; @locked=nil
       end
       if k[:dodge] && @dodge_at<=time
+        @windups.clear
         @post=nil
         dash(hero,dx,dy)
         dash(pet,u==0 && v==0 ? dx : u,u==0 && v==0 ? dy : v)
@@ -198,27 +209,35 @@ module Azure
         @dodge_at=time+(scarf? ? 1.25 : 1.75)
       end
       advance_trainer(dt,dx,dy,k[:run])
-      if time<@manual
-        move(pet,u,v,5.7*dt*speed(pet)) if pet.distance(hero)<5.7 ||
-          Math.hypot(pet.x+u*dt-hero.x,pet.y+v*dt-hero.y)<pet.distance(hero)
-      end
+      charging=!@windups.empty? && !@windups.first[:landed]
       @post=nil if @post && hero.at(*@post)>6.75
       if pet.distance(hero)>8.5
+        @windups.clear
+        pet.clear_motion
         together
         emit(:switch,pet.x,pet.y,0.5,color:0x76edff)
-      elsif @post
-        follow_order(dt)
-      elsif time>=@manual || pet.distance(hero)>6
-        gap=pet.distance(hero)
-        stride=[5.6+gap,9.5].min*dt*speed(pet)
-        # On a walk, match the trainer's pace without repeatedly stopping
-        # and restarting the sprite animation. Leave both silhouettes visible.
-        if city? && !battle?
-          steer_to(pet,hero.x,hero.y,[stride,gap-1.5].min,1.501)
-        else
-          steer_to(pet,hero.x,hero.y,stride,1.04)
+      elsif charging
+        # Plant the caster until contact so the attack really leaves the shown position.
+        pet.walk=0
+      elsif @greeting
+        greeting_step(dt)
+      else
+        if time<@manual
+          move(pet,u,v,5.7*dt*speed(pet)) if pet.distance(hero)<5.7 ||
+            Math.hypot(pet.x+u*dt-hero.x,pet.y+v*dt-hero.y)<pet.distance(hero)
         end
-        together if gap<0.25 && hero.walk==0
+        if @post
+          follow_order(dt)
+        elsif time>=@manual || pet.distance(hero)>6
+          gap=pet.distance(hero)
+          stride=[5.6+gap,9.5].min*dt*speed(pet)
+          if city? && !battle?
+            steer_to(pet,hero.x,hero.y,[stride,gap-1.5].min,1.501)
+          else
+            steer_to(pet,hero.x,hero.y,stride,1.04)
+          end
+          together if gap<0.25 && hero.walk==0
+        end
       end
       discover
       interact if k[:use]
@@ -227,6 +246,7 @@ module Azure
       capture if k[:throw]
       enemy_ai(dt)
       @focus=target
+      deliver_moves
       [2,1,0].each do |slot|
         next unless k[slot] || (slot==0 && auto && focus && focus.aggro && pet.distance(focus)<=RANGE[0])
         break if skill(slot)
@@ -259,6 +279,7 @@ module Azure
         a.y+=sy if world.walk?(a.x,a.y+sy)
       end
       length=a.at(x,y)
+      a.footprint!(length,time,@tick_seconds||1.0/60)
       a.walk=length>0 ? a.walk+length : 0
       length
     end
@@ -279,7 +300,10 @@ module Azure
       emit(:dash,a.x,a.y,0.33,dx:dx,dy:dy)
       a.immune=time+0.43
       a.stun=-1
+      x,y=a.x,a.y
       move(a,dx,dy,1.95)
+      a.dash_vector=[a.x-x,a.y-y,time]
+      a.pose!(:dodge,time,0.32)
     end
 
     def camera(dt)
@@ -291,7 +315,7 @@ module Azure
         hero_y+=((focus.y-hero_y)*0.16).clamp(-0.65,0.65)
       end
       # Give split controls a little extra room if the partner is near the tether.
-      scale=fight ? 1.38-[(pet.y-hero.y).abs-3,0].max*0.055 : 1.0
+      scale=fight ? 1.38-[(pet.y-hero.y).abs-3,0].max*0.055 : (@greeting ? 1.22 : 1.0)
       @zoom+=(scale-zoom)*(1-Math.exp(-dt*5.4))
       @view_x+=(hero_x-view_x)*(1-Math.exp(-dt*10))
       @view_y+=(hero_y-view_y)*(1-Math.exp(-dt*10))

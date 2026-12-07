@@ -21,6 +21,8 @@ module Azure
         box_prompt(:use,"F",@g.instruction(prompt))
       elsif @g.capture_target && @g.balls>0
         box_prompt(:throw,"E","收服#{@g.capture_target.name}")
+      elsif !@g.battle? && @g.hero.distance(@g.pet)<3 && !@g.greeting
+        box_prompt(:greet,"Y","招呼#{@g.pet.name}")
       elsif @g.battle? && !@g.focus
         panel(W/2-218,23,436,44,INK,GOLD)
         label(W/2,45,"伙伴够不到对手   ·   右键指挥它绕到侧面",19,WHITE,:center)

@@ -1,3 +1,4 @@
+require_relative 'field_light'
 module Azure
   W,H = 1440,864
   # Map positions, mouse targets and UI use design coordinates. Sprites and
@@ -28,6 +29,7 @@ module Azure
       @files={}; @chunks={}; @labels={}; @plates={}
       @areas={}
       prepare_illustrations
+      prepare_field_light
       @marks=file("Expedition/art/marks")
       @white=Bitmap.new(4,4)
       @white.fill_rect(0,0,4,4,Color.new(255,255,255))
@@ -109,6 +111,7 @@ module Azure
       s.zoom_x=w.to_f*PIXELS/sw; s.zoom_y=h.to_f*PIXELS/sh
       s.x=(x*PIXELS).round; s.y=(y*PIXELS).round; s.z=z.to_i
       s.mirror=false
+      s.tone.set(0,0,0,0)
       s.angle=rot
       s.opacity=alpha.to_i.clamp(0,255)
       s.blend_type=add ? 1 : 0

@@ -6,7 +6,7 @@ module Azure
       return unless visible?(x,y,@cell*4)
       h=@cell*(2.75+0.05*Math.sin(@clock*4.7))
       mark(:glow,x,y-h*0.4,h*1.6,h*1.6,0xc464fc,z-2,107,0,true)
-      field_art('tangrowth_pulse',false,0,0,x,y,h,z)
+      field_art('tangrowth_pulse',false,0,nil,x,y,h,z)
     end
 
     CHATTER=[
@@ -44,10 +44,9 @@ module Azure
       end
       @actors<<@g.ally if @g.ally
     end
-    def citizen(x,y,idx,dir,frame)
+    def citizen(x,y,idx,dir,frame,clip=nil)
       u,v=sx(x),sy(y)
-      mark(:disc,u,v,49*@g.zoom,16*@g.zoom,0x051926,941,130)
-      walker(format("trchar%03d",idx),dir,frame,u,v,1.68*@g.zoom,depth(y)+2)
+      walker(format("trchar%03d",idx),dir,frame,u,v,1.68*@g.zoom,depth(y)+2,255,clip)
     end
     def draw_people
       @people.each do |x,y,a,key|
@@ -57,10 +56,11 @@ module Azure
           d=@g.hero.at(x,y)
           dx=@g.hero.x-x;dy=@g.hero.y-y
           face=dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
-          frame=0
+          clip=nil;frame=0
           if @g.escort && a==:luo
-            frame=(@g.escort.walk*2.7).to_i%4
-            face=@g.escort.dir
+            clip,frame,face=@g.escort.atlas_pose(@g.time)
+          elsif speaking?(a)
+            clip=:greet;frame=((@clock-@scene.changed_at)*7.8).floor.clamp(0,6)
           end
           # Give duels room, including when a supporting trainer is present.
           if @g.battle_key && key==@g.step
@@ -68,7 +68,7 @@ module Azure
           elsif @g.battle_key && !key
             next
           end
-          citizen(x,y,n[1],d<3.5 ? face : 0,frame)
+          citizen(x,y,n[1],d<3.5 || clip ? face : 0,frame,clip)
         end
         next unless @scene.mode==:play && !@g.battle? && key
         if a==:aspect
@@ -200,7 +200,7 @@ module Azure
         z=depth(y)
         mark(:ring,sx(x),sy(y)-63,233,200,GOLD,z-4,170,-@clock*8,true)
         mark(:glow,sx(x),sy(y)-105,350,340,GOLD,z-3,136,0,true)
-        mon_art('arceus',sx(x),sy(y)-148+5*Math.sin(@clock*1.6),251,z)
+        field_mon('arceus',sx(x),sy(y),251,z)
         if @g.second_voice?
           x,y=City::POINT[:moon]
           walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),1.8,depth(y))
@@ -234,7 +234,6 @@ module Azure
         name=nil if (id==:sky && !@g.activated?(:ice)) || (id==:conch && !@g.done?(:ferryman))
         name='zorua' if id==:masked && @g.done?(:fox)
         if name && !@g.battle_key && @g.pet.id!=name
-          mark(:disc,u,v,55,19,INK,940,140)
           walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,1.65*@g.zoom,depth(y))
         elsif a
           dir=h<3 && @g.hero.y<y ? 3 : 0

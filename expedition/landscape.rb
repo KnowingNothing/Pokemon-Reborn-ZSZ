@@ -14,6 +14,7 @@ module Azure
       @cell=(@g.city? ? 41 : 58)*@g.zoom
       @anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
       @now=@g.time
+      set_field_light
       x,y=@g.view_x,@g.view_y
       @vx=x; @vy=y
       if @g.city?
@@ -51,6 +52,9 @@ module Azure
       creature(@g.pet)
       @g.fx.each { |e| effect(e) }
       @g.city? ? city_weather : weather(@g.zone)
+    ensure
+      @actor_feet=nil
+      @on_ground=false
     end
 
     def visible?(u,v,size)
@@ -103,7 +107,6 @@ module Azure
       body=guest ? guest_size(a) : art_height(name)*scale
       body=@cell*2.78 if pulse_form
       span=body*0.71
-      mark(:disc,u,v,span,span*0.36,INK,950,96)
       selected=(a==@g.focus && !down)
       if selected || (friendly && (@g.battle? || @now<@g.manual))
         color=friendly ? (trainer ? WHITE : AQUA) : RED
@@ -112,18 +115,42 @@ module Azure
       if @now<a.immune || @now<a.stun
         mark(:field,u,v-body*0.38,body*1.24,body*1.24,AQUA,dz+2,176)
       end
-      frame=a.walk==0 ? 0 : (1+(a.walk*2.78).floor)%4
-      frame=2 if down
-      leap=Math.sin([1,(@now-a.lunge)/0.33].min*Math::PI)*@cell*0.34
+      clip,frame,dir=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       du,dv=a.forward
-      lift=(!trainer && !down && a.walk==0 ? Math.sin(@now*4+a.x)*2 : 0)
-      if guest
-        sprite=guest_body(a,u+leap*du,v+lift+leap*(dv-0.4),body,frame,dz)
-      elsif pulse_form
-        sprite=pulse_sprite(u+leap*du,v+leap*(dv-0.4),dz)
-      else
-        sprite=walker(name,a.dir,frame,u+leap*du,v+lift+leap*(dv-0.4),scale,dz,down ? 140 : 255)
+      if a.dash_vector
+        dx,dy,at=a.dash_vector
+        left=(1-(@now-at)/0.22).clamp(0.0,1.0)**2
+        u-=dx*@cell*left; v-=dy*@cell*left
       end
+      lift=0.0
+      if clip==:dodge
+        lift=body*0.15*Math.sin(frame*Math::PI/5)
+      elsif clip==:run
+        lift=body*0.034*Math.sin(frame*Math::PI/4)**2
+      end
+      if [:strike,:beam,:burst].include?(clip)
+        reach=[0.0,-0.10,-0.23,0.43,0.33,0.10,0.0][frame]*@cell
+        dx,dy=[[0,1],[-1,0],[1,0],[0,-1]].fetch(dir)
+        u+=dx*reach;v+=dy*reach
+        lift+=reach.abs*0.25
+      elsif clip==:greet && !trainer
+        reach=Math.sin(frame*Math::PI/6)*@cell*0.27
+        u+=du*reach; v+=dv*reach
+        lift+=reach*0.22
+      elsif clip==:hurt
+        recoil=Math.sin(frame*Math::PI/4)*@cell*0.23
+        u-=du*recoil;lift+=recoil*0.38
+      end
+      @actor_feet=[u,v,lift]
+      v-=lift
+      if guest
+        sprite=guest_body(a,u,v,body,dir,frame,clip,dz)
+      elsif pulse_form
+        sprite=field_art('tangrowth_pulse',false,dir,frame,u,v,body,dz,255,clip)
+      else
+        sprite=walker(name,dir,frame,u,v,scale,dz,down ? 140 : 255,clip)
+      end
+      @actor_feet=nil
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
       at=v-body-9

@@ -10,12 +10,11 @@ module Azure
       end
       @cell*factor
     end
-    def guest_body(a,u,v,h,frame,z)
+    def guest_body(a,u,v,h,dir,frame,clip,z)
       if a.side==:trainer
-        person(@g.role,u,v,h,z,a.dir,frame)
+        person(@g.role,u,v,h,z,dir,frame,clip)
       else
-        bob=Math.sin(a.walk*6).abs*@cell*0.12
-        field_art(a.id,false,a.dir,frame,u,v-bob,h,z)
+        field_art(a.id,false,dir,frame,u,v,h,z,255,clip)
       end
     end
     def witnesses(x,y)
@@ -31,12 +30,10 @@ module Azure
         next unless visible?(u,v,@cell*5)
         if illustrated_person?(who)
           h=@cell*2.25
-          mark(:disc,u,v,h*0.67,h*0.21,INK,943,125)
           person(who,u,v,h,dz+i,xx<0 ? 2 : 1)
         else
           h=@cell*(%i[palkia rayquaza giratina reshiram zekrom xerneas].include?(who) ? 4.45 : 2.37)
-          mark(:disc,u,v,h*0.63,h*0.21,INK,943,125)
-          mon_art(who,u,v-h*0.48+Math.sin(@clock*2+i)*2,h,dz+i).mirror=xx<0
+          field_mon(who,u,v,h,dz+i,xx<0 ? 2 : 1)
         end
       end
     end
@@ -75,12 +72,11 @@ module Azure
       h=@cell*f
       return unless visible?(u,v,h)
       dz=depth(y-1.69)
-      mark(:disc,u,v,h*0.66,h*0.23,INK,949,120)
       if human
         person(npc,u,v,h,dz)
       else
         mark(:glow,u,v-h*0.45,1.4*h,h*1.35,GOLD,dz-1,82,0,true)
-        mon_art(npc,u,v-h*0.46+2*Math.sin(@clock*2),h,dz)
+        field_mon(npc,u,v,h,dz)
       end
       if playable
         button(:cue,u-h*0.42,v-h,h*0.84,h)

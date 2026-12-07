@@ -121,6 +121,7 @@ def stage_island(game):
     write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')
+    subprocess.run(['node',ROOT/'tools/artstudio/lightmaps.cjs',target],cwd=ROOT,check=True)
     art = game / 'Expedition/art'
     subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],
                    stdout=subprocess.DEVNULL, check=True)

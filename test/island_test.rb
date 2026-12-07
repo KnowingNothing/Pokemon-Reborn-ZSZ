@@ -1,11 +1,20 @@
 # Headless regression tests use the exact topology baked into the game.
 require 'minitest/autorun'
 require 'tmpdir'
-%w[catalog world sim journey battle].each { |n| require_relative "../expedition/#{n}" }
+%w[catalog world sim journey battle field_light].each { |n| require_relative "../expedition/#{n}" }
 
 class IslandTest < Minitest::Test
   WORLD=Azure::World.new(ARGV.shift)
   DT=1.0/60
+
+  def test_painted_ground_light_interpolates_and_clamps_at_map_edges
+    rgb=[240,0,0, 0,200,0, 0,0,160, 80,40,120]
+    light=Azure::GroundLight.new('island'=>[2,2,[rgb.pack('C*')].pack('m0')])
+    assert_equal [240,0,0],light.sample('island',-0.4,0.21)
+    assert_equal [80,40,120],light.sample('island',1.2,1.2)
+    assert_equal [80,60,70],light.sample('island',0.5,0.5)
+    assert_raises(RuntimeError) { Azure::GroundLight.new('island'=>[3,2,[rgb.pack('C*')].pack('m0')]) }
+  end
 
   def setup
     @g=Azure::Game.new(WORLD)
@@ -99,16 +108,66 @@ class IslandTest < Minitest::Test
     tick(1,0=>true,heal:true)
     assert_equal 96,@g.pet.hp
     assert_equal 5,@g.potions
-    assert_operator @w.hp,:<,@w.max
+    assert_equal @w.max,@w.hp
+    assert_equal :mend,@g.hero.atlas_pose(@g.time).first
+    assert_equal :strike,@g.pet.atlas_pose(@g.time).first
     assert_operator @g.cooldown(0),:>,0.7
     assert_equal 0,@g.cooldown(1)
     tick(1,1=>true)
     assert_operator @g.cooldown(1),:>,3.4
+    tick(10)
+    assert_operator @w.hp,:<,@w.max
     assert @g.swap('mudkip')
+    assert_empty @g.windups
     assert_equal 0,@g.cooldown(1)
     tick(43)
     assert @g.swap('pikachu')
     assert_operator @g.cooldown(1),:>,2.0
+  end
+
+  def test_partner_greeting_follows_contact_and_has_one_combat_effect
+    assert @g.greet_partner
+    tick(2)
+    assert_equal :greet,@g.hero.atlas_pose(@g.time).first
+    assert_equal :greet,@g.pet.atlas_pose(@g.time).first
+    assert_nil @g.in_sync
+    tick(32)
+    assert_equal 'pikachu',@g.in_sync
+    assert @g.fx.any? { |e| e[:kind]==:bond }
+    tick(38)
+    tick(1,2=>true)
+    assert_nil @g.in_sync
+    move=@g.windups.first
+    assert_operator move[:at]-@g.time,:<,Azure::Motion::WINDUP[2]
+    @g.land(0)
+    assert_empty @g.windups
+    tick(40)
+    assert_empty @g.ground
+  end
+
+  def test_skill_misses_an_opponent_who_has_left_the_showing_area
+    stand(169,112)
+    tick(1,1=>true)
+    area=@g.windups.first.fetch(:shape)
+    @w.x,@w.y=@w.x,@w.y+6
+    refute @g.contains?(area,@w)
+    tick(17)
+    assert_equal @w.max,@w.hp
+    assert @g.ground.any? { |g| g[:type]==:electric }
+  end
+
+  def test_trainer_can_move_while_partner_plants_and_dodge_cancels_the_cast
+    stand(169,112)
+    tick(1,2=>true)
+    x,y=@g.pet.x,@g.pet.y
+    hero_y=@g.hero.y
+    tick(5,walk:[0,1],steer:[1,0])
+    assert_equal [x,y],[@g.pet.x,@g.pet.y]
+    assert_operator @g.hero.y,:>,hero_y
+    tick(1,dodge:true,walk:[0,1])
+    assert_empty @g.windups
+    tick(22)
+    refute @g.ground.any? { |g| g[:team]==:party }
   end
 
   def test_capture_counts_a_victory_once

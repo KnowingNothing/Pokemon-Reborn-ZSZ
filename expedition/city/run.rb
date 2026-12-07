@@ -143,6 +143,7 @@ module Azure
         list.compact.uniq
       end
       def begin_event(key)
+        clear_actions
         @wanted=@walking=nil
         @event=key
         @page=0

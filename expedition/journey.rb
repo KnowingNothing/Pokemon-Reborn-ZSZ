@@ -127,6 +127,7 @@ module Azure
     end
 
     def land(i)
+      clear_actions
       hero.x,hero.y=world.places.fetch(i).map(&:to_f)
       hero.dir=0
       together
@@ -182,6 +183,9 @@ module Azure
         say("队伍体力已满。"); return false
       end
       @potions-=1; @item_at=time+1.65
+      hero.face(pet.x-hero.x,pet.y-hero.y) unless party==[hero]
+      hero.pose!(:mend,time,0.68)
+      emit(:remedy,hero.x,hero.y,0.68,who:party,source:hero)
       party.each do |a|
         n=[52,a.max-a.hp].min
         a.hp+=n
@@ -208,7 +212,9 @@ module Azure
       end
       award(w) unless w.down
       @balls-=1; @item_at=time+1.15
-      emit(:ball,hero.x,hero.y,0.64,to:[w.x,w.y])
+      hero.face(w.x-hero.x,w.y-hero.y)
+      hero.pose!(:toss,time,0.66)
+      emit(:ball,hero.x,hero.y,0.88,to:[w.x,w.y],id:w.id,dir:w.dir)
       w.down=time; w.hp=0; w.cast=w.aggro=nil
       recruit(w.id)
       say("#{w.name}加入了探险队！打开伙伴手册 P 可以上阵。")
