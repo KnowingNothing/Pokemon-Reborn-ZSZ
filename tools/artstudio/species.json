@@ -1,0 +1,567 @@
+{
+  "abra": {
+    "dex": 63,
+    "height": 9,
+    "model": "models/opt/regular/63.glb"
+  },
+  "absol": {
+    "dex": 359,
+    "height": 12,
+    "model": "models/opt/regular/359.glb"
+  },
+  "alakazam": {
+    "dex": 65,
+    "height": 15,
+    "model": "models/opt/regular/65.glb"
+  },
+  "arbok": {
+    "dex": 24,
+    "height": 35,
+    "model": "models/opt/regular/24.glb"
+  },
+  "arcanine": {
+    "dex": 59,
+    "height": 19,
+    "model": "models/opt/regular/59.glb"
+  },
+  "arceus": {
+    "dex": 493,
+    "height": 32,
+    "model": "models/opt/regular/493.glb"
+  },
+  "ariados": {
+    "dex": 168,
+    "height": 11,
+    "model": "models/opt/regular/168.glb"
+  },
+  "articuno": {
+    "dex": 144,
+    "height": 17,
+    "model": "models/opt/regular/144.glb"
+  },
+  "beedrill": {
+    "dex": 15,
+    "height": 10,
+    "model": "models/opt/regular/15.glb"
+  },
+  "blastoise": {
+    "dex": 9,
+    "height": 16,
+    "model": "models/opt/regular/9.glb"
+  },
+  "braixen": {
+    "dex": 654,
+    "height": 10,
+    "model": "models/opt/regular/654.glb"
+  },
+  "budew": {
+    "dex": 406,
+    "height": 2,
+    "model": "models/opt/regular/406.glb"
+  },
+  "bulbasaur": {
+    "dex": 1,
+    "height": 7,
+    "model": "models/opt/regular/1.glb"
+  },
+  "celebi": {
+    "dex": 251,
+    "height": 6,
+    "model": "models/opt/regular/251.glb"
+  },
+  "charizard": {
+    "dex": 6,
+    "height": 17,
+    "model": "models/opt/regular/6.glb"
+  },
+  "charmeleon": {
+    "dex": 5,
+    "height": 11,
+    "model": "models/opt/regular/5.glb"
+  },
+  "combusken": {
+    "dex": 256,
+    "height": 9,
+    "model": "models/opt/regular/256.glb"
+  },
+  "corsola": {
+    "dex": 222,
+    "height": 6,
+    "model": "models/opt/regular/222.glb"
+  },
+  "cradily": {
+    "dex": 346,
+    "height": 15,
+    "model": "models/opt/regular/346.glb"
+  },
+  "crobat": {
+    "dex": 169,
+    "height": 18,
+    "model": "models/opt/regular/169.glb"
+  },
+  "cubchoo": {
+    "dex": 613,
+    "height": 5,
+    "model": "models/opt/regular/613.glb"
+  },
+  "cyndaquil": {
+    "dex": 155,
+    "height": 5,
+    "model": "models/opt/regular/155.glb"
+  },
+  "darkrai": {
+    "dex": 491,
+    "height": 15,
+    "model": "models/opt/regular/491.glb"
+  },
+  "deoxys": {
+    "dex": 386,
+    "height": 17,
+    "model": "models/opt/regular/386.glb"
+  },
+  "dialga": {
+    "dex": 483,
+    "height": 54,
+    "model": "models/opt/regular/483.glb"
+  },
+  "diancie": {
+    "dex": 719,
+    "height": 7,
+    "model": "models/opt/regular/719.glb"
+  },
+  "dragonite": {
+    "dex": 149,
+    "height": 22,
+    "model": "models/opt/regular/149.glb"
+  },
+  "eevee": {
+    "dex": 133,
+    "height": 3,
+    "model": "models/opt/regular/133.glb"
+  },
+  "electrode": {
+    "dex": 101,
+    "height": 12,
+    "model": "models/opt/regular/101.glb"
+  },
+  "emolga": {
+    "dex": 587,
+    "height": 4,
+    "model": "models/opt/regular/587.glb"
+  },
+  "entei": {
+    "dex": 244,
+    "height": 21,
+    "model": "models/opt/regular/244.glb"
+  },
+  "exeggutor": {
+    "dex": 103,
+    "height": 20,
+    "model": "models/opt/regular/103.glb"
+  },
+  "fennekin": {
+    "dex": 653,
+    "height": 4,
+    "model": "models/opt/regular/653.glb"
+  },
+  "garbodor": {
+    "dex": 569,
+    "height": 19,
+    "model": "models/opt/regular/569.glb"
+  },
+  "garchomp": {
+    "dex": 445,
+    "height": 19,
+    "model": "models/opt/regular/445.glb"
+  },
+  "genesect": {
+    "dex": 649,
+    "height": 15,
+    "model": "models/opt/regular/649.glb"
+  },
+  "geodude": {
+    "dex": 74,
+    "height": 4,
+    "model": "models/opt/regular/74.glb"
+  },
+  "giratina": {
+    "dex": 487,
+    "height": 45,
+    "model": "models/opt/regular/487.glb"
+  },
+  "glaceon": {
+    "dex": 471,
+    "height": 8,
+    "model": "models/opt/regular/471.glb"
+  },
+  "grimer": {
+    "dex": 88,
+    "height": 9,
+    "model": "models/opt/regular/88.glb"
+  },
+  "growlithe": {
+    "dex": 58,
+    "height": 7,
+    "model": "models/opt/regular/58.glb"
+  },
+  "gyarados": {
+    "dex": 130,
+    "height": 65,
+    "model": "models/opt/regular/130.glb"
+  },
+  "hooh": {
+    "dex": 250,
+    "height": 38,
+    "model": "models/opt/regular/250.glb"
+  },
+  "hoopa": {
+    "dex": 720,
+    "height": 5,
+    "model": "models/opt/regular/720.glb"
+  },
+  "houndour": {
+    "dex": 228,
+    "height": 6,
+    "model": "models/opt/regular/228.glb"
+  },
+  "jirachi": {
+    "dex": 385,
+    "height": 3,
+    "model": "models/opt/regular/385.glb"
+  },
+  "joltik": {
+    "dex": 595,
+    "height": 1,
+    "model": "models/opt/regular/595.glb"
+  },
+  "keldeo": {
+    "dex": 647,
+    "height": 14,
+    "model": "models/opt/regular/647.glb"
+  },
+  "kyurem": {
+    "dex": 646,
+    "height": 30,
+    "model": "models/opt/regular/646.glb"
+  },
+  "lapras": {
+    "dex": 131,
+    "height": 25,
+    "model": "models/opt/regular/131.glb"
+  },
+  "latias": {
+    "dex": 380,
+    "height": 14,
+    "model": "models/opt/regular/380.glb"
+  },
+  "latios": {
+    "dex": 381,
+    "height": 20,
+    "model": "models/opt/regular/381.glb"
+  },
+  "leafeon": {
+    "dex": 470,
+    "height": 10,
+    "model": "models/opt/regular/470.glb"
+  },
+  "lotad": {
+    "dex": 270,
+    "height": 5,
+    "model": "models/opt/regular/270.glb"
+  },
+  "lucario": {
+    "dex": 448,
+    "height": 12,
+    "model": "models/opt/regular/448.glb"
+  },
+  "lugia": {
+    "dex": 249,
+    "height": 52,
+    "model": "models/opt/regular/249.glb"
+  },
+  "lunatone": {
+    "dex": 337,
+    "height": 10,
+    "model": "models/opt/regular/337.glb"
+  },
+  "magearna": {
+    "dex": 801,
+    "height": 10,
+    "model": "models/opt/regular/801.glb"
+  },
+  "magnemite": {
+    "dex": 81,
+    "height": 3,
+    "model": "models/opt/regular/81.glb"
+  },
+  "magneton": {
+    "dex": 82,
+    "height": 10,
+    "model": "models/opt/regular/82.glb"
+  },
+  "manaphy": {
+    "dex": 490,
+    "height": 3,
+    "model": "models/opt/regular/490.glb"
+  },
+  "mareep": {
+    "dex": 179,
+    "height": 6,
+    "model": "models/opt/regular/179.glb"
+  },
+  "marshadow": {
+    "dex": 802,
+    "height": 7,
+    "model": "models/opt/regular/802.glb"
+  },
+  "meowth": {
+    "dex": 52,
+    "height": 4,
+    "model": "models/opt/regular/52.glb"
+  },
+  "mesprit": {
+    "dex": 481,
+    "height": 3,
+    "model": "models/opt/regular/481.glb"
+  },
+  "mew": {
+    "dex": 151,
+    "height": 4,
+    "model": "models/opt/regular/151.glb"
+  },
+  "mewtwo": {
+    "dex": 150,
+    "height": 20,
+    "model": "models/opt/regular/150.glb"
+  },
+  "moltres": {
+    "dex": 146,
+    "height": 20,
+    "model": "models/opt/regular/146.glb"
+  },
+  "mrmime": {
+    "dex": 122,
+    "height": 13,
+    "model": "models/opt/regular/122.glb"
+  },
+  "mudkip": {
+    "dex": 258,
+    "height": 4,
+    "model": "models/opt/regular/258.glb"
+  },
+  "nidorino": {
+    "dex": 33,
+    "height": 9,
+    "model": "models/opt/regular/33.glb"
+  },
+  "onix": {
+    "dex": 95,
+    "height": 88,
+    "model": "models/opt/regular/95.glb"
+  },
+  "palkia": {
+    "dex": 484,
+    "height": 42,
+    "model": "models/opt/regular/484.glb"
+  },
+  "persian": {
+    "dex": 53,
+    "height": 10,
+    "model": "models/opt/regular/53.glb"
+  },
+  "pidgeot": {
+    "dex": 18,
+    "height": 15,
+    "model": "models/opt/regular/18.glb"
+  },
+  "pikachu": {
+    "dex": 25,
+    "height": 4,
+    "model": "models/opt/regular/25.glb"
+  },
+  "piplup": {
+    "dex": 393,
+    "height": 4,
+    "model": "models/opt/regular/393.glb"
+  },
+  "ponyta": {
+    "dex": 77,
+    "height": 10,
+    "model": "models/opt/regular/77.glb"
+  },
+  "poochyena": {
+    "dex": 261,
+    "height": 5,
+    "model": "models/opt/regular/261.glb"
+  },
+  "popplio": {
+    "dex": 728,
+    "height": 4,
+    "model": "models/opt/regular/728.glb"
+  },
+  "porygon2": {
+    "dex": 233,
+    "height": 6,
+    "model": "models/opt/regular/233.glb"
+  },
+  "porygonz": {
+    "dex": 474,
+    "height": 9,
+    "model": "models/opt/regular/474.glb"
+  },
+  "psyduck": {
+    "dex": 54,
+    "height": 8,
+    "model": "models/opt/regular/54.glb"
+  },
+  "ralts": {
+    "dex": 280,
+    "height": 4,
+    "model": "models/opt/regular/280.glb"
+  },
+  "rayquaza": {
+    "dex": 384,
+    "height": 70,
+    "model": "models/opt/regular/384.glb"
+  },
+  "reshiram": {
+    "dex": 643,
+    "height": 32,
+    "model": "models/opt/regular/643.glb"
+  },
+  "rhydon": {
+    "dex": 112,
+    "height": 19,
+    "model": "models/opt/regular/112.glb"
+  },
+  "shaymin": {
+    "dex": 492,
+    "height": 2,
+    "model": "models/opt/regular/492.glb"
+  },
+  "shinx": {
+    "dex": 403,
+    "height": 5,
+    "model": "models/opt/regular/403.glb"
+  },
+  "sneasel": {
+    "dex": 215,
+    "height": 9,
+    "model": "models/opt/regular/215.glb"
+  },
+  "solrock": {
+    "dex": 338,
+    "height": 12,
+    "model": "models/opt/regular/338.glb"
+  },
+  "spearow": {
+    "dex": 21,
+    "height": 3,
+    "model": "models/opt/regular/21.glb"
+  },
+  "staryu": {
+    "dex": 120,
+    "height": 8,
+    "model": "models/opt/regular/120.glb"
+  },
+  "sudowoodo": {
+    "dex": 185,
+    "height": 12,
+    "model": "models/opt/regular/185.glb"
+  },
+  "tangrowth": {
+    "dex": 465,
+    "height": 20,
+    "model": "models/opt/regular/465.glb"
+  },
+  "tangrowth_pulse": {
+    "dex": 465,
+    "height": 20,
+    "model": "models/opt/regular/465.glb"
+  },
+  "tentacruel": {
+    "dex": 73,
+    "height": 16,
+    "model": "models/opt/regular/73.glb"
+  },
+  "torchic": {
+    "dex": 255,
+    "height": 4,
+    "model": "models/opt/regular/255.glb"
+  },
+  "unown": {
+    "dex": 201,
+    "height": 5,
+    "model": "models/opt/regular/201.glb"
+  },
+  "vaporeon": {
+    "dex": 134,
+    "height": 10,
+    "model": "models/opt/regular/134.glb"
+  },
+  "venusaur": {
+    "dex": 3,
+    "height": 20,
+    "model": "models/opt/regular/3.glb"
+  },
+  "victini": {
+    "dex": 494,
+    "height": 4,
+    "model": "models/opt/regular/494.glb"
+  },
+  "volcanion": {
+    "dex": 721,
+    "height": 17,
+    "model": "models/opt/regular/721.glb"
+  },
+  "vulpix": {
+    "dex": 37,
+    "height": 6,
+    "model": "models/opt/regular/37.glb"
+  },
+  "wobbuffet": {
+    "dex": 202,
+    "height": 13,
+    "model": "models/opt/regular/202.glb"
+  },
+  "xerneas": {
+    "dex": 716,
+    "height": 30,
+    "model": "models/opt/regular/716.glb"
+  },
+  "yveltal": {
+    "dex": 717,
+    "height": 58,
+    "model": "models/opt/regular/717.glb"
+  },
+  "zapdos": {
+    "dex": 145,
+    "height": 16,
+    "model": "models/opt/regular/145.glb"
+  },
+  "zarude": {
+    "dex": 893,
+    "height": 18,
+    "model": "models/opt/regular/893.glb"
+  },
+  "zekrom": {
+    "dex": 644,
+    "height": 29,
+    "model": "models/opt/regular/644.glb"
+  },
+  "zeraora": {
+    "dex": 807,
+    "height": 15,
+    "model": "models/opt/regular/807.glb"
+  },
+  "zoroark": {
+    "dex": 571,
+    "height": 16,
+    "model": "models/opt/regular/571.glb"
+  },
+  "zorua": {
+    "dex": 570,
+    "height": 7,
+    "model": "models/opt/regular/570.glb"
+  }
+}

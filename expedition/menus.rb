@@ -84,12 +84,26 @@ module Azure
       walker(AVATARS[@g.avatar]+"_walk",0,0,657,783,1.16,MENU+6)
       label(694,762,"C    更换训练家",20,WHITE,:left,MENU+6)
       panel(910,154,444,636,PANEL,EDGE,MENU+3,255)
+      if @scene.outfit
+        z=MENU+5
+        label(946,196,'林渡',30,WHITE,:left,z,true)
+        label(1320,196,format('%02d   /   %02d',@g.avatar+1,AVATARS.size),19,GOLD,:right,z)
+        mark(:glow,1132,308,376,210,AQUA,z-1,72)
+        fitted(art_file('people/'+AVATARS[@g.avatar]+'-face'),1132,316,355,190,z)
+        box(944,420,376,1,EDGE,z)
+        [0,3].each_with_index do |d,i|
+          x=1036+i*195
+          person(:you,x,695,254,z,d)
+          label(x,715,i.zero? ? '正面' : '背面',17,MUTE,:center,z)
+        end
+        label(1132,759,'点选伙伴或按方向键返回伙伴资料',17,MUTE,:center,z)
+        return
+      end
       label(946,199,name,30,WHITE,:left,MENU+5,true)
       mark(type,1263,199,33,33,col,MENU+5)
       label(1330,199,TYPES[type][0],18,col,:right,MENU+6,true)
       mark(:glow,1132,344,340,240,col,MENU+4,83)
-      b=file('Graphics/Battlers/'+id)
-      put(b,1132,329,228,228,MENU+5,[0,0,192,192])
+      mon_art(id,1132,334,205,MENU+5)
       if known
         label(946,461,"体力   #{@g.heart(id)} / #{@g.max_hp(id)}",18,MUTE,:left,MENU+5)
         bar(1124,457,187,9,@g.heart(id).to_f/@g.max_hp(id),AQUA,MENU+5)
@@ -124,7 +138,7 @@ module Azure
       heading(212,145,:compass,'探险指南',"探险已暂停    ·    #{@g.region}",1014)
       box(213,196,1008,2,EDGE,MENU+3)
       hot=button(:contours,221,717,192,51)
-      label(307,741,"V    #{@g.contours ? '平滑轮廓' : '原始像素'}",18,hot ? GOLD : AQUA,:center,MENU+6)
+      label(307,741,"V    #{@g.contours ? '加深轮廓' : '原画轮廓'}",18,hot ? GOLD : AQUA,:center,MENU+6)
       hot=button(:fullscreen,423,717,145,51)
       label(490,741,"G    切换全屏",18,hot ? GOLD : AQUA,:center,MENU+6)
       if @g.city?

@@ -22,10 +22,10 @@ module Azure
       txt=@scene.started ? "#{@g.chapter}    /    #{@g.region}" : "卷一    /    重生市篇    /    独立存档"
       label(x+2,729,txt,19,GOLD,:left,12)
       label(x+2,806,"↑ ↓  选择      ← →  切换城市存档      回车  确认      G  全屏      Esc  退出",18,MUTE,:left,12)
-      mark(:disc,1117,762,92,26,INK,22,150)
-      mark(:disc,1201,772,71,22,INK,22,150)
-      walker(AVATARS[@g.avatar]+"_walk",3,0,1117,762,2.88,26)
-      walker('pkmn_'+@g.pet.id,3,0,1201,772+Math.sin(@clock*2.8),2.25,27)
+      mark(:disc,1072,800,111,27,INK,22,150)
+      mark(:disc,1225,805,81,22,INK,22,150)
+      walker(AVATARS[@g.avatar]+"_walk",1,0,1072,800,5.85,26)
+      walker('pkmn_'+@g.pet.id,1,0,1225,805+Math.sin(@clock*2.8),3.36,27)
       @cell=45
       city_weather
     end
@@ -67,36 +67,13 @@ module Azure
     end
 
     def portrait(who)
-      return story_portrait(who) if @scene.reel? && !City::CAST.key?(who)
-      index=[:ning,:zhou,:mum,:dad].index(who)
-      if index
-        b=file('Expedition/city/globe/house')
-        t=b.width/2
-        put(b,219,683,287,229,MENU+6,[index%2*t+2,index/2*t+12,t-4,(t*0.80).to_i])
-        return
-      elsif who==:aspect
-        put(aspect,219,678,231,231,MENU+6)
-        return
-      end
-      num=City::CAST[who][2]
-      z=MENU+6
-      if num
-        src='Graphics/Transitions/vsTrainer'+num.to_s
-        if File.exist?(src+'.png')
-          # Original Reborn portrait strip, with varying transparent side gutters.
-          shift={181=>-9,83=>12,84=>-13,44=>10,120=>12,15=>-16}.fetch(num,0)
-          s=num==15 ? 1.21 : num==120 ? 1.53 : 1.79
-          put(file(src),219+shift*s,789-58*s,256*s,128*s,z)
-        else
-          b=file(format("Graphics/Characters/trainer%03d",num))
-          scale=195.0/b.height
-          put(b,219,694,b.width*scale,195,z)
-        end
-      elsif who==:you
-        walker(AVATARS[@g.avatar]+"_walk",0,0,220,777,4.15,z)
+      if illustrated_person?(who)
+        photo_person(who)
+      elsif who==:aspect || @collection['mon'].key?(who.to_s) || who==:copy
+        mon_art(who==:aspect ? 'arceus' : who,219,681,229,MENU+6)
       else
-        mark(:compass,219,688,135,135,GOLD,z,184)
-        mark(:ring,219,688,172,172,WINDOWS[5],z-1,66)
+        mark(:compass,219,688,135,135,GOLD,MENU+6,184)
+        mark(:ring,219,688,172,172,WINDOWS[5],MENU+5,66)
       end
     end
     def rows(text,n)

@@ -74,6 +74,12 @@ module RebornTask::BookDriver
           8.times { press }
           press(:F)
         else
+          @faces ||= {}
+          who=lines[page][0]
+          if [:ash,:misty,:brock,:dawn,:serena].include?(who) && !@faces[who]
+            plate("face-#{who}")
+            @faces[who]=true
+          end
           if s.key=='twin' && num==1 && page==1
             plate('recognized')
           elsif s.key=='rest' && num==2 && page==0
@@ -106,6 +112,7 @@ module RebornTask::BookDriver
     raise 'Stuck' unless mode==:play && !reel?
     data=C::Run.new(game.world,@power,@store.read)
     raise 'No saved record' unless data.endings==game.endings
+    raise 'Missing television close-up' unless @faces.size==5
     RebornTask.finish(profile:RTP.getSaveFolder,chapters:data.endings.size,
                       cues:C::Stories::ALL.values.sum { |s| s.cues.size },isolated:true)
   end

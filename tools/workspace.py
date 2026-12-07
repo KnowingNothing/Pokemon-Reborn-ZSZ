@@ -109,7 +109,15 @@ def bake_island(name='island'):
 
 def stage_island(game):
     from tools.knocks import write_knocks
-    clone(ROOT / 'expedition', game / 'Expedition')
+    from tools.artstudio.build import ensure
+    gallery = LOCAL / 'atelier' / 'library'
+    ensure()
+    target = game / 'Expedition'
+    target.mkdir()
+    for item in (ROOT / 'expedition').iterdir():
+        if item.name != 'illustrations':
+            clone(item, target / item.name)
+    clone(gallery, target / 'gallery')
     write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')

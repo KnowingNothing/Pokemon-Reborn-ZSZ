@@ -1,5 +1,9 @@
 module Azure
   W,H = 1440,864
+  # Map positions, mouse targets and UI use design coordinates. Sprites and
+  # fonts are rasterized into the Mac framebuffer at its own pixel density.
+  PIXELS=16.0/9
+  DISPLAY_W,DISPLAY_H=(W*PIXELS).round,(H*PIXELS).round
   # One sprite pool, a bounded cache for labels and a small LRU for map
   # textures. Immutable UI art is rasterized once; animations move sprites.
   class Canvas
@@ -18,11 +22,12 @@ module Azure
     attr_reader :buttons
 
     def initialize
-      @viewport=Viewport.new(0,0,W,H)
+      @viewport=Viewport.new(0,0,DISPLAY_W,DISPLAY_H)
       @viewport.z=400_001
       @pool=[]; @buttons=[]
       @files={}; @chunks={}; @labels={}; @plates={}
-      @walkers={};@areas={}
+      @areas={}
+      prepare_illustrations
       @marks=file("Expedition/art/marks")
       @white=Bitmap.new(4,4)
       @white.fill_rect(0,0,4,4,Color.new(255,255,255))
@@ -32,7 +37,8 @@ module Azure
     end
     def dispose
       @pool.each(&:dispose)
-      [@files,@chunks,@labels,@plates,@walkers,@areas].each { |d| d.each_value(&:dispose) }
+      [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
+      @drawings.each_value { |b,_| b.dispose }
       @haze.dispose if @haze
       @cirrus.dispose if @cirrus
       @white.dispose
@@ -46,7 +52,7 @@ module Azure
       @chunks[name]=@chunks.delete(name) || Bitmap.new("Expedition/#{name}.png")
     end
     def draw(scene)
-      @next=0
+      @next=0; @art_frame+=1
       @scene=scene; @g=scene.game; @clock=scene.clock
       @buttons.clear
       if scene.mode==:title
@@ -81,6 +87,7 @@ module Azure
         label(W/2,113,scene.error,22,WHITE,:center,MENU+301)
       end
       (@next...@pool.size).each { |i| @pool[i].visible=false }
+      trim_illustrations
       @chunks.shift.last.dispose while @chunks.size>28
       @areas.shift.last.dispose while @areas.size>5
       @labels.shift.last.dispose while @labels.size>410
@@ -99,8 +106,8 @@ module Azure
       end
       s.src_rect.set(rx,ry,sw,sh)
       s.ox=sw/2; s.oy=sh/2
-      s.zoom_x=w.to_f/sw; s.zoom_y=h.to_f/sh
-      s.x=x.round; s.y=y.round; s.z=z.to_i
+      s.zoom_x=w.to_f*PIXELS/sw; s.zoom_y=h.to_f*PIXELS/sh
+      s.x=(x*PIXELS).round; s.y=(y*PIXELS).round; s.z=z.to_i
       s.mirror=false
       s.angle=rot
       s.opacity=alpha.to_i.clamp(0,255)
@@ -145,7 +152,7 @@ module Azure
     def label(x,y,str,size,c=WHITE,align=:left,z=UI+8,bold=false,stroke=false,alpha=255)
       str=str.to_s
       return if str.empty?
-      scale=[1.0,(size*@em)/95].max
+      scale=[1.0/PIXELS,(size*@em)/95].max
       key=[str,size,c,bold,stroke]
       b=@labels.delete(key)
       unless b
@@ -155,7 +162,7 @@ module Azure
         f.shadow=false if f.respond_to?(:shadow=)
         f.outline=stroke if f.respond_to?(:outline=)
         f.out_color=rgb(INK) if f.respond_to?(:out_color=)
-        w,h=@white.text_size(str).width+12,(size*@em*1.5+10).ceil
+        w,h=@white.text_size(str).width+12,(size*@em*1.5/scale+10).ceil
         b=Bitmap.new(w,h)
         b.font=f
         if stroke
@@ -188,20 +195,6 @@ module Azure
     def bar(x,y,w,h,rate,c,z=UI+5)
       box(x,y,w,h,0x37515b,z)
       box(x,y,(w*rate.clamp(0.0,1.0)).round,h,c,z+1)
-    end
-    def icon(id,x,y,d,z,hidden=false)
-      b=file("Graphics/Icons/"+id)
-      side=id.start_with?("item") ? 48 : 64
-      put(b,x,y,d,d,z,[0,0,side,side],hidden ? 0x577478 : nil)
-    end
-    def walker(name,dir,frame,x,y,scale,z,alpha=255)
-      b=file("Graphics/Characters/"+name)
-      frame_w,frame_h=b.width/4,b.height/4
-      if @g.contours
-        b=(@walkers[name] ||= Contours.walk_sheet(b))
-      end
-      w,h=b.width/4,b.height/4
-      put(b,x,y-frame_h*scale*0.46,frame_w*scale,frame_h*scale,z,[frame*w,dir*h,w,h],nil,alpha)
     end
     def world_point(x,y)
       [@vx+(x-W*0.5)/@cell,@vy+(y-H*@anchor)/@cell]

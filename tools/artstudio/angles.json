@@ -1,0 +1,130 @@
+{
+  "misty-back": {
+    "url": "https://www.pokemon.com/static-assets/content-assets/cms2/img/watch-pokemon-tv/seasons/season01/season01_ep24_ss04.jpg",
+    "rect": [
+      0.55,
+      0.1,
+      0.149,
+      0.88
+    ],
+    "point": [
+      0.51,
+      0.47
+    ],
+    "flip": false
+  },
+  "brock-back": {
+    "url": "https://www.pokemon.com/static-assets/content-assets/cms2/img/watch-pokemon-tv/seasons/season01/season01_ep24_ss04.jpg",
+    "rect": [
+      0.673,
+      0.032,
+      0.175,
+      0.94
+    ],
+    "point": [
+      0.46,
+      0.42
+    ],
+    "flip": false
+  },
+  "misty-left": {
+    "url": "https://www.pokemon.com/static-assets/content-assets/cms2/img/watch-pokemon-tv/seasons/season01/season01_ep32_ss03.jpg",
+    "rect": [
+      0.678,
+      0.132,
+      0.16,
+      0.8
+    ],
+    "point": [
+      0.5,
+      0.5
+    ],
+    "flip": false
+  },
+  "dawn-left": {
+    "url": "https://www.serebii.net/anime/pictures/shinou/469/DP223.jpg",
+    "rect": [
+      0.55,
+      0.13,
+      0.25,
+      0.76
+    ],
+    "point": [
+      0.58,
+      0.48
+    ],
+    "flip": false,
+    "mask": "M29 41 Q32 28 58 28 L80 29 Q87 32 80 42 L76 49 69 53 68 65 76 72 87 76 102 89 104 101 95 109 91 119 94 126 98 134 84 137 81 163 84 173 85 214 87 225 80 230 35 229 30 226 31 221 44 212 51 207 53 176 53 166 50 137 42 134 47 123 54 109 55 90 50 87 50 79 54 69 45 72 39 68 40 63 35 62 35 54 31 52 Z"
+  },
+  "dawn-back": {
+    "url": "https://www.serebii.net/anime/pictures/shinou/469/DP166.jpg",
+    "rect": [
+      0.026,
+      0.22,
+      0.197,
+      0.72
+    ],
+    "point": [
+      0.55,
+      0.5
+    ],
+    "flip": false
+  },
+  "serena-left": {
+    "url": "https://www.serebii.net/anime/pictures/xy/893/DP88.jpg",
+    "rect": [
+      0.426,
+      0.27,
+      0.215,
+      0.68
+    ],
+    "point": [
+      0.49,
+      0.47
+    ],
+    "flip": false
+  },
+  "serena-back": {
+    "url": "https://www.serebii.net/anime/pictures/xy/893/DP61.jpg",
+    "rect": [
+      0.41,
+      0.09,
+      0.18,
+      0.85
+    ],
+    "point": [
+      0.52,
+      0.5
+    ],
+    "flip": false,
+    "mask": "M55 42 Q54 36 68 32 Q68 20 82 18 Q99 14 111 22 L117 31 Q128 33 125 40 L117 44 119 52 111 58 109 64 103 65 110 72 113 86 113 107 118 124 125 145 122 158 108 160 105 189 102 206 104 219 111 227 111 235 87 236 82 230 80 235 56 233 55 228 59 218 58 204 58 172 61 157 36 154 40 143 49 128 61 104 61 78 63 65 68 62 62 58 60 50 Z"
+  },
+  "young_ash-front": {
+    "url": "https://www.pokepedia.fr/images/0/00/Sacha_et_Serena_enfants.jpg",
+    "rect": [
+      0.29,
+      0.273,
+      0.347,
+      0.615
+    ],
+    "point": [
+      0.45,
+      0.52
+    ],
+    "flip": false
+  },
+  "father-front": {
+    "url": "https://www.serebii.net/anime/pictures/indigo/005/EP5157.jpg",
+    "rect": [
+      0.64,
+      0.1,
+      0.282,
+      0.65
+    ],
+    "point": [
+      0.56,
+      0.5
+    ],
+    "flip": false
+  }
+}

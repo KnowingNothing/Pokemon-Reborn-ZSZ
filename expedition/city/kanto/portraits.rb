@@ -1,51 +1,6 @@
 module Azure
   class Canvas
     Books=City::Stories
-    def has_walker?(name)
-      @present ||= {}
-      return @present[name] if @present.key?(name)
-      @present[name]=File.exist?("Graphics/Characters/#{name}.png")
-    end
-    def drawn(who,dir=0,step=0)
-      @files[[who,dir,step]] ||= InkActor.new.draw(who,dir,step)
-    end
-    def monster_frame(id)
-      id=id.to_s
-      return aspect if id=='arceus'
-      return (@files[:dada] ||= InkActor.new.dada) if id=='zarude'
-      @files["frame/#{id}"] ||= begin
-        b=Bitmap.new('Graphics/Battlers/'+id+'.png')
-        w=b.width/2
-        frame=Bitmap.new(w,w)
-        frame.blt(0,0,b,Rect.new(0,0,w,w))
-        b.dispose
-        frame
-      end
-    end
-    def mon_art(id,x,y,h,z)
-      who=id==:copy ? 'meowth' : id
-      b=monster_frame(who)
-      put(b,x,y,h*b.width.to_f/b.height,h,z)
-    end
-    def story_portrait(who)
-      if who==:lin
-        portrait(:you)
-      elsif InkActor::LOOK.key?(who)
-        put(drawn(who),219,683,192,240,MENU+6)
-      else
-        mon_art(who,219,679,234,MENU+6)
-      end
-    end
-    def person(who,u,v,h,z,dir=0,frame=0)
-      if [:lin,:zhou].include?(who)
-        name=who==:lin ? AVATARS[@g.avatar]+"_walk" : 'trchar111'
-        h0=file("Graphics/Characters/"+name).height/4
-        walker(name,dir,frame,u,v,h.to_f/h0,z)
-      else
-        body=drawn(who,dir,[0,1,0,-1][frame])
-        put(body,u,v-h*0.46,h*0.8,h,z)
-      end
-    end
     def guest_size(a)
       factor=case a.id
       when 'trainer' then 2.26
@@ -60,9 +15,7 @@ module Azure
         person(@g.role,u,v,h,z,a.dir,frame)
       else
         bob=Math.sin(a.walk*6).abs*@cell*0.12
-        sprite=mon_art(a.id,u,v-h*0.38-bob,h,z)
-        sprite.mirror=a.dir==2
-        sprite
+        field_art(a.id,false,a.dir,frame,u,v-bob,h,z)
       end
     end
     def witnesses(x,y)
@@ -76,7 +29,7 @@ module Azure
         xx,yy=[[-4.6,-0.74],[4.6,-0.74],[-7.2,-0.21],[7.2,-0.21],[-2.92,0.13],[2.95,0.15]][i]
         u=sx(x+xx);v=sy(y+yy)
         next unless visible?(u,v,@cell*5)
-        if InkActor::LOOK.key?(who) || [:zhou,:lin].include?(who)
+        if illustrated_person?(who)
           h=@cell*2.25
           mark(:disc,u,v,h*0.67,h*0.21,INK,943,125)
           person(who,u,v,h,dz+i,xx<0 ? 2 : 1)
@@ -112,7 +65,7 @@ module Azure
       # Float a memory or a legendary above the destination. Offset the
       # foreground cast so players standing on the seal don't obscure them.
       tall=%i[arceus hooh giratina lugia palkia dialga rayquaza zekrom reshiram yveltal].include?(npc)
-      human=InkActor::LOOK.key?(npc) || [:lin,:zhou].include?(npc)
+      human=illustrated_person?(npc)
       f=human ? 2.26 : (tall ? 5.35 : 3.38)
       v=sy(y-(tall ? 2.7 : 2.28));u=sx(x)
       if v<@cell*f+94 && sy(g.hero.y)<320

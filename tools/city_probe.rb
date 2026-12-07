@@ -187,7 +187,7 @@ module RebornTask::CityDriver
     end
     raise 'Wrong endings' unless @endings==Azure::City::ENDINGS
     raise 'Missing encounter' unless @fights.uniq.sort==Azure::City::WAVES.keys.sort
-    raise 'Wrong resolution' unless @pictures['station']==[1440,864]
+    raise 'Wrong resolution' unless @pictures['station']==[2560,1536]
     raise 'Slot A changed' unless slots[:city][:store].read==@first
     raise 'Island save changed' unless slots[:island][:store].read==@island
     RebornTask.finish(profile:RTP.getSaveFolder,badges:copy.badge_count,endings:@endings,

@@ -1,6 +1,6 @@
 module Azure
   class Scene
-    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error
+    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit
 
     def initialize
       @world=World.new('Expedition/land/island.json')
@@ -19,13 +19,13 @@ module Azure
       menu(:title)
     end
     def menu(mode,index=0)
-      @mode=mode; @index=index
+      @mode=mode; @index=index; @outfit=false
     end
     def main
       previous=[$ResizeFactorMul,$ResizeOffsetX,$ResizeOffsetY,Graphics.frame_rate,Graphics.show_cursor]
       $ResizeFactorMul,$ResizeOffsetX,$ResizeOffsetY=100,0,0
-      Graphics.resize_screen(W,H)
-      Graphics.scale=0.78 unless Graphics.fullscreen
+      Graphics.resize_screen(DISPLAY_W,DISPLAY_H)
+      Graphics.scale=0.78/PIXELS unless Graphics.fullscreen
       Graphics.center
       Graphics.frame_rate=60
       Graphics.show_cursor=true
@@ -69,7 +69,7 @@ module Azure
       dt.clamp(0.001,0.055)
     end
     def poll
-      @mouse=Input.mouse_in_window? ? [Input.mouse_x,Input.mouse_y] : [-1,-1]
+      @mouse=Input.mouse_in_window? ? [Input.mouse_x/PIXELS,Input.mouse_y/PIXELS] : [-1,-1]
       @click=nil
       if mouse[0]>=0 && Input.trigger?(Input::MOUSELEFT)
         @click=@canvas.click(*mouse)
@@ -91,7 +91,7 @@ module Azure
       end
       if tap(:V) || @click==:contours
         game.contours=!game.contours
-        game.say(game.contours ? '人物轮廓已平滑。' : '已切换为原始像素。',1.6) if mode==:play
+        game.say(game.contours ? '已加深人物与伙伴的轮廓。' : '已恢复原画轮廓。',1.6) if mode==:play
         persist if @playing
       end
       if mode==:play
@@ -142,7 +142,11 @@ module Azure
         return resume if back || tap(:P)
         @index=(index+dx+dy*6)%game.roster.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:select
-        game.avatar=(game.avatar+1)%AVATARS.size if tap(:C) || @click==:avatar
+        @outfit=false if dx!=0 || dy!=0 || (@click.is_a?(Array) && @click.first==:select)
+        if tap(:C) || @click==:avatar
+          game.avatar=(game.avatar+1)%AVATARS.size
+          @outfit=true
+        end
         chosen=SPECIES.keys[index]
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
       when :globe

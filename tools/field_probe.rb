@@ -12,7 +12,7 @@ module RebornTask::IslandDriver
   def elapsed; 1.0/60; end
   def tap(key)
     super if @step<40 # validate native key names too
-    key=={4=>:DOWN,5=>:RETURN,11=>:M,16=>:M,17=>:P,22=>:P,25=>:ESCAPE,
+    key=={4=>:DOWN,5=>:RETURN,11=>:M,16=>:M,17=>:P,19=>:C,22=>:P,25=>:ESCAPE,
           32=>:ESCAPE,235=>:Q,350=>:E,372=>:F}[@step]
   end
   def held(key)
@@ -33,7 +33,7 @@ module RebornTask::IslandDriver
     super
     @mouse=[-1,-1]; @click=nil
     @step=(@step||0)+1
-    name={4=>'title',10=>'camp',15=>'map',21=>'team',31=>'help',
+    name={4=>'title',10=>'camp',15=>'map',19=>'team',21=>'outfit',31=>'help',
           175=>'warning',187=>'fight',260=>'discharge',358=>'capture',
           445=>'guardian',453=>'flame',493=>'sea',567=>'maze',584=>'ambush',694=>'lighthouse'}[@step]
     photo(name) if name
@@ -103,7 +103,7 @@ module RebornTask::IslandDriver
             item_skill:@item_check,joined:game.bag.key?("eevee"),save:same,
             profile:RTP.getSaveFolder,power:@power[:THUNDERBOLT]}
     tests=[:manual,:windup,:item_skill,:joined,:save]
-    raise "Island check failed #{report}" unless @zoom>1.33 && @resolution==[1440,864] && tests.all? { |k| report[k] }
+    raise "Island check failed #{report}" unless @zoom>1.33 && @resolution==[2560,1536] && tests.all? { |k| report[k] }
     @stats=report
   end
 end

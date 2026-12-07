@@ -99,8 +99,8 @@ module Azure
       scale*=0.9 if @g.city?
       pulse_form=(a.id=='tangrowth' && a.trial==:park)
       dz=depth(a.y)+6
-      guest=@scene.reel? && (trainer || !has_walker?(name))
-      body=guest ? guest_size(a) : file("Graphics/Characters/"+name).height/4*scale
+      guest=@scene.reel?
+      body=guest ? guest_size(a) : art_height(name)*scale
       body=@cell*2.78 if pulse_form
       span=body*0.71
       mark(:disc,u,v,span,span*0.36,INK,950,96)
