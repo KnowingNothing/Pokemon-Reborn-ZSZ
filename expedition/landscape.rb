@@ -31,7 +31,10 @@ module Azure
           end
         end
       end
-      @monsters=@g.near.select { |w| visible?(sx(w.x),sy(w.y),@cell*1.8) }
+      @monsters=@g.near.select do |a|
+        extent=@collection['mon'].fetch(actor_art_id(a)).fetch('reach')*map_metre
+        visible?(sx(a.x),sy(a.y),[extent,@cell*1.2].max)
+      end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
       if @g.city?
         streets
@@ -97,16 +100,21 @@ module Azure
       return if down && (@g.time>down+12 || !@g.recruitable(a))
       u=sx(a.x); v=sy(a.y)
       trainer=a.side==:trainer
-      name=trainer ? AVATARS[@g.avatar]+"_walk" : "pkmn_"+a.id
-      name='trchar111' if trainer && @g.city? && @g.second_voice?
-      scale=(trainer ? 2.0 : 1.81)*@g.zoom
-      scale*=0.9 if @g.city?
-      pulse_form=(a.id=='tangrowth' && a.trial==:park)
+      id=actor_art_id(a)
+      body=field_height(id,trainer)
+      clip,frame,dir=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       dz=depth(a.y)+6
-      guest=@scene.reel?
-      body=guest ? guest_size(a) : art_height(name)*scale
-      body=@cell*2.78 if pulse_form
-      span=body*0.71
+      # Size the selection mark from the footprint. Small targets keep a
+      # generous clickable area independently of the painted silhouette.
+      if trainer
+        span=body*0.58; tall=body
+      else
+        entry=@collection['mon'].fetch(id)
+        pose=entry['frames'].fetch(clip.to_s).fetch(dir*Motion::COUNTS.fetch(clip)+frame)
+        width=pose[2]*pose[4]*map_metre
+        tall=pose[3]*pose[4]*map_metre+shadow_lift(id,body)
+        span=width.clamp(@cell*0.50,@cell*3.1)
+      end
       selected=(a==@g.focus && !down)
       if selected || (friendly && (@g.battle? || @now<@g.manual))
         color=friendly ? (trainer ? WHITE : AQUA) : RED
@@ -115,7 +123,6 @@ module Azure
       if @now<a.immune || @now<a.stun
         mark(:field,u,v-body*0.38,body*1.24,body*1.24,AQUA,dz+2,176)
       end
-      clip,frame,dir=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
       du,dv=a.forward
       if a.dash_vector
         dx,dy,at=a.dash_vector
@@ -136,26 +143,26 @@ module Azure
       elsif clip==:greet && !trainer
         reach=Math.sin(frame*Math::PI/6)*@cell*0.27
         u+=du*reach; v+=dv*reach
-        lift+=reach*0.22
+        # A knee-high partner springs up to the outstretched hand. Its body
+        # and its shadow keep their normal size throughout the greeting.
+        hand=actor_height(@g.hero)*0.40
+        lift+=[hand-body*0.82,0.0].max*Math.sin(frame*Math::PI/6)+reach*0.22
       elsif clip==:hurt
         recoil=Math.sin(frame*Math::PI/4)*@cell*0.23
         u-=du*recoil;lift+=recoil*0.38
       end
       @actor_feet=[u,v,lift]
       v-=lift
-      if guest
-        sprite=guest_body(a,u,v,body,dir,frame,clip,dz)
-      elsif pulse_form
-        sprite=field_art('tangrowth_pulse',false,dir,frame,u,v,body,dz,255,clip)
-      else
-        sprite=walker(name,dir,frame,u,v,scale,dz,down ? 140 : 255,clip)
-      end
+      sprite=field_art(id,trainer,dir,frame,u,v,body,dz,down ? 140 : 255,clip)
       @actor_feet=nil
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
-      at=v-body-9
+      at=v-tall-9
       if !friendly
-        button([:lock,a],u-span*0.73,v-body-16,span*1.46,body+36) if @scene.mode==:play && !down
+        if @scene.mode==:play && !down
+          hit_w=[48,width+18].max; hit_h=[48,tall+22].max
+          button([:lock,a],u-hit_w/2,v-tall/2-hit_h/2,hit_w,hit_h)
+        end
         if @g.recruitable(a)
           icon("item267",u,at-12,31,43995)
           label(u+20,at-15,down ? "#{(down+12-@now).ceil}" : "E",17,GOLD,:left,44000,true,true)

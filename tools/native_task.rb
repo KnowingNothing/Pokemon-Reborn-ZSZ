@@ -60,6 +60,31 @@ end
 raise 'Unsafe test profile' unless File.realpath(RTP.getSaveFolder) == RebornTask::PROFILE
 raise 'Updater is active' if Updater.shouldUseBuiltInUpdater?
 
+# Verify the actual sprite transforms used by island, city and story entry
+# points. A title plate or a contracting capture has its own presentation.
+if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
+  module RebornTask::FieldScaleProbe
+    def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
+      sprite=super
+      return sprite unless @on_ground && sprite
+      # The capture effect draws a second, contracting :hurt cel at the ball.
+      return sprite if clip==:hurt && !@actor_feet
+      entry=@collection[human ? 'people' : 'mon'].fetch(id)
+      row=sprite.src_rect.y/entry['h']; col=sprite.src_rect.x/entry['w']
+      if human
+        measured=sprite.zoom_y*entry['stand'][row]/Azure::Canvas::CAST_METRES.fetch(id,Azure::Canvas::TRAINER_METRES)
+      else
+        pose=entry['frames'].fetch(clip.to_s).fetch(row*Azure::Motion::COUNTS.fetch(clip)+col)
+        measured=sprite.zoom_y/pose[4]
+      end
+      expected=map_metre*Azure::PIXELS
+      raise "Field scale changed for #{id}/#{clip} in zone #{@g.zone}" if (measured-expected).abs>expected*0.001
+      sprite
+    end
+  end
+  Azure::Canvas.prepend(RebornTask::FieldScaleProbe)
+end
+
 if RebornTask::JOB.fetch('task') == 'compile'
   # One group for each related set of data tables. Never overwrite messages.dat
   # or regenerate animations from the unavailable original animation project.

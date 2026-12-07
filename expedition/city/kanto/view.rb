@@ -33,9 +33,7 @@ module Azure
       mark(:glow,402,394,594,385,0x5ecdd8,7,156,0,true)
       mark(:ring,380,399,278,278,GOLD,8,132)
       mark(:compass,380,399,306,306,GOLD,8,52,-@clock*1.7)
-      mark(:disc,240,509,172,35,INK,8,149)
-      mon_art(s.star,417,397+Math.sin(@clock*1.8)*4,319,10)
-      person(hero,226,513,197,11)
+      paired_figures(hero,s.star,350,525,535,249,11)
       label(349,570,Books.who(s.star.to_sym),18,GOLD,:center,12,true,true)
       rows(s.hook,26).each_with_index { |t,i| label(x,618+i*31,t,22,WHITE,:center,10,false,true) }
       saved=@g.pending[s.key]
@@ -176,8 +174,7 @@ module Azure
       b=paper(s.cues.first.z)
       put(b,215,432,400,828,3,[b.width/2-b.height/4,0,b.height/2,b.height])
       box(15,18,400,828,BINDING,4,166)
-      mon_art(s.star,215,361,349,7)
-      person(s.cues.first.role,218,614,178,8)
+      paired_figures(s.cues.first.role,s.star,215,614,365,350,8)
       rows(s.title,10).each_with_index { |line,k| label(215,697+k*45,line,31,WHITE,:center,9,true,true) }
       label(215,86,'旅 人 证 词',29,GOLD,:center,10,true)
       label(466,60,"原话    ·    第 #{@g.endings.keys.index(s.key)+1} 份    /    首次经历",22,GOLD,:left,8,true)

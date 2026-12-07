@@ -47,10 +47,33 @@ module Azure
       b=art_file('people/'+art_person(who)+'-face')
       fitted(b,219,682,286,237,MENU+6)
     end
-    def art_height(name)
-      return 53.0 unless name.start_with?('pkmn_')
-      dm=@collection['mon'].fetch(name.delete_prefix('pkmn_'))['dm']
-      (24+14*Math.sqrt(dm/3.0)).clamp(35,87)
+    # Project heights in metres. Named children's heights are art direction
+    # for this cast. All six Lin Du outfits use the same standing reference.
+    TRAINER_METRES=1.70
+    CAST_METRES={'young_ash'=>1.22,'molly'=>1.25,'max'=>1.28,'sam'=>1.41,
+                'ash'=>1.50,'ash_dp'=>1.50,'ash_xy'=>1.50,'misty'=>1.52,
+                'dawn'=>1.49,'serena'=>1.55,'koko'=>1.48}.freeze
+    def map_metre
+      (@g.city? ? 53.0 : 59.0)*@g.zoom
+    end
+    def field_height(id,human=false,metre=map_metre)
+      metres=human ? CAST_METRES.fetch(id,TRAINER_METRES) : @collection['mon'].fetch(id).fetch('rise')
+      metres*metre
+    end
+    def actor_art_id(a)
+      if a.side==:trainer
+        return art_person(@g.role) if @scene.reel?
+        return @resident.fetch(111) if @g.city? && @g.second_voice?
+        return AVATARS[@g.avatar]
+      end
+      a.field_species
+    end
+    def actor_height(a)
+      field_height(actor_art_id(a),a.side==:trainer)
+    end
+    def shadow_lift(id,height)
+      return 0.0 unless id=='arceus' || HOVER.include?(id)
+      height*(0.081+Math.sin(@now*2.65+id.bytes.sum)*0.023)
     end
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
       kind=human ? 'people' : 'mon'
@@ -63,25 +86,27 @@ module Azure
       b=art_file(path)
       w,h=entry.values_at('w','h')
       return if alpha<=0
+      count=Motion::COUNTS.fetch(clip)
+      frame%=count; index=d*count+frame
       if human
-        scale=height/entry.fetch('figure').to_f
+        vertical=height.to_f/entry.fetch('stand').fetch(d)
+        scale=vertical/(@on_ground ? 0.94 : 1.0)
         mid=w*0.5; foot=entry.fetch('anchor')
       else
-        l,t,width,high=entry.fetch('rect').fetch(d)
-        scale=[height/high.to_f,height*1.5/width].min
-        mid=l+width*0.5; foot=t+high
+        left,_,width,_=entry.fetch('rect').fetch(d)
+        mid=left+width*0.5
+        pose=entry.fetch('frames').fetch(clip.to_s).fetch(index)
+        # Metres per source pixel include the offline lens of this exact cel.
+        # Turning and stretching no longer resize the entire creature.
+        scale=vertical=height/entry.fetch('rise')*pose[4]
+        foot=pose[1]+pose[3]
       end
-      count=Motion::COUNTS.fetch(clip)
-      frame%=count
-      foot=@soles.fetch(kind).fetch(id).fetch(clip.to_s).fetch(d*count+frame) if @on_ground
       if @on_ground
+        foot=@soles.fetch(kind).fetch(id).fetch(clip.to_s).fetch(index)
         ax,ay,lift=@actor_feet || [x,y,0.0]
-        if !human && (id=='arceus' || HOVER.include?(id))
-          drift=height*(0.081+Math.sin(@now*2.65+id.bytes.sum)*0.023)
-          y-=drift; lift+=drift
-        end
+        drift=human ? 0.0 : shadow_lift(id,height)
+        y-=drift; lift+=drift
       end
-      vertical=scale*(@on_ground && human ? 0.94 : 1.0)
       cx=x+(w*0.5-mid)*scale; cy=y+(h*0.5-foot)*vertical
       region=[frame*w,d*h,w,h]
       mirror=human && dir==2
@@ -118,8 +143,6 @@ module Azure
       sprite
     end
     def person(who,x,y,h,z,dir=0,frame=nil,clip=:idle)
-      h*=0.72 if who==:boy
-      h*=0.83 if [:molly,:max,:sam].include?(who)
       if frame.nil? && speaking?(who)
         age=@clock-@scene.changed_at
         clip=:greet
@@ -130,26 +153,46 @@ module Azure
     def speaking?(who)
       @scene.mode==:dialogue && @scene.lines && @scene.lines[@scene.page][0]==who && @clock-@scene.changed_at<0.9
     end
-    def field_mon(id,x,y,h,z,dir=0)
+    def field_mon(id,x,y,z,dir=0)
       key=id==:copy ? 'meowth' : id.to_s
-      field_art(key,false,dir,nil,x,y,h,z)
+      field_art(key,false,dir,nil,x,y,field_height(key),z)
     end
     def mon_art(id,x,y,h,z)
       id=id==:copy ? 'meowth' : id.to_s
       fitted(art_file('plates/'+id),x,y,h*1.28,h,z)
     end
-    def walker(name,dir,frame,x,y,scale,z,alpha=255,clip=nil)
+    def walker(name,dir,frame,x,y,metre,z,alpha=255,clip=nil)
       unless clip
         clip=frame && frame>0 ? :walk : :idle
         frame=nil if clip==:idle
       end
       if name.start_with?('pkmn_')
         id=name.delete_prefix('pkmn_')
-        field_art(id,false,dir,frame,x,y,art_height(name)*scale,z,alpha,clip)
+        field_art(id,false,dir,frame,x,y,field_height(id,false,metre),z,alpha,clip)
       else
         id=name.start_with?('trchar') ? @resident.fetch(name[6..-1].to_i) : name.delete_suffix('_walk')
-        field_art(id,true,dir,frame,x,y,art_height(name)*scale,z,alpha,clip)
+        field_art(id,true,dir,frame,x,y,field_height(id,true,metre),z,alpha,clip)
       end
+    end
+    # Title and story covers show a pair sharing one floor and one camera.
+    # Fit the complete pair, even when a legendary stretches across the panel.
+    def paired_figures(role,species,x,y,width,height,z)
+      id=art_person(role); mon=species.to_s=='copy' ? 'meowth' : species.to_s
+      human=@collection['people'].fetch(id); animal=@collection['mon'].fetch(mon)
+      hm=field_height(id,true,1.0); pm=animal['rise']
+      hw=human['rect'][1][2]*hm/human['stand'][1]
+      count=Motion::COUNTS.fetch(:idle)
+      poses=animal['frames']['idle'].slice(count,count)
+      pw=poses.map { |p| p[2]*p[4] }.max
+      ph=poses.map { |p| p[3]*p[4] }.max
+      gap=0.38
+      unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
+      left=x-(hw+gap+pw)*unit/2
+      hx=left+hw*unit/2; px=left+(hw+gap+pw/2)*unit
+      mark(:disc,hx,y,hw*unit*0.75,hm*unit*0.075,INK,z-1,130)
+      mark(:disc,px,y,pw*unit*0.70,pm*unit*0.09,INK,z-1,130)
+      person(role,hx,y,hm*unit,z,2)
+      field_art(mon,false,1,nil,px,y,pm*unit,z)
     end
     def icon(id,x,y,d,z,hidden=false)
       if id.start_with?('item')

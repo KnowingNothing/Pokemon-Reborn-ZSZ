@@ -22,10 +22,7 @@ module Azure
       txt=@scene.started ? "#{@g.chapter}    /    #{@g.region}" : "卷一    /    重生市篇    /    独立存档"
       label(x+2,729,txt,19,GOLD,:left,12)
       label(x+2,806,"↑ ↓  选择      ← →  切换城市存档      回车  确认      G  全屏      Esc  退出",18,MUTE,:left,12)
-      mark(:disc,1072,800,111,27,INK,22,150)
-      mark(:disc,1225,805,81,22,INK,22,150)
-      walker(AVATARS[@g.avatar]+"_walk",1,0,1072,800,5.85,26)
-      walker('pkmn_'+@g.pet.id,1,0,1225,805+Math.sin(@clock*2.8),3.36,27)
+      paired_figures(:you,@g.pet.id,1141,800,500,306,26)
       @cell=45
       city_weather
     end

@@ -81,7 +81,7 @@ module Azure
       label(92,763,"方向键  选择     回车  上阵     ·     探险已暂停",18,MUTE,:left,MENU+6)
       hot=button(:avatar,629,734,254,56)
       panel(629,734,254,56,PANEL,hot ? GOLD : EDGE,MENU+4)
-      walker(AVATARS[@g.avatar]+"_walk",0,0,657,783,1.16,MENU+6)
+      walker(AVATARS[@g.avatar]+"_walk",0,0,657,783,36.0,MENU+6)
       label(694,762,"C    更换训练家",20,WHITE,:left,MENU+6)
       panel(910,154,444,636,PANEL,EDGE,MENU+3,255)
       if @scene.outfit

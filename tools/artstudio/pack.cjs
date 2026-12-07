@@ -125,25 +125,61 @@ async function packPerson(id) {
     authored['mend-1']=authored['greet-1'];
   }
   const dims=await actorMotion.pack(id,poses,join(out,'people'),authored);
-  generation.people[id]={...dims,turns:!!(drawn||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
+  const idle=await celBounds(join(out,'people',id+'.png'),dims.w,dims.h,3);
+  const stand=[0,1,2].map(d=>median(idle.slice(d*6,(d+1)*6).map(box=>box[3])));
+  const rect=[0,1,2].map(d=>extent(idle.slice(d*6,(d+1)*6)));
+  generation.people[id]={...dims,stand,rect,turns:!!(drawn||exists(steps)||exists(join(work,'cut-angles',id+'-back.png'))),cel:exists(cel)};
   console.log('Actor',id);
 
 }
-async function usedRect(image,side,d) {
-  const {data,info}=await sharp(image).extract({left:0,top:d*side,width:6*side,height:side}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  let l=side,t=side,r=0,b=0;for(let y=0;y<side;y++)for(let x=0;x<info.width;x++){
-    if(data[(y*info.width+x)*4+3]<24)continue;
-    const u=x%side;l=Math.min(l,u);t=Math.min(t,y);r=Math.max(r,u);b=Math.max(b,y);
+function median(values){
+  const sorted=[...values].sort((a,b)=>a-b),n=sorted.length;
+  return (sorted[(n-1)>>1]+sorted[n>>1])/2;
+}
+async function celBounds(file,w,h,rows) {
+  const {data,info}=await sharp(file).ensureAlpha().extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
+  const count=info.width/w, result=[];
+  if(!Number.isInteger(count) || info.height!==rows*h)throw Error('Bad cel grid '+file);
+  for(let d=0;d<rows;d++)for(let f=0;f<count;f++){
+    let left=w,top=h,right=-1,bottom=-1;
+    for(let y=0;y<h;y++){
+      const line=(d*h+y)*info.width+f*w;
+      for(let x=0;x<w;x++){
+        if(data[line+x]<40)continue;
+        left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=y;
+      }
+    }
+    if(right<left)throw Error('Empty cel '+file+' '+d+'/'+f);
+    result.push([left,top,right-left+1,bottom-top+1]);
   }
-  if(r<=l||b<=t)throw Error('Empty Pokémon walk frame');
-  return [l,t,r-l+1,b-t+1];
+  return result;
+}
+function extent(boxes){
+  const x=Math.min(...boxes.map(b=>b[0])),y=Math.min(...boxes.map(b=>b[1]));
+  return [x,y,Math.max(...boxes.map(b=>b[0]+b[2]))-x,Math.max(...boxes.map(b=>b[1]+b[3]))-y];
 }
 async function packSpecies() {
   for(const [id,species] of Object.entries(spec)){
-    const model=join(out,'mon',id+'.png'),record=JSON.parse(fs.readFileSync(join(out,'mon',id+'.json')));
-    const w=record.side;
-    const rect=await Promise.all([0,1,2,3].map(d=>usedRect(model,w,d)));
-    generation.mon[id]={w,h:w,dex:species.dex,dm:species.height,rect};
+    const dir=join(out,'mon'),record=JSON.parse(fs.readFileSync(join(dir,id+'.json')));
+    const w=record.side,dm=species.height,frames={};
+    for(const [clip,lenses] of Object.entries(record.lens)){
+      const file=join(dir,id+(clip==='idle'?'':'-'+clip)+'.png');
+      const boxes=await celBounds(file,w,w,4);
+      if(boxes.length!==lenses.length)throw Error(id+' '+clip+' lens count');
+      frames[clip]=boxes.map((box,i)=>[...box,lenses[i]/w]);
+    }
+    // Calibrate once on the unobstructed side view at rest. Preserve native
+    // foreshortening in other views and the original size through every pose.
+    const count=frames.idle.length/4;
+    const neutral=median(frames.idle.slice(count,2*count).map(b=>b[3]*b[4]));
+    const reference=record.length ? Math.max(record.length,...record.size) : neutral;
+    const metresPerUnit=(dm/10)/reference;
+    for(const poses of Object.values(frames))for(const pose of poses){
+      pose[4]=Number((pose[4]*metresPerUnit).toPrecision(7));
+    }
+    const rect=[0,1,2,3].map(d=>extent(frames.idle.slice(d*count,(d+1)*count)));
+    const reach=Math.max(...Object.values(frames).flat().map(b=>Math.max(b[2],b[3])*b[4]));
+    generation.mon[id]={w,h:w,dex:species.dex,dm,rise:neutral*metresPerUnit,reach,rect,frames};
     // The same ink, textures and cel light as the field figure in every UI.
     const front=join(out,'mon',id+'-face.png');
     await Promise.all([

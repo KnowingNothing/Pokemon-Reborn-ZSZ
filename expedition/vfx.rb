@@ -75,7 +75,7 @@ module Azure
         cy=v-0.65*@cell+Math.sin(t*13)*10
         fade=[1,t*6,(1-t)*6].min*255
         mark(:glow,u,cy,202,198,0xffcee8,43107,fade*0.66,0,true)
-        walker('pkmn_mew',0,0,u,cy,2.15,43110,fade)
+        walker('pkmn_mew',0,0,u,cy,map_metre,43110,fade)
         [0xff8c59,0x9bf7ff,GOLD].each_with_index do |c,i|
           phase=t*9+i*2.0944
           x,y=u+106*Math.cos(phase),cy-46+81*Math.sin(phase)
@@ -88,7 +88,7 @@ module Azure
       when :text
         label(u+48,v-48-72*t,e[:text],27,e[:color],:center,45000,true,true,a*3)
       when :charge
-        g=e[:area]; body=e[:source];x=sx(body.x);y=sy(body.y)-@cell*0.64
+        g=e[:area]; body=e[:source];x=sx(body.x);y=sy(body.y)-actor_height(body)*0.57
         z=depth(body.y)+88
         4.times do |i|
           angle=i*Math::PI/2+1.6*t
@@ -105,23 +105,23 @@ module Azure
         end
       when :remedy
         from=e[:source]
-        hx=sx(from.x)+from.forward[0]*@cell*0.30;hy=sy(from.y)-@cell*0.95
-        icon('item217',hx,hy,29,44008) if t<0.72
+        hx=sx(from.x)+from.forward[0]*@cell*0.30;hy=sy(from.y)-actor_height(from)*0.53
+        icon('item217',hx,hy,map_metre*0.22,44008) if t<0.72
         e[:who].each do |actor|
           f=t.clamp(0.0,1.0)
-          x=hx+(sx(actor.x)-hx)*f;y=hy+(sy(actor.y)-@cell*0.55-hy)*f
+          x=hx+(sx(actor.x)-hx)*f;y=hy+(sy(actor.y)-actor_height(actor)*0.50-hy)*f
           mark(:spark,x,y-Math.sin(f*Math::PI)*23,20,31,0xa8ffbd,44009,a,0,true)
         end
       when :ball
         x,y=sx(e[:to][0]),sy(e[:to][1])
         f=((t-0.23)/0.47).clamp(0.0,1.0)
-        h=art_height('pkmn_'+e[:id])*1.81*@g.zoom
+        h=field_height(e[:id])
         if t<0.80
           size=[1-(t-0.60).clamp(0.0,0.20)*4.6,1].min
           field_art(e[:id],false,e[:dir],2,x,y,h*size,depth(e[:to][1])+9,255,:hurt)
         end
-        u+=((x-u)<=>0)*@cell*0.26;v-=@cell*0.95
-        icon('item267',u+(x-u)*f,v+(y-16-v)*f-@cell*1.13*Math.sin(f*Math::PI),43,44015)
+        u+=((x-u)<=>0)*@cell*0.26;v-=actor_height(@g.hero)*0.55
+        icon('item267',u+(x-u)*f,v+(y-h*0.43-v)*f-@cell*1.13*Math.sin(f*Math::PI),map_metre*0.18,44015)
         mark(:ring,x,y-18,116*(0.55+t),80*(0.55+t),GOLD,44016,230*(1-t),0,true) if f>=0.91
       when :attack
         attack_fx(e,t)
@@ -130,10 +130,12 @@ module Azure
 
     def attack_fx(e,t)
       g=e[:area]; type=g[:type]; color=e[:color]
-      u,v=sx(g[:x]),sy(g[:y])-0.36*@cell
-      x,y=sx(g[:ox]),sy(g[:oy])-0.36*@cell
+      body=field_height(g[:caster])
+      cast_y=body*0.53+shadow_lift(g[:caster],body)
+      u,v=sx(g[:x]),sy(g[:y])-[cast_y,@cell*0.36].min
+      x,y=sx(g[:ox]),sy(g[:oy])-cast_y
       dx=u-x; dy=v-y
-      len=[24,g[:len]*@cell].max
+      len=[4.0,Math.hypot(dx,dy)].max
       angle=degrees(dx,dy)
       r=g[:rad]*@cell
       a=255*(1-t**1.4)

@@ -41,4 +41,20 @@ art['mon'].each do |k,v|
   %w[icons plates].each { |role| size(File.join(gallery,"#{role}/#{k}.png")) }
   raise k unless v['rect'].size==4 && v['rect'].all? { |x,y,w,h| w>0 && h>0 && x+w<=v['w'] && y+h<=v['h'] }
 end
+# Check every frame, including a changed lens during a native attack. A species
+# has one physical size in all directions. Body-length entries use their chain.
+lengths=%w[arbok gyarados onix rayquaza]
+art['mon'].each do |id,entry|
+  rise=entry.fetch('rise'); metres=entry.fetch('dm')/10.0
+  raise "Invalid upright measure for #{id}" unless rise>0 && (lengths.include?(id) || (rise-metres).abs<0.0001)
+  mon.each do |clip|
+    frames=entry.fetch('frames').fetch(clip.to_s)
+    raise "Missing lens for #{id}/#{clip}" unless frames.size==4*Azure::Motion::COUNTS.fetch(clip) &&
+      frames.all? { |x,y,w,h,unit| x>=0 && y>=0 && w>0 && h>0 && x+w<=entry['w'] && y+h<=entry['h'] && unit.finite? && unit>0 }
+  end
+  n=Azure::Motion::COUNTS.fetch(:idle)
+  side=entry['frames']['idle'].slice(n,n).map { |_,_,_,h,unit| h*unit }.sort
+  raise "Scale drift in #{id}" unless ((side[(n-1)/2]+side[n/2])/2-rise).abs<0.001
+end
+art['people'].each { |id,e| raise "Missing stature #{id}" unless e['stand'].size==3 && e['stand'].all?(&:positive?) }
 puts "Verified animation sheets for #{art['people'].size} characters and #{species.size} Pokémon forms."

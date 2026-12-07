@@ -4,7 +4,7 @@ module Azure
     CITY_ART='Expedition/city/art/'
     def pulse_sprite(x,y,z)
       return unless visible?(x,y,@cell*4)
-      h=@cell*(2.75+0.05*Math.sin(@clock*4.7))
+      h=field_height('tangrowth_pulse')
       mark(:glow,x,y-h*0.4,h*1.6,h*1.6,0xc464fc,z-2,107,0,true)
       field_art('tangrowth_pulse',false,0,nil,x,y,h,z)
     end
@@ -46,7 +46,7 @@ module Azure
     end
     def citizen(x,y,idx,dir,frame,clip=nil)
       u,v=sx(x),sy(y)
-      walker(format("trchar%03d",idx),dir,frame,u,v,1.68*@g.zoom,depth(y)+2,255,clip)
+      walker(format("trchar%03d",idx),dir,frame,u,v,map_metre,depth(y)+2,255,clip)
     end
     def draw_people
       @people.each do |x,y,a,key|
@@ -96,8 +96,8 @@ module Azure
       cx,cy=City::POINT[:quay]
       x,y=cx-3.35+t,cy+5.83-t*4.75
       mark(:disc,sx(x),sy(y),68,30,0x967049,510)
-      walker("pkmn_popplio",2,0,sx(x),sy(y)-3+2*Math.sin(@clock*3),1.72,depth(y)+5)
-      walker("pkmn_grimer",1,0,sx(x)-57,sy(y)+14,1.53,depth(y)+20) if @scene.mode==:dialogue && @scene.page>=3
+      walker("pkmn_popplio",2,0,sx(x),sy(y)-3+2*Math.sin(@clock*3),map_metre,depth(y)+5)
+      walker("pkmn_grimer",1,0,sx(x)-57,sy(y)+14,map_metre,depth(y)+20) if @scene.mode==:dialogue && @scene.page>=3
     end
     def guide_trail
       goal=@g.waypoint
@@ -149,7 +149,7 @@ module Azure
         if @g.step==:park && !@g.battle_key
           pulse_sprite(sx(x+3),sy(y),depth(y))
         elsif @g.step==:uplink || @g.done?(:uplink)
-          walker("pkmn_tangrowth",0,0,sx(x+2),sy(y+1),1.94*@g.zoom,depth(y+1))
+          walker("pkmn_tangrowth",0,0,sx(x+2),sy(y+1),map_metre,depth(y+1))
         end
         unless @g.done?(:uplink)
           x,y=City::Grid::ROOTS[1]
@@ -198,12 +198,14 @@ module Azure
       else
         x,y=City::POINT[:verdict]
         z=depth(y)
-        mark(:ring,sx(x),sy(y)-63,233,200,GOLD,z-4,170,-@clock*8,true)
-        mark(:glow,sx(x),sy(y)-105,350,340,GOLD,z-3,136,0,true)
-        field_mon('arceus',sx(x),sy(y),251,z)
+        h=field_height('arceus')
+        mark(:ring,sx(x),sy(y)-h*0.25,h*0.93,h*0.80,GOLD,z-4,170,-@clock*8,true)
+        mark(:glow,sx(x),sy(y)-h*0.42,h*1.40,h*1.36,GOLD,z-3,136,0,true)
+        dir=Actor.facing(@g.hero.x-x,@g.hero.y-y)
+        field_mon('arceus',sx(x),sy(y),z,dir)
         if @g.second_voice?
           x,y=City::POINT[:moon]
-          walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),1.8,depth(y))
+          walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),map_metre,depth(y))
           [:sun,:pawprint].each do |k|
             x,y=City::POINT[k]
             c=k==:sun ? GOLD : AQUA
@@ -234,7 +236,7 @@ module Azure
         name=nil if (id==:sky && !@g.activated?(:ice)) || (id==:conch && !@g.done?(:ferryman))
         name='zorua' if id==:masked && @g.done?(:fox)
         if name && !@g.battle_key && @g.pet.id!=name
-          walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,1.65*@g.zoom,depth(y))
+          walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,map_metre,depth(y))
         elsif a
           dir=h<3 && @g.hero.y<y ? 3 : 0
           citizen(x,y,a,dir,0)

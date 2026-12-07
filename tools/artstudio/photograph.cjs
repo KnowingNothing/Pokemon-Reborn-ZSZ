@@ -46,7 +46,7 @@ async function photograph() {
           const shaded=lightCel(data,info.width,info.height,false);
           await sharp(shaded,{raw:info}).png({palette:true,colours:144,effort:1,dither:0}).toFile(save(kind==='idle'?'.png':'-'+kind+'.png'));
         }
-        fs.writeFileSync(save('.json'),JSON.stringify({version,walk:o.walk,idle:o.idle,side:o.side,size:o.size}));
+        fs.writeFileSync(save('.json'),JSON.stringify({version,walk:o.walk,idle:o.idle,side:o.side,size:o.size,lens:o.lens,length:o.length}));
         console.log(id,o.walk,o.idle);
       } catch(e){console.error(id,e.message);process.exitCode=1;}
     }

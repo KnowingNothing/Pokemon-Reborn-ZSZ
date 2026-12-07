@@ -71,6 +71,28 @@ function poseBounds(root) {
   });
   return bounds;
 }
+// A coiled body is measured along its joint chain in the neutral pose.
+// The two Onix jaw branches share the last head segment; count it once.
+function bodyLength(root,id) {
+  const range=(stem,n)=>Array.from({length:n},(_,i)=>stem+(i+1));
+  let route;
+  switch(id){
+    case 'arbok': route=[...range('Tail',11).reverse(),...range('Spine',9),'Neck','Head']; break;
+    case 'gyarados': route=[...range('Tail',9).reverse(),'Hips',...range('Spine',5),'Neck','Head']; break;
+    case 'rayquaza': route=[...range('Tail',15).reverse(),'Hips','Waist',...range('Spine',2),'Neck1','Neck2','Head']; break;
+    case 'onix': route=Array.from({length:15},(_,i)=>'Bone'+String(i+1).padStart(3,'0')+'_0'+i); break;
+    default: return null;
+  }
+  root.updateMatrixWorld(true);
+  const joints=route.map(name=>{
+    const joint=root.getObjectByName(name);
+    if(!joint)throw Error(id+' missing measurement joint '+name);
+    return joint.getWorldPosition(new T.Vector3());
+  });
+  const segments=joints.slice(1).map((p,i)=>p.distanceTo(joints[i]));
+  // Half an end segment covers the tips beyond the first and last pivots.
+  return segments.reduce((a,b)=>a+b,0)+(segments[0]+segments.at(-1))*.5;
+}
 function specials(root,id,b) {
   const s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
   const group=new T.Group(); scene.add(group);
@@ -144,6 +166,7 @@ window.renderCreature=async function(id,dex) {
   restPose(root,id);
   if(id.startsWith('tangrowth'))gatherVines(root);
   const baseBounds=poseBounds(root);
+  const length=bodyLength(root,id);
   const gait=skeleton(root);
   let rigged=false;root.traverse(o=>{if(o.isSkinnedMesh)rigged=true;});
   const shade=celMaterials(root,id,baseBounds,rigged && gait.joints>=5);
@@ -170,16 +193,18 @@ window.renderCreature=async function(id,dex) {
     camera.left=camera.bottom=-diameter/2;camera.right=camera.top=diameter/2;
     camera.near=radius*.01;camera.far=distance*2.25;camera.updateProjectionMatrix();
     renderer.render(scene,camera);
+    return diameter;
   }
   renderer.setSize(832,832,false);shot(.41,true);
   const portrait=ink(renderer.domElement,2.5).toDataURL('image/png').split(',')[1];
-  const side=208,atlases={};
+  const side=208,atlases={},lens={};
   const origin=root.position.clone(),unit=size.y||radius;
   const native={idle, walk, run:find([/run/i]), strike:find([/buturi|physical|fight_b|attack01/i]),
     beam:find([/tokusyu|special|fight_d|impactrueno/i]),burst:find([/roar|appeal|fight_d/i]),hurt:find([/damage|hitreact/i])};
   for(const [kind,count] of Object.entries(poses)){
     const atlas=document.createElement('canvas');atlas.width=side*count;atlas.height=side*4;
     const ctx=atlas.getContext('2d',{willReadFrequently:true});renderer.setSize(side,side,false);
+    lens[kind]=[];
     const clip=native[kind];
     // Shader-deformed meshes can extend beyond the imported skeleton bounds.
     // Inspect the actual alpha around every frame and widen the whole shot if
@@ -199,7 +224,7 @@ window.renderCreature=async function(id,dex) {
         root.updateMatrixWorld(true);
         const live=poseBounds(root);
         for(let d=0;d<4;d++){
-          shot([.15,Math.PI*.417,-Math.PI*.417,Math.PI-.16][d],false,live,padding);
+          lens[kind][d*count+phase]=shot([.15,Math.PI*.417,-Math.PI*.417,Math.PI-.16][d],false,live,padding);
           ctx.drawImage(renderer.domElement,phase*side,d*side);
         }
       }
@@ -214,6 +239,6 @@ window.renderCreature=async function(id,dex) {
     drop.add(m);for(const tex of Object.values(m))if(tex?.isTexture) drop.add(tex);
   }});
   for(const o of drop)o.dispose();
-  return {portrait,atlases,walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
+  return {portrait,atlases,lens,length,walk:walk?.name||'studio gait',idle:idle?.name||'rest',size:size.toArray(),side};
 };
 window.atelierReady=true;

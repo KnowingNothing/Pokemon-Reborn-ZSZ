@@ -1,22 +1,6 @@
 module Azure
   class Canvas
     Books=City::Stories
-    def guest_size(a)
-      factor=case a.id
-      when 'trainer' then 2.26
-      when 'gyarados','onix','venusaur','blastoise','dragonite' then 2.95
-      when 'piplup','torchic','meowth' then 2.05
-      else 2.45
-      end
-      @cell*factor
-    end
-    def guest_body(a,u,v,h,dir,frame,clip,z)
-      if a.side==:trainer
-        person(@g.role,u,v,h,z,dir,frame,clip)
-      else
-        field_art(a.id,false,dir,frame,u,v,h,z,255,clip)
-      end
-    end
     def witnesses(x,y)
       g=@g
       list=Books::EXTRA.dig(g.script.key,g.n)
@@ -29,11 +13,9 @@ module Azure
         u=sx(x+xx);v=sy(y+yy)
         next unless visible?(u,v,@cell*5)
         if illustrated_person?(who)
-          h=@cell*2.25
-          person(who,u,v,h,dz+i,xx<0 ? 2 : 1)
+          person(who,u,v,field_height(art_person(who),true),dz+i,xx<0 ? 2 : 1)
         else
-          h=@cell*(%i[palkia rayquaza giratina reshiram zekrom xerneas].include?(who) ? 4.45 : 2.37)
-          field_mon(who,u,v,h,dz+i,xx<0 ? 2 : 1)
+          field_mon(who,u,v,dz+i,xx<0 ? 2 : 1)
         end
       end
     end
@@ -63,23 +45,24 @@ module Azure
       # foreground cast so players standing on the seal don't obscure them.
       tall=%i[arceus hooh giratina lugia palkia dialga rayquaza zekrom reshiram yveltal].include?(npc)
       human=illustrated_person?(npc)
-      f=human ? 2.26 : (tall ? 5.35 : 3.38)
+      id=human ? art_person(npc) : (npc==:copy ? 'meowth' : npc.to_s)
+      h=field_height(id,human)
       v=sy(y-(tall ? 2.7 : 2.28));u=sx(x)
-      if v<@cell*f+94 && sy(g.hero.y)<320
+      if v<h+94 && sy(g.hero.y)<320
         u+=@cell*(g.pair ? -3 : 3)
-        v=[v+@cell*2,@cell*f+91].max
+        v=[v+@cell*2,h+91].max
       end
-      h=@cell*f
       return unless visible?(u,v,h)
       dz=depth(y-1.69)
       if human
         person(npc,u,v,h,dz)
       else
         mark(:glow,u,v-h*0.45,1.4*h,h*1.35,GOLD,dz-1,82,0,true)
-        field_mon(npc,u,v,h,dz)
+        field_mon(npc,u,v,dz)
       end
       if playable
-        button(:cue,u-h*0.42,v-h,h*0.84,h)
+        hit_w=[h*0.84,48].max; hit_h=[h,48].max
+        button(:cue,u-hit_w/2,v-h/2-hit_h/2,hit_w,hit_h)
         label(u,v-h-10,Books.who(npc),20,WHITE,:center,44030,true,true)
         if g.kind=='hold' && g.station && !g.lit
           p=g.charge/0.76

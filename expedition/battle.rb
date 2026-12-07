@@ -52,7 +52,7 @@ module Azure
       radius=slot==1 ? 0.78 : slot==2 ? 2.16 : 1.03
       radius+=0.36 if a.trial
       {x:x+u*reach,y:y+v*reach,ox:x,oy:y,ux:u,uy:v,len:reach,rad:radius,
-        slot:slot,type:a.type,team:a.side}
+        slot:slot,type:a.type,team:a.side,caster:a.field_species}
     end
     def contains?(g,a)
       return a.at(g[:x],g[:y])<=g[:rad] && world.sight?(g[:x],g[:y],a) if g[:slot]!=1

@@ -11,13 +11,19 @@ module Azure
       @walk=@dir=@serial=0
       @immune=@hit=@lunge=@stun=@ready=@reroute=-1.0
     end
+    def field_species
+      id=='tangrowth' && trial==:park ? 'tangrowth_pulse' : id
+    end
     def type; SPECIES.fetch(id)[1] unless side==:trainer; end
     def name; side==:trainer ? '训练家' : SPECIES.fetch(id)[0]; end
     def at(x,y); Math.hypot(@x-x,@y-y); end
     def distance(other); at(other.x,other.y); end
+    def self.facing(dx,dy)
+      dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
+    end
     def face(dx,dy)
       return if dx==0 && dy==0
-      @dir=dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
+      @dir=Actor.facing(dx,dy)
     end
     def forward; [[0,1],[-1,0],[1,0],[0,-1]][dir]; end
   end
