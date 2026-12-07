@@ -5,8 +5,10 @@ import hashlib
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "local"
@@ -119,6 +121,57 @@ def field_textures(gallery):
             packed.rename(cache)
     return cache
 
+def standard_field_wave(path):
+    # Core Audio emits WAVEFORMATEXTENSIBLE even for stereo PCM. SDL_sound
+    # in the distributed engine reads the classic PCM header. Keep the same
+    # samples, channels and clock, discarding the optional channel-layout tag.
+    pcm_format = bytes.fromhex('0100000000001000800000aa00389b71')
+    channels = rate = 0
+    samples = None
+    with path.open('rb') as stream:
+        header = stream.read(12)
+        if header[:4] != b'RIFF' or header[8:] != b'WAVE':
+            raise ValueError('无效 WAV 文件 ' + str(path))
+        while block := stream.read(8):
+            key, length = struct.unpack('<4sI', block)
+            data = stream.read(length)
+            if len(data) != length:
+                raise ValueError('不完整的 WAV 文件 ' + str(path))
+            if length % 2:
+                stream.read(1)
+            if key == b'fmt ':
+                tag, channels, rate, _, _, bits = struct.unpack_from('<HHIIHH', data)
+                if bits != 16 or not (tag == 1 or (tag == 65534 and data[24:40] == pcm_format)):
+                    raise ValueError('音效格式需要 16 位 PCM ' + str(path))
+            elif key == b'data':
+                samples = data
+    if not channels or not rate or not samples or len(samples) % (2*channels):
+        raise ValueError('无效 PCM 采样 ' + str(path))
+    with wave.open(str(path), 'wb') as output:
+        output.setparams((channels,2,rate,0,'NONE','not compressed'))
+        output.writeframes(samples)
+
+def bake_field_audio(game):
+    # mkxp decodes a complete effect on its first play. Prepare the short
+    # expedition cues before launch so the impact frame only uploads PCM.
+    source = ROOT / 'expedition/catalog.rb'
+    names = subprocess.check_output(['/usr/bin/ruby','-EUTF-8','-r',source,'-e','puts Azure::FIELD_CUES'], text=True)
+    folder = game / 'Expedition/audio'
+    folder.mkdir()
+    for name in names.splitlines():
+        leaf = 'Audio/SE/PRSFX- ' + name + '.ogg'
+        audio = game / 'patch' / leaf
+        if not audio.is_file():
+            audio = game / leaf
+        wav = folder / (name + '.wav')
+        result = subprocess.run(['/usr/bin/afconvert','-f','WAVE','-d','LEI16',audio,wav], capture_output=True)
+        if result.returncode:
+            # Older system codecs may not read Vorbis. The original game
+            # sound is still played by mkxp in that case.
+            wav.unlink(missing_ok=True)
+        else:
+            standard_field_wave(wav)
+
 def stage_island(game):
     from tools.knocks import write_knocks
     from tools.artstudio.build import ensure
@@ -140,6 +193,7 @@ def stage_island(game):
         clone(textures / name, packed / name)
     for face in (gallery / 'people').glob('*-face.png'):
         shutil.copy2(face, packed / 'people' / face.name)
+    bake_field_audio(game)
     write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')

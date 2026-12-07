@@ -145,6 +145,9 @@ def engine_task(app, task, groups=None, debug=False):
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait()
+        for line in log.read_text(errors='replace').splitlines():
+            if 'Unable to decode sound: Expedition/' in line:
+                raise ValueError(line.strip())
         return read(result)
     finally:
         guard.unlink()

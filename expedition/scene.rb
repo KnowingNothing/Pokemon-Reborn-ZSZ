@@ -251,7 +251,11 @@ module Azure
         @track=track
       end
       if game.music && $Settings.sevolume>0
-        game.sounds.each { |n| Audio.se_play("Audio/SE/PRSFX- #{n}.ogg",($Settings.sevolume*0.42).round,100) }
+        game.sounds.each do |n|
+          pcm="Expedition/audio/#{n}.wav"
+          source=File.file?(pcm) ? pcm : "Audio/SE/PRSFX- #{n}.ogg"
+          Audio.se_play(source,($Settings.sevolume*0.42).round,100)
+        end
       end
       game.sounds.clear
     end

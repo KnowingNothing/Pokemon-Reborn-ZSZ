@@ -59,6 +59,7 @@ module Azure
     psychic:["Confusion","Psyshock1","Psyshock2"], ice:["Ice Ball1","Ice Beam","Blizzard"],
     rock:["Rock Throw1","Rock Throw2","Rock Slide"]
   }
+  FIELD_CUES=(SOUNDS.values.flatten+['Heal Bell','Healing Pulse','Explosion']).uniq.freeze
   CD = [0.84, 3.6, 7.8]
   RANGE = [4.8, 6.2, 4.2]
   SIGNS = [
