@@ -185,7 +185,7 @@ def stage_island(game):
     # mkxp ships its own MRI. Build against its public extension ABI for both
     # Mac architectures and sign the loadable code before signing the app.
     face = target / 'face_pose.bundle'
-    subprocess.run(['/usr/bin/clang','-std=c11','-O3','-arch','arm64','-arch','x86_64',
+    subprocess.run(['/usr/bin/clang','-std=c11','-O3','-arch','arm64','-arch','x86_64','-mmacosx-version-min=10.13',
                     '-bundle','-undefined','dynamic_lookup',ROOT/'tools/face_pose.c','-o',face],check=True)
     subprocess.run(['/usr/bin/codesign','--force','--sign','-',face],check=True)
     # Source animation sheets are used for baking and verification. The
