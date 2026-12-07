@@ -11,6 +11,7 @@ module Azure
     def prepare_illustrations
       require File.expand_path('face_pose.bundle',__dir__)
       @collection=JSON.parse(File.binread(LIBRARY+'index.json'))
+      @pokemon_scale=TRAINER_METRES/@collection.fetch('mon').fetch('pikachu').fetch('rise')
       @soles=JSON.parse(File.binread(LIBRARY+'soles.json'))
       @texture_index=JSON.parse(File.binread(LIBRARY+'textures.json'))
       @texture_pack=File.open(LIBRARY+'textures.pack','rb')
@@ -131,11 +132,22 @@ module Azure
                 'ash'=>1.50,'ash_dp'=>1.50,'ash_xy'=>1.50,'misty'=>1.52,
                 'dawn'=>1.49,'serena'=>1.55,'koko'=>1.48}.freeze
     def map_metre
-      (@g.city? ? 53.0 : 59.0)*@g.zoom
+      (@g.city? ? 53.0 : 59.0)*@g.zoom*(@field_lens || 1.0)
     end
     def field_height(id,human=false,metre=map_metre)
-      metres=human ? CAST_METRES.fetch(id,TRAINER_METRES) : @collection['mon'].fetch(id).fetch('rise')
+      metres=human ? CAST_METRES.fetch(id,TRAINER_METRES) : @collection['mon'].fetch(id).fetch('rise')*@pokemon_scale
       metres*metre
+    end
+    def greeting_spacing(game)
+      pet=@collection['mon'].fetch(game.pet.field_species)
+      poses=pet['frames']['idle']
+      side=poses[poses.size/4]
+      # The hand and the near edge of the companion meet after its response
+      # step. Both lengths are in world units, independent of camera zoom.
+      width=side[2]*side[4]*@pokemon_scale
+      arm=CAST_METRES.fetch(actor_art_id(game.hero),TRAINER_METRES)*0.38
+      cells_per_metre=game.city? ? 53.0/41 : 59.0/58
+      ((width*0.5+arm)*cells_per_metre+0.30).clamp(0.90,5.2)
     end
     def actor_art_id(a)
       if a.side==:trainer
@@ -159,6 +171,10 @@ module Azure
       frame=idle_frame(id) if frame.nil?
       w,h=entry.values_at('w','h')
       return if alpha<=0
+      if @on_ground && !human && !@field_actor && @large_scenery && clip==:idle && height>H*0.17
+        wx,wy=world_point(x,y)
+        @large_scenery<<[id,wx,wy]
+      end
       look=observe_field(id,human,x,y,height/map_metre,dir) if @on_ground && @next_cast
       count=Motion::COUNTS.fetch(clip)
       frame%=count; index=d*count+frame
@@ -276,12 +292,12 @@ module Azure
     def paired_figures(role,species,x,y,width,height,z)
       id=art_person(role); mon=species.to_s=='copy' ? 'meowth' : species.to_s
       human=@collection['people'].fetch(id); animal=@collection['mon'].fetch(mon)
-      hm=field_height(id,true,1.0); pm=animal['rise']
+      hm=field_height(id,true,1.0); pm=field_height(mon,false,1.0)
       hw=human['rect'][1][2]*hm/human['stand'][1]
       count=Motion::COUNTS.fetch(:idle)
       poses=animal['frames']['idle'].slice(count,count)
-      pw=poses.map { |p| p[2]*p[4] }.max
-      ph=poses.map { |p| p[3]*p[4] }.max
+      pw=poses.map { |p| p[2]*p[4] }.max*@pokemon_scale
+      ph=poses.map { |p| p[3]*p[4] }.max*@pokemon_scale
       gap=0.38
       unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
       left=x-(hw+gap+pw)*unit/2

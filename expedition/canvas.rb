@@ -195,13 +195,21 @@ module Azure
       dx=align==:center ? 0 : (align==:right ? -1 : 1)*(b.width/2-5)
       put(b,x+dx*scale,y,b.width*scale,b.height*scale,z,nil,nil,alpha)
     end
-    def button(key,x,y,w,h)
-      @buttons << [key,x,y,w,h]
+    def button(key,x,y,w,h,silhouette=nil)
+      @buttons << [key,x,y,w,h,silhouette]
       mx,my=@scene.mouse
       mx>=x && mx<x+w && my>=y && my<y+h
     end
     def click(mx,my)
-      p=@buttons.reverse.find { |k,x,y,w,h| mx>=x && mx<x+w && my>=y && my<y+h }
+      p=@buttons.reverse_each.find do |_,x,y,w,h,sprite|
+        next false unless mx>=x && mx<x+w && my>=y && my<y+h
+        next true unless sprite
+        rect=sprite.src_rect
+        u=((mx*PIXELS-sprite.x)/sprite.zoom_x+sprite.ox).floor
+        v=((my*PIXELS-sprite.y)/sprite.zoom_y+sprite.oy).floor
+        u.between?(0,rect.width-1) && v.between?(0,rect.height-1) &&
+          sprite.bitmap.get_pixel(rect.x+u,rect.y+v).alpha>24
+      end
       p && p.first
     end
     def tag(x,y,key,z=UI+7,back=WHITE,w=32)

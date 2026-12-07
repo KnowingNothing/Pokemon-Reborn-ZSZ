@@ -203,7 +203,7 @@ module Azure
         @greeting=nil
         [hero,pet].each { |a| a.clear_motion if a.motion && a.motion.clip==:greet }
       end
-      greet_partner if k[:greet]
+      greet_partner(k[:greet]) if k[:greet]
       if k[:recall]
         @manual=0; @post=nil; @locked=nil
       end

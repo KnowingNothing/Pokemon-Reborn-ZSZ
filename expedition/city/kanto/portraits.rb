@@ -48,7 +48,7 @@ module Azure
       id=human ? art_person(npc) : (npc==:copy ? 'meowth' : npc.to_s)
       h=field_height(id,human)
       v=sy(y-(tall ? 2.7 : 2.28));u=sx(x)
-      if v<h+94 && sy(g.hero.y)<320
+      if h<H*0.33 && v<h+94 && sy(g.hero.y)<320
         u+=@cell*(g.pair ? -3 : 3)
         v=[v+@cell*2,h+91].max
       end

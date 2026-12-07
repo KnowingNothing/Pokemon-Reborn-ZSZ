@@ -67,7 +67,7 @@ module Azure
     end
 
     def mon_eye_height(id)
-      @collection['mon'].fetch(id).fetch('rise')*0.82
+      field_height(id,false,1.0)*0.82
     end
 
     def nearby_landmarks(x,y)

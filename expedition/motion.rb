@@ -110,10 +110,22 @@ module Azure
       pet.clear_motion
     end
 
-    def greet_partner
+    def greet_partner(spacing=nil)
       return false if battle? || !@windups.empty? || @greeting || (@greet_after && time<@greet_after)
       @post=nil; @manual=0
       @greeting={until:time+3.8}
+      if spacing.is_a?(Numeric)
+        side=pet.x>=hero.x ? 1 : -1
+        # Keep both faces readable. Where a wall blocks a side view, use an
+        # open diagonal. The older close-range approach also works in alcoves.
+        [[side,0],[-side,0],[side*0.8,0.6],[-side*0.8,0.6]].each do |dx,dy|
+          x=hero.x+spacing*dx; y=hero.y+spacing*dy
+          steps=(spacing*5).ceil
+          next unless (1..steps).all? { |i| f=i.to_f/steps; world.walk?(hero.x+dx*spacing*f,hero.y+dy*spacing*f) }
+          @greeting[:place]=[x,y]
+          break
+        end
+      end
       true
     end
 
@@ -131,7 +143,9 @@ module Azure
           sound('Heal Bell')
           say("#{pet.name}回应了你。下一招起手更快。",2)
         end
-      elsif pet.distance(hero)>1.14 || !world.sight?(hero.x,hero.y,pet)
+      elsif @greeting[:place] && pet.at(*@greeting[:place])>0.15
+        steer_to(pet,*@greeting[:place],dt*5.4*speed(pet),0.09)
+      elsif (!@greeting[:place] && pet.distance(hero)>1.14) || !world.sight?(hero.x,hero.y,pet)
         steer_to(pet,hero.x,hero.y,dt*5.4*speed(pet),1.01)
       else
         hero.face(dx,dy);pet.face(-dx,-dy)

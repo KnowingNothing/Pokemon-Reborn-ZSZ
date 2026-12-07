@@ -215,6 +215,7 @@ module Azure
         k[:post]=@canvas.world_point(*mouse)
       end
       k[@click]=true if @click.is_a?(Symbol) || @click.is_a?(Integer)
+      k[:greet]=@canvas.greeting_spacing(game) if k[:greet]
       game.tick(dt,k)
       show_event if game.city? && game.event
       persist if (game.saving || clock>=@next_save) && !@read_only

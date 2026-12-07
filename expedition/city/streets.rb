@@ -125,12 +125,12 @@ module Azure
       x,y=City.origin(z)
       # Keep the HUD clear of the player at the extreme edges. Never reveal
       # the next room in the packed simulation grid.
-      @vx=@vx.clamp(x+W*0.5/@cell,x+w-W*0.5/@cell)
+      @vx=w*@cell<W ? x+w*0.5 : @vx.clamp(x+W*0.5/@cell,x+w-W*0.5/@cell)
       # Allow room below only when the dialogue would cover the cast.
       lo=y+H*@anchor/@cell
       margin=@scene.mode==:dialogue ? [H-472-(y+h-@g.hero.y)*@cell,0].max : 0
       hi=y+h-(H*(1-@anchor)-margin)/@cell
-      @vy=@vy.clamp(lo,hi)
+      @vy=lo<=hi ? @vy.clamp(lo,hi) : y+h*0.5+H*(@anchor-0.5)/@cell unless @wide_field
       box(0,0,W,H,0x111a2a,0)
       put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
     end

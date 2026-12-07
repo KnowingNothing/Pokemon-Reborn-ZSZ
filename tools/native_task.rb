@@ -82,6 +82,10 @@ if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
         measured=sprite.zoom_y*detail['side']/entry['w']/pose[4]
       end
       expected=map_metre*Azure::PIXELS
+      # All Pokémon share a display metre calibrated to Lin Du beside Pikachu.
+      expected*=Azure::Canvas::TRAINER_METRES/0.40 unless human
+      pikachu_height=field_height('pikachu',false,1.0)
+      raise 'Pikachu and the player must stand level' if (pikachu_height-Azure::Canvas::TRAINER_METRES).abs>0.0001
       raise "Field scale changed for #{id}/#{clip} in zone #{@g.zone}" if (measured-expected).abs>expected*0.001
       sprite
     end

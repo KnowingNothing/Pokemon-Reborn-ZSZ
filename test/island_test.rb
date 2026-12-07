@@ -7,6 +7,36 @@ class IslandTest < Minitest::Test
   WORLD=Azure::World.new(ARGV.shift)
   DT=1.0/60
 
+  def test_chibi_field_scale_and_book_pair_share_the_same_pikachu_reference
+    require_relative '../expedition/illustration'
+    view=Azure::Canvas.allocate
+    source={'pikachu'=>{'rise'=>0.4},'eevee'=>{'rise'=>0.3},'arceus'=>{'rise'=>3.2},'onix'=>{'rise'=>4.336}}
+    view.instance_variable_set(:@collection,{'mon'=>source})
+    view.instance_variable_set(:@pokemon_scale,Azure::Canvas::TRAINER_METRES/source['pikachu']['rise'])
+    [37.0,59.0,81.42].each do |lens|
+      h=view.field_height('boy',true,lens)
+      assert_in_delta h,view.field_height('pikachu',false,lens),0.00001
+      assert_in_delta 0.75*h,view.field_height('eevee',false,lens),0.00001
+      assert_in_delta 8*h,view.field_height('arceus',false,lens),0.00001
+      assert_in_delta 4.336/0.4,view.field_height('onix',false,lens)/h,0.00001
+    end
+  end
+
+  def test_large_pokemon_clicks_only_opaque_pixels_of_the_current_cel
+    require_relative '../expedition/canvas'
+    view=Azure::Canvas.allocate
+    rect=Struct.new(:x,:y,:width,:height).new(10,4,5,5)
+    ink=Struct.new(:alpha)
+    bitmap=Object.new
+    bitmap.define_singleton_method(:get_pixel) { |x,y| ink.new(x==12 && y==6 ? 255 : 0) }
+    size=Azure::PIXELS*2
+    sprite=Struct.new(:src_rect,:x,:y,:zoom_x,:zoom_y,:ox,:oy,:bitmap).new(rect,0,0,size,size,0,0,bitmap)
+    view.instance_variable_set(:@buttons,[[:street,0,0,10,10],[:giant,0,0,10,10,sprite]])
+    assert_equal :giant,view.click(5,5)
+    assert_equal :street,view.click(1,1)
+    assert_nil view.click(11,5)
+  end
+
   def test_gaze_leads_the_neck_and_a_windup_interrupts_a_glance
     gaze=Azure::Attention.new(:hero)
     # A view ray ends at the near edge of a visible object.
@@ -193,6 +223,17 @@ class IslandTest < Minitest::Test
     tick(43)
     assert @g.swap('pikachu')
     assert_operator @g.cooldown(1),:>,2.0
+  end
+
+  def test_equal_height_partner_steps_aside_to_greet
+    assert @g.greet_partner(1.75)
+    spot=@g.greeting.fetch(:place)
+    assert @g.world.walk?(*spot)
+    100.times { tick(1); break if @g.greeting && @g.greeting[:contact] }
+    assert @g.greeting[:contact]
+    assert_in_delta 1.75,@g.hero.distance(@g.pet),0.16
+    tick(55)
+    assert_equal 'pikachu',@g.in_sync
   end
 
   def test_partner_greeting_follows_contact_and_has_one_combat_effect

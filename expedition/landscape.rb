@@ -1,3 +1,5 @@
+require_relative 'field_framing'
+
 module Azure
   class Canvas
     # Source rectangles in the unmodified transparent prop sheet, and height
@@ -11,8 +13,8 @@ module Azure
     HEIGHTS=[2.82,3.25,3.04,2.87,1.2,1.08,1.62,2.2,4.18,3.12,4.5,3.54,2.64,1.4,0.97,1.94]
 
     def landscape
-      @cell=(@g.city? ? 41 : 58)*@g.zoom
-      @anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
+      anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
+      fit_field_camera(anchor)
       @now=@g.time
       set_field_light
       x,y=@g.view_x,@g.view_y
@@ -32,7 +34,7 @@ module Azure
         end
       end
       @monsters=@g.near.select do |a|
-        extent=@collection['mon'].fetch(actor_art_id(a)).fetch('reach')*map_metre
+        extent=@collection['mon'].fetch(actor_art_id(a)).fetch('reach')*@pokemon_scale*map_metre
         visible?(sx(a.x),sy(a.y),[extent,@cell*1.2].max)
       end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
@@ -113,9 +115,15 @@ module Azure
         span=body*0.58; tall=body
       else
         entry=@collection['mon'].fetch(id)
-        pose=entry['frames'].fetch(clip.to_s).fetch(dir*Motion::COUNTS.fetch(clip)+frame)
-        width=pose[2]*pose[4]*map_metre
-        tall=pose[3]*pose[4]*map_metre+shadow_lift(id,body)
+        index=dir*Motion::COUNTS.fetch(clip)+frame
+        pose=entry['frames'].fetch(clip.to_s).fetch(index)
+        pixels_per_unit=body/entry.fetch('rise')
+        width=pose[2]*pose[4]*pixels_per_unit
+        tall=pose[3]*pose[4]*pixels_per_unit
+        rest=entry['rect'][dir]
+        left_offset=(pose[0]-rest[0]-rest[2]*0.5)*pixels_per_unit
+        sole=@soles['mon'][id][clip.to_s][index]
+        top_offset=(pose[1]-sole)*pixels_per_unit-shadow_lift(id,body)
         span=width.clamp(@cell*0.50,@cell*3.1)
       end
       selected=(a==@g.focus && !down)
@@ -167,11 +175,20 @@ module Azure
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
       @rendered_head.color=sprite.color if @rendered_head && @now-a.hit<0.15
-      at=v-tall-9
+      at=v+(trainer ? -tall : top_offset)-9
       if !friendly
         if @scene.mode==:play && !down
           hit_w=[48,width+18].max; hit_h=[48,tall+22].max
-          button([:lock,a],u-hit_w/2,v-tall/2-hit_h/2,hit_w,hit_h)
+          if [width,tall].max>@cell*3.5
+            # The page is cropped to the union of several frames. Test the
+            # current cel's alpha on click so empty sky stays walkable.
+            rect=sprite.src_rect
+            left=(sprite.x-sprite.ox*sprite.zoom_x)/PIXELS
+            top=(sprite.y-sprite.oy*sprite.zoom_y)/PIXELS
+            button([:lock,a],left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS,sprite)
+          else
+            button([:lock,a],u+left_offset+(width-hit_w)/2,v+top_offset+(tall-hit_h)/2,hit_w,hit_h)
+          end
         end
         if @g.recruitable(a)
           icon("item267",u,at-12,31,43995)
