@@ -44,18 +44,19 @@ module Azure
       end
       @actors<<@g.ally if @g.ally
     end
-    def citizen(x,y,idx,dir,frame,clip=nil)
+    def citizen(x,y,idx,dir,frame,clip=nil,mark=nil)
       u,v=sx(x),sy(y)
+      @citizen_mark=mark
       walker(format("trchar%03d",idx),dir,frame,u,v,map_metre,depth(y)+2,255,clip)
+    ensure
+      @citizen_mark=nil
     end
     def draw_people
       @people.each do |x,y,a,key|
         n=City::CAST.fetch(a)
         important=key && (@g.current==key || @g.step==key)
         if n[1]
-          d=@g.hero.at(x,y)
-          dx=@g.hero.x-x;dy=@g.hero.y-y
-          face=dx.abs>dy.abs ? (dx<0 ? 1 : 2) : (dy<0 ? 3 : 0)
+          face=0
           clip=nil;frame=0
           if @g.escort && a==:luo
             clip,frame,face=@g.escort.atlas_pose(@g.time)
@@ -68,7 +69,7 @@ module Azure
           elsif @g.battle_key && !key
             next
           end
-          citizen(x,y,n[1],d<3.5 || clip ? face : 0,frame,clip)
+          citizen(x,y,n[1],face,frame,clip)
         end
         next unless @scene.mode==:play && !@g.battle? && key
         if a==:aspect
@@ -238,8 +239,7 @@ module Azure
         if name && !@g.battle_key && @g.pet.id!=name
           walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,map_metre,depth(y))
         elsif a
-          dir=h<3 && @g.hero.y<y ? 3 : 0
-          citizen(x,y,a,dir,0)
+          citizen(x,y,a,0,0)
         elsif special
           col=TYPES[special][1]
           glow=@g.activated?(id) ? 222 : 99+46*Math.sin(@clock*3)
@@ -313,8 +313,8 @@ module Azure
         n=key.to_i
         near=@g.hero.at(x,y)<2.4
         path=(!near && n.even? && @g.world.open?(x+1,y) && @g.world.open?(x-1,y))
-        dir=path ? (Math.cos(t)>0 ? 2 : 1) : (near && @g.hero.y<y ? 3 : 0)
-        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? ((t*0.75)%1.0*Motion::COUNTS[:walk]).floor : 0,path ? :walk : nil)
+        dir=path ? (Math.cos(t)>0 ? 2 : 1) : 0
+        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? ((t*0.75)%1.0*Motion::COUNTS[:walk]).floor : 0,path ? :walk : nil,[x,y])
         if near && @scene.mode==:play && !@g.battle?
           line=if @g.morning? && !@g.abroad?
             ['再抬一块木板，咱们就歇一会儿。','今天起得早，坐到第一班车了。','早上好，调查员。'][n%3]

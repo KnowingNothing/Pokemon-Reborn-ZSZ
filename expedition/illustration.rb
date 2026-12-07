@@ -9,11 +9,15 @@ module Azure
              lunatone solrock magnemite magneton koffing gastly haunter
              zapdos moltres articuno lugia rayquaza yveltal].freeze
     def prepare_illustrations
+      require File.expand_path('face_pose.bundle',__dir__)
       @collection=JSON.parse(File.binread(LIBRARY+'index.json'))
       @soles=JSON.parse(File.binread(LIBRARY+'soles.json'))
       @texture_index=JSON.parse(File.binread(LIBRARY+'textures.json'))
       @texture_pack=File.open(LIBRARY+'textures.pack','rb')
       @drawings={}; @upcoming={}; @art_frame=0; @texture_pixels=0
+      @head_pages={}; @expressions={}
+      @portrait_marks=JSON.parse(File.binread(File.join(__dir__,'portrait_eyes.json')))
+      @portrait_poses={}
       @resident={6=>'dockhand',35=>'student',120=>'passenger',130=>'hiker'}
       City::CAST.each do |key,entry|
         @resident[entry[1]]=art_person(key) if entry[1]
@@ -43,6 +47,8 @@ module Azure
           rgba=Zlib::Inflate.inflate(@texture_pack.pread(bytes,offset))
           bitmap=Bitmap.new(w,h)
           bitmap.raw_data=rgba
+          heads=prepare_face_page(path,rgba,w)
+          @head_pages[bitmap]=heads if heads
         else
           bitmap=Bitmap.new(LIBRARY+path+'.png')
         end
@@ -70,6 +76,7 @@ module Azure
       # scene. Eviction follows actual GPU size, including large legendaries.
       while (@texture_pixels>32*1024*1024 || @drawings.size>100) && @drawings.first[1][1]!=@art_frame
         bitmap=@drawings.shift[1][0]
+        @head_pages.delete(bitmap)
         @texture_pixels-=bitmap.width*bitmap.height
         bitmap.dispose
       end
@@ -85,8 +92,37 @@ module Azure
       put(b,x,y,b.width*scale,b.height*scale,z,nil,tint)
     end
     def photo_person(who)
-      b=art_file('people/'+art_person(who)+'-face')
-      fitted(b,219,682,286,237,MENU+6)
+      id=art_person(who)
+      b=art_file('people/'+id+'-face')
+      age=@clock-@scene.changed_at
+      nod=age<0.72 ? Math.sin(age*Math::PI/0.72)**2 : 0
+      y=682+nod*1.7
+      fitted(b,219,y,286,237,MENU+6)
+      marks=@portrait_marks[id]
+      return unless marks
+      record,state=@portrait_poses[id] ||= [FacePose.portrait(b.raw_data,b.width,b.height,*marks.fetch('eyes')),Attention.new(id)]
+      if @last_ground_frame==@art_frame
+        field=@observers.find { |k,v| k.is_a?(Array) && k[1]==id && v.key }
+        field=[:hero,@observers[:hero]] if id==actor_art_id(@g.hero)
+      end
+      gaze=field && field.last
+      # On location, match the speaker's eyeline. In a cutaway, give the
+      # lead and their scene partner opposite sides of the conversation.
+      tx=gaze && gaze.key ? gaze.eyes_x : ([:lin,:you].include?(who) ? -0.65 : 0.65)
+      ty=gaze && gaze.key ? gaze.eyes_y*0.55 : -0.16
+      state.aim(@clock,tx,(ty+nod*0.20).clamp(-1,1))
+      patch=expression_bitmap(record,state,false,0.24)
+      left,top,w,h=record
+      scale=[286.0/b.width,237.0/b.height].min
+      put(patch,219+(left+w.div(2)-b.width.div(2))*scale,y+(top+h.div(2)-b.height.div(2))*scale,
+          w*scale,h*scale,MENU+7)
+      if marks['lid'] && state.blink>0.015
+        u,v,w,h,left,top,pw,ph=marks['lid']
+        sx=scale*b.width/pw;sy=scale*b.height/ph
+        ink=Motion.ease([state.blink*1.22,1].min)
+        put(file('Expedition/art/eyelids'),219-b.width.div(2)*scale+(left+w.div(2))*sx,
+            y-b.height.div(2)*scale+(top+h.div(2))*sy,w*sx,h*sy,MENU+8,[u,v,w,h],nil,255*ink)
+      end
     end
     # Project heights in metres. Named children's heights are art direction
     # for this cast. All six Lin Du outfits use the same standing reference.
@@ -123,6 +159,7 @@ module Azure
       frame=idle_frame(id) if frame.nil?
       w,h=entry.values_at('w','h')
       return if alpha<=0
+      look=observe_field(id,human,x,y,height/map_metre,dir) if @on_ground && @next_cast
       count=Motion::COUNTS.fetch(clip)
       frame%=count; index=d*count+frame
       if human
@@ -170,19 +207,25 @@ module Azure
         floor_projection(b,entry,local,mirror,mid,foot,height,ax,ay,scale,lift,luma,alpha)
         floor_reflection(b,region,mirror,cx,foot,ay,scale,vertical,lift,alpha)
       end
-      if @g.contours
-        outline=put(body_bitmap,body_x+0.45,body_y+0.70,body_w,body_h,z-1,body_region,0x122435,alpha*0.56)
-        outline.mirror=mirror
+      record=look && @head_pages.fetch(b).fetch(local)
+      if record
+        sprite=draw_human_pose(b,region,record,look,mirror,cx,cy,w,h,scale,vertical,z,alpha,tone)
+      else
+        if @g.contours
+          outline=put(body_bitmap,body_x+0.45,body_y+0.70,body_w,body_h,z-1,body_region,0x122435,alpha*0.56)
+          outline.mirror=mirror
+        end
+        sprite=put(body_bitmap,body_x,body_y,body_w,body_h,z,body_region,nil,alpha)
+        sprite.mirror=mirror
       end
-      sprite=put(body_bitmap,body_x,body_y,body_w,body_h,z,body_region,nil,alpha)
-      sprite.mirror=mirror
       if @on_ground
         sprite.tone.set(*tone,0)
         # These masks contain fabric folds and silhouette normals from the
         # current pose. Flipping the drawing also reverses its light normals.
         right=(@sun.dx<0) != mirror
-        normal=[local*w/2+(right ? b.width/2 : 0),h,w/2,h/2]
-        light=put(b,cx,cy,w*scale,h*vertical,z+1,normal,@sun.key,alpha*@sun.key_strength)
+        cut=record ? (record[1]+record[3]+1)/2 : 0
+        normal=[local*w/2+(right ? b.width/2 : 0),h+cut,w/2,h/2-cut]
+        light=put(b,cx,cy+cut*vertical,w*scale,(h-2*cut)*vertical,z+1,normal,@sun.key,alpha*@sun.key_strength)
         light.mirror=mirror
         # Two soft bands of reflected ground colour along shoes, legs and paws.
         base=foot.round.clamp(1,h); band=[2,(height/vertical*0.13).round].max

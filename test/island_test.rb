@@ -1,11 +1,56 @@
 # Headless regression tests use the exact topology baked into the game.
 require 'minitest/autorun'
 require 'tmpdir'
-%w[catalog world sim journey battle field_light].each { |n| require_relative "../expedition/#{n}" }
+%w[catalog world sim journey battle field_light attention].each { |n| require_relative "../expedition/#{n}" }
 
 class IslandTest < Minitest::Test
   WORLD=Azure::World.new(ARGV.shift)
   DT=1.0/60
+
+  def test_gaze_leads_the_neck_and_a_windup_interrupts_a_glance
+    gaze=Azure::Attention.new(:hero)
+    # A view ray ends at the near edge of a visible object.
+    open_floor=Object.new
+    def open_floor.reach(x,y,dx,dy,length); length; end
+    partner=Azure::Attention::Target.new(:partner,1,0,0.33,4,4,true)
+    self_image=Azure::Attention::Target.new(:hero,0.4,0,1.5,20,4,false)
+    tick=lambda { |frame,cue,subjects| gaze.tick(frame*DT,cue,0,0,1.5,0,subjects,open_floor) }
+    4.times { |i| tick.call(i,0,[partner,self_image]) }
+    assert_equal :partner,gaze.key
+    assert_operator gaze.eyes_x,:>,gaze.head_x+0.28
+    assert_operator gaze.eyes_y,:>,0.5
+    foe=Azure::Attention::Target.new(:windup,-2,0,3.8,19,8,false)
+    5.upto(45) { |i| tick.call(i,1,[partner,foe]) }
+    assert_equal :windup,gaze.key
+    assert_operator gaze.head_x,:<,-0.92
+    assert_operator gaze.head_y,:<,-0.88
+    # The observer never writes to the combat actor or its aim.
+    assert_equal [0,1],@g.hero.forward
+  end
+
+  def test_occluded_and_familiar_landmarks_release_attention
+    floor=Object.new
+    def floor.reach(x,y,dx,dy,length); dx<0 ? 0 : length; end
+    gaze=Azure::Attention.new(:visitor)
+    wall=Azure::Attention::Target.new(:behind_wall,-2,0,1,17,8,false)
+    unseen=Azure::Attention::Target.new(:behind,0,-3,1,10,4,true)
+    box=Azure::Attention::Target.new(:chest,2,0,0.4,8,4,true)
+    targets=[wall,unseen,box]
+    50.times { |i| gaze.tick(i*DT,0,0,0,1.5,0,targets,floor) }
+    assert_equal :chest,gaze.key
+    50.upto(130) { |i| gaze.tick(i*DT,0,0,0,1.5,0,targets,floor) }
+    assert_nil gaze.key
+    131.upto(255) { |i| gaze.tick(i*DT,0,0,0,1.5,0,[],floor) }
+    gaze.tick(4.5,1,0,0,1.5,0,targets,floor)
+    assert_equal :chest,gaze.key
+    closures=300.times.map { |i| gaze.tick(4.5+i*DT,1,0,0,1.5,0,[],floor).blink }
+    assert_operator closures.max,:>,0.8
+    assert_operator closures.count { |v| v>0 },:<,24
+    # A speaker can call from a doorway on a solid tile.
+    caller=Azure::Attention::Target.new(:speaker,-2,0,1.5,15,8,false,true)
+    gaze.tick(10,2,0,0,1.5,0,[caller],floor)
+    assert_equal :speaker,gaze.key
+  end
 
   def test_painted_ground_light_interpolates_and_clamps_at_map_edges
     rgb=[240,0,0, 0,200,0, 0,0,160, 80,40,120]

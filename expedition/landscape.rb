@@ -36,6 +36,7 @@ module Azure
         visible?(sx(a.x),sy(a.y),[extent,@cell*1.2].max)
       end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
+      start_attention
       if @g.city?
         streets
       else
@@ -56,6 +57,8 @@ module Azure
       @g.fx.each { |e| effect(e) }
       @g.city? ? city_weather : weather(@g.zone)
     ensure
+      finish_attention
+      @next_cast=@field_actor=nil
       @actor_feet=nil
       @on_ground=false
     end
@@ -157,11 +160,13 @@ module Azure
         u-=du*recoil;lift+=recoil*0.38
       end
       @actor_feet=[u,v,lift]
+      @field_actor=a; @rendered_head=nil
       v-=lift
       sprite=field_art(id,trainer,dir,frame,u,v,body,dz,down ? 140 : 255,clip)
-      @actor_feet=nil
+      @actor_feet=@field_actor=nil
       sprite.color.set(255,230,210,200) if @now-a.hit<0.15
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
+      @rendered_head.color=sprite.color if @rendered_head && @now-a.hit<0.15
       at=v-tall-9
       if !friendly
         if @scene.mode==:play && !down

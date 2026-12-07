@@ -1,4 +1,5 @@
 require_relative 'field_light'
+require_relative 'field_attention'
 module Azure
   W,H = 1440,864
   # Map positions, mouse targets and UI use design coordinates. Sprites and
@@ -41,6 +42,7 @@ module Azure
       @pool.each(&:dispose)
       [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
+      @expressions.each_value { |entry| entry[0].dispose }
       @texture_pack.close
       @haze.dispose if @haze
       @cirrus.dispose if @cirrus
@@ -96,6 +98,11 @@ module Azure
         art_file(@upcoming.min_by { |_,distance| distance }.first)
       end
       trim_illustrations
+      @expressions.delete_if do |_,entry|
+        next false if @art_frame-entry[3]<=12
+        entry[0].dispose
+        true
+      end
       @chunks.shift.last.dispose while @chunks.size>28
       @areas.shift.last.dispose while @areas.size>5
       @labels.shift.last.dispose while @labels.size>410

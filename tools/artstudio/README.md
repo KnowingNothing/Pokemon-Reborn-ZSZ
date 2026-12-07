@@ -4,6 +4,10 @@
 
 小智、另一条时间线的小智和玩家选择的林渡分别对应不同的图像。
 
+林渡、林舟、许宁和重生市居民共 35 套设定按现代城市旅行、职业和道馆身份选衣。林渡的薄荷色运动上衣、珊瑚色腰包和裙裤贯穿头像、转面、奔跑、蹲下与投掷。林舟保留外录耳机，许宁保留桂花发夹。转面和动作原画使用 ImageGen 编辑，每个角色的服装提示和共用画风保存在 [cast.json](cast.json)，行序见 [tv_sheets.json](tv_sheets.json)。
+
+地图角色的视线用格子坐标和目标眼高计算。敌方起手、交谈和伙伴互动可打断短暂的好奇。移动朝向和招式瞄准保存在战斗模拟里。渲染器用当前动作帧的原色描画虹膜，以颈部为支点转头。大幅对白立绘的眼位登记在 [portrait_eyes.json](../../expedition/portrait_eyes.json)。其中 32 张还有 ImageGen 绘制的闭眼关键姿势，按发际、眉骨与鼻梁对齐，眼周图块收在 [eyelids.png](../../expedition/art/eyelids.png)。
+
 小智、小霞、小刚、小光和莎莉娜的对白采用动画画面抠像。制作时先选角色所在区域，再按动画轮廓保留原帧颜色。部分地图转身也直接取自正片。年代较早的标清动画保留原素材的清晰度。立绘、行走图、对白镜头各自的来源见 [人物设定图](animation.json)、[对白原帧](stills.json) 和 [地图动作选帧](angles.json)。动画和角色归原权利人所有。[电视东京角色设定](https://www.tv-tokyo.co.jp/anime/pocketmonster/chara/) · [《XY&Z》动画角色](https://www.tv-tokyo.co.jp/anime/pokemon_xyz/chara/index.html) · [小学馆集英社制作的神奥特别篇新闻稿](https://prtimes.jp/main/html/rd/p/000000429.000002610.html)
 
 探险模式共使用 113 个宝可梦及形态条目。模型按前、左、右、后四个方向离线渲染，使用分档光照与深色外轮廓。九个动作分别采样待机、走、跑、点攻、贯穿、范围技、受击、回应和闪避。有对应原始动画时采样模型动作，其余由骨骼或局部网格形变生成。地图、对白、伙伴手册的宝可梦使用同一套配色。PULSE 的束缚器和阿爸萨戮德的披巾随形态保留。模型及宝可梦角色归 Nintendo、Creatures、GAME FREAK 等原权利人所有。[模型来源和署名](https://github.com/Pokemon-3D-api/assets/tree/429de1288cea0d43f5b4f56305d2276e94239d65) · [图鉴插画来源](https://github.com/PokeAPI/sprites/tree/d7b009d97244ac1454f6ef44ed808ad5b9f8edab/sprites/pokemon/other/official-artwork)
