@@ -193,10 +193,11 @@ module Azure
     end
     def shadow_lift(id,height)
       return 0.0 unless id=='arceus' || HOVER.include?(id)
-      height*(hover_rest(id)+Math.sin(@now*2.65+id.bytes.sum)*0.023)
+      height*(hover_rest(id)+Math.sin((@now || @clock)*2.65+id.bytes.sum)*0.023)
     end
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
       return if alpha<=0
+      return book_partner(id,dir,x,y,height,z,alpha) if !human && !@on_ground && clip==:idle
       if !human && !@on_ground && @collection['mon'].fetch(id)['standing']
         pic=art_file('icons/'+id)
         return fitted(pic,x,y-height/2,height*pic.width/pic.height,height,z)
@@ -283,17 +284,10 @@ module Azure
     def paired_figures(role,species,x,y,width,height,z)
       id=art_person(role); mon=species.to_s=='copy' ? 'meowth' : species.to_s
       previous=@size_reference; @size_reference=id
-      human=@collection['people'].fetch(id); animal=@collection['mon'].fetch(mon)
+      human=@collection['people'].fetch(id)
       hm=field_height(id,true,1.0); pm=field_height(mon,false,1.0)
       hw=human['rect'][1][2]*hm/human['stand'][1]
-      count=Motion::COUNTS.fetch(:idle)
-      if animal['standing']
-        pw,ph=standing_extent(mon)
-      else
-        poses=animal['frames']['idle'].slice(count,count)
-        pw=poses.map { |p| p[2]*p[4] }.max*pm/animal.fetch('rise')
-        ph=poses.map { |p| p[3]*p[4] }.max*pm/animal.fetch('rise')
-      end
+      pw,ph=standing_extent(mon)
       gap=0.38
       unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
       left=x-(hw+gap+pw)*unit/2

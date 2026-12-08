@@ -134,6 +134,16 @@ module Azure
       [bitmap,height/res,l,t,bw,bh,sl,st,sw,sh]
     end
 
+    def book_partner(id,dir,x,y,height,z,alpha)
+      figure=@mesh_figures[[:book,id]] ||= MeshFigure.new(MeshMotion.new)
+      figure.last=@art_frame
+      yaw=MeshMotion::YAW.fetch(dir)
+      pose=figure.motion.update(@clock,yaw,:idle,(@clock*0.67)%1.0,HOVER.include?(id))
+      bmp,unit,l,t,w,h=mesh_surface(figure,id,id,false,height,yaw,0.0,pose,SUN[:stone])
+      y-=shadow_lift(id,height)
+      put(bmp,x+(l+w/2.0)*unit,y+(t+h/2.0)*unit,w*unit,h*unit,z,[0,0,w,h],nil,alpha)
+    end
+
     def model_preview(id,human,x,y,height,z)
       key=human ? "trainer-#{id}" : id
       figure=@mesh_figures[[:preview,key]] ||= MeshFigure.new(MeshMotion.new(human))

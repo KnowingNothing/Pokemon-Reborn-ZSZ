@@ -17,6 +17,12 @@ forms.each do |id,info|
   rise=info.fetch('height')/10.0
   idle,all=extents.values_at('idle','all').map { |pair| pair.map { |v| v*rise } }
   index['mon'][id]={'rise'=>rise,'reach'=>all.max,'standing'=>idle,'envelope'=>all}
+end
+# The party list uses a calm portrait of each fire-bearing body, even for
+# original gallery members whose imported artwork depicts a battle posture.
+fire=Dir[File.join(gallery,'models','*.ports')].map { |p| File.basename(p,'.ports') }
+(forms.keys+fire).uniq.each do |id|
+  base=File.join(gallery,'models',id)
   raw,w,_,_,_,_,bw,bh=AzureFieldMesh.draw(base,[1,0,1.0],[0.40,0.29,0.0,152,0.5,0.24,0,0,0,1.7])
   rows=bh.times.map { |y| "\0"+raw.byteslice(y*w*4,bw*4) }.join
   png="\x89PNG\r\n\x1a\n".b+chunk('IHDR',[bw,bh,8,6,0,0,0].pack('NNCCCCC'))+chunk('IDAT',Zlib.deflate(rows))+chunk('IEND','')
