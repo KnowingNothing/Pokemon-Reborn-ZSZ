@@ -27,6 +27,25 @@ function loosePose(v,b,s,p,id) {
   v.x+=h*(p.pain*.047+side*rim*(p.flare*.09+p.aim*.035))*head;
   v.y+=h*p.flare*.09*rim*head;
 }
+// Keep the familiar tall ears while giving the chibi trainer a visibly larger
+// face. Move the cheek, mouth, eye and ear skins together in every action.
+function chibiPikachu(pos,parts){
+  let cx=0,cy=0,cz=0,count=0;
+  for(let i=0;i<parts.length;i++){
+    if(parts[i].skull<.72)continue;
+    cx+=pos[3*i];cy+=pos[3*i+1];cz+=pos[3*i+2];count++;
+  }
+  if(!count)throw Error('Pikachu facial rig is missing');
+  cx/=count;cy/=count;cz/=count;
+  for(let i=0;i<parts.length;i++){
+    const {skull,soft:ear}=parts[i],w=smooth(0,.88,skull+ear);
+    if(!w)continue;
+    const j=3*i,trim=.105*(1-.50*ear);
+    pos[j]-=(pos[j]-cx)*trim*w;
+    pos[j+1]+=(.046+.027*ear-(pos[j+1]-cy)*trim)*w;
+    pos[j+2]-=(pos[j+2]-cz)*trim*w;
+  }
+}
 // Bend the long flying body along two tangent arcs. Arc length is
 // preserved down the spine and the second arc brings the muzzle forward.
 function skySerpent(pos){
@@ -169,6 +188,7 @@ window.exportFieldMesh=async function(id,dex,counts,anatomy){
   const bind=[];root.traverse(b=>{if(b.isBone)bind.push([b,b.position.clone(),b.quaternion.clone(),b.scale.clone()]);});
   const reset=()=>{mixer.stopAllAction();for(const [b,p,q,s] of bind){b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s);}};
   const reports={},extents={idle:[0,0],all:[0,0]};
+  let standingPika,soleHeight;
   for(const kind of clipNames){
     const clip=native[kind],loop=['idle','walk','run'].includes(kind),n=counts[kind];
     reset();if(clip)mixer.clipAction(clip).reset().play();
@@ -213,6 +233,22 @@ window.exportFieldMesh=async function(id,dex,counts,anatomy){
         const dx=midX-T.MathUtils.clamp(midX,-.15,.15),dz=midZ-T.MathUtils.clamp(midZ,-.22,.22);
         const dy=low-T.MathUtils.clamp(low,-.025,p.stride?.062:.10);
         for(let j=0;j<positions.length;j+=3){positions[j]-=dx;positions[j+1]-=dy;positions[j+2]-=dz;}
+      }
+      if(id==='pikachu'){
+        chibiPikachu(positions,parts);
+        if(kind==='idle'){
+          if(!standingPika){
+            standingPika=positions.slice();
+            soleHeight=Math.max(...standingPika.filter((_,i)=>i%3===1));
+          }else{
+            // Register the soles after retargeting the face and ears. Fade
+            // above the ankle so cheek breathing cannot pull a paw along.
+            for(let j=0;j<positions.length;j+=3){
+              const w=smooth(.115,.23,standingPika[j+1]/soleHeight);
+              for(let k=0;k<3;k++)positions[j+k]=standingPika[j+k]+w*(positions[j+k]-standingPika[j+k]);
+            }
+          }
+        }
       }
       if(id==='rayquaza')skySerpent(positions);
       if(kind==='idle' && frame===0 && anatomy.skullBox){

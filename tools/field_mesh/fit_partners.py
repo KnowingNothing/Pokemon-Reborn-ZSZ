@@ -10,13 +10,26 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 TRAINER = 1.70
-YAW = np.arange(16)*math.tau/16
-CAMERA = np.array([np.array([[math.cos(a), 0, math.sin(a)],
-                             [-math.sin(a)*math.sin(.42), -math.cos(.42), math.cos(a)*math.sin(.42)]])
-                   for a in YAW])
-# Camera tilts humans less steeply than four-legged companions.
-HUMAN_CAMERA = CAMERA.copy()
-HUMAN_CAMERA[:, 1] = [[-math.sin(a)*math.sin(.18), -math.cos(.18), math.cos(a)*math.sin(.18)] for a in YAW]
+def cameras(yaws, tilt):
+    return np.array([[[math.cos(a), 0, math.sin(a)],
+                      [-math.sin(a)*math.sin(tilt), -math.cos(tilt), math.cos(a)*math.sin(tilt)]]
+                     for a in np.arange(yaws)*math.tau/yaws])
+
+
+def roll(angle):
+    c,s=math.cos(angle),math.sin(angle)
+    return np.array([[c,-s,0],[s,c,0],[0,0,1]])
+
+
+CAMERA=cameras(16,.42)
+# Both bodies can face different ways. Cover the finest side view of the
+# human head while it turns and nods, and the companion's full turning bank.
+SKULL_VIEWS=np.concatenate([CAMERA @ roll(a) for a in [-.13,0,.13]])
+HUMAN_VIEWS=[]
+for bank in [-.06,0,.06]:
+    for nod in [-.14,0,.14]:
+        c,s=math.cos(nod),math.sin(nod)
+        HUMAN_VIEWS.extend(cameras(48,.18) @ roll(bank) @ np.array([[1,0,0],[0,c,-s],[0,s,c]]))
 DTYPE = [('uv','<f4',2),('tint','u1',4),('tag','<u4')]
 
 
@@ -97,7 +110,7 @@ def calibrate(models, output):
         name=path.stem[len('trainer-'):]
         attr,_,xyz=mesh(path)
         head=xyz[0,attr['tint'][:,3]>242].astype(float)/2048
-        references[name]=spans(head,HUMAN_CAMERA)*heights.get(name,TRAINER)
+        references[name]=spans(head,HUMAN_VIEWS).min(axis=0)*heights.get(name,TRAINER)
     result={}
     model_output=output/'models'
     model_output.mkdir(parents=True,exist_ok=True)
@@ -117,14 +130,15 @@ def calibrate(models, output):
                 if head.sum()<12: raise ValueError(f'{name}: empty skull box')
             else:
                 head=body
-        skull=spans(pose[head])
+        skull=spans(pose[head],SKULL_VIEWS).max(axis=0)
         fits={}
         if basis=='companion_height':
             # A long ear, fin or tail owns its own skin when measuring the skull.
-            # Compare exactly the same yaw on the two bodies, including actions.
+            # Use the largest projected skull across actions independently of
+            # the lead's narrowest view. A camera turn never rescales the pair.
             for sample in xyz[1:,head].astype(float)/2048:
-                skull=np.maximum(skull,spans(sample))
-            fits={who:round(min(1.0,float(np.min(ref*.98/np.maximum(skull*scale,.001)))),7)
+                skull=np.maximum(skull,spans(sample,SKULL_VIEWS).max(axis=0))
+            fits={who:round(min(1.0,float(np.min(ref*.975/np.maximum(skull*scale,.001)))),7)
                   for who,ref in references.items()}
         ext=json.loads((models/(name+'.json')).read_text())['extents']['all']
         idle_w=shape[:,0].max()*scale; idle_h=shape[:,1].max()*scale

@@ -64,6 +64,40 @@ def inspect(base, idle_frames):
             'moving_vertices': int(np.count_nonzero(changed)), 'material_vertices': counts}
 
 
+def check_independent_headings(gallery, sizes, clips):
+    from fit_partners import mesh, roll
+    from math import sin, cos, tau
+    models=gallery/'models'
+    heights=json.loads((gallery.parent/'cast_heights.json').read_text())
+
+    def dimensions(points, tilt, banks):
+        spans=[]
+        for angle in np.arange(13)*tau/13+.092:
+            camera=np.array([[cos(angle),0,sin(angle)],[-sin(angle)*sin(tilt),-cos(tilt),cos(angle)*sin(tilt)]])
+            for bank in banks:
+                spans.append(np.ptp(points @ (camera @ roll(bank)).T,axis=-2))
+        return np.array(spans)
+
+    references={}
+    for path in models.glob('trainer-*.mesh'):
+        name=path.stem[len('trainer-'):]
+        attr,_,xyz=mesh(path)
+        skull=xyz[0,attr['tint'][:,3]>242].astype(float)/2048
+        references[name]=dimensions(skull,.18,[-.047,.037]).min(axis=0)*heights.get(name,1.70)
+
+    frames=np.cumsum([0,*clips.values()])[:-1]+np.array(list(clips.values()))//2
+    for name,row in sizes.items():
+        if not row['head_fit']: continue
+        attr,_,xyz=mesh(models/(name+'.mesh'))
+        skull=((attr['tag']>>28)&1)>0
+        points=xyz[frames][:,skull].astype(float)/2048
+        if points.shape[1]<12: raise ValueError(f'{name}: no measured skull')
+        widest=dimensions(points,.42,[-.119,.107]).max(axis=(0,1))*row['unit']
+        for human,ref in references.items():
+            if np.any(widest*row['head_fit'][human]>ref):
+                raise ValueError(f'{name}: head exceeds independently facing {human}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('expedition', type=Path)
@@ -71,7 +105,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     gallery = args.expedition/'gallery'
     roster = json.loads((gallery/'index.json').read_text())['mon']
-    idle = json.loads((args.expedition/'mesh_clips.json').read_text())['idle']
+    clips = json.loads((args.expedition/'mesh_clips.json').read_text())
+    idle = clips['idle']
     result = {name: inspect(gallery/'models'/name, idle) for name in sorted(roster)}
     sizes = json.loads((gallery/'stature.json').read_text())
     if set(sizes)!=set(roster): raise ValueError('Stature roster differs from the installed models')
@@ -79,6 +114,7 @@ if __name__ == '__main__':
         fits = row['head_fit']
         if fits and (max(fits.values()) > 1 or min(fits.values()) <= 0 or row['head_ratio']*fits['boy'] > .981):
             raise ValueError(f'{name}: head larger than the field reference')
+    check_independent_headings(gallery,sizes,clips)
     if args.report:
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n')
-    print(f"{len(result)} subjects, {sum(item['grounded'] for item in result.values())} planted idle poses, all material masks passed")
+    print(f"{len(result)} subjects, {sum(item['grounded'] for item in result.values())} planted idle poses, material masks and independent head limits passed")
