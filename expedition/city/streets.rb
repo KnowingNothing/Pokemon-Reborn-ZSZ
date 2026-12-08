@@ -35,7 +35,7 @@ module Azure
           dx,dy=[[1.7,-0.44],[-1.68,-0.35],[3.43,-0.53]][j]
           dx=-3.51 if key==:park && j==2
           u,v=@g.world.nearest(x+dx,y+dy)
-          @people<<[u,v,other,nil]
+          @people<<[u,v,other,nil] if u
         end
       end
       if @g.escort
@@ -69,7 +69,8 @@ module Azure
           elsif @g.battle_key && !key
             next
           end
-          citizen(x,y,n[1],face,frame,clip)
+          xy=@g.world.nearest(x,y)
+          citizen(*xy,n[1],face,frame,clip) if xy
         end
         next unless @scene.mode==:play && !@g.battle? && key
         if a==:aspect
@@ -133,6 +134,15 @@ module Azure
       @vy=@vy.clamp(lo,[hi,lo].max)
       box(0,0,W,H,0x111a2a,0)
       put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
+      street_houses
+      @facades ||= JSON.parse(File.binread('Expedition/streets/front/index.json'))
+      scale=City.scale(z).to_f
+      (@facades[z.to_s] || []).each do |id,base,l,t,pw,ph|
+        u=sx(x+(l+pw/2)/scale); v=sy(y+(t+ph/2)/scale)
+        sw=pw*@cell/scale; sh=ph*@cell/scale
+        next if u+sw/2<0 || u-sw/2>W || v+sh/2<0 || v-sh/2>H
+        put(file('Expedition/streets/front/'+id),u,v,sw,sh,depth(y+base/scale)+5)
+      end
     end
     def streets
       return story_field if @scene.reel?
@@ -361,3 +371,5 @@ module Azure
     end
   end
 end
+
+require_relative 'house_view'

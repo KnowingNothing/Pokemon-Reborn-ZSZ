@@ -16,6 +16,9 @@ module Azure
         panel((W-width)/2,y,width,52,INK,EDGE)
         label(W/2,y+26,text,20,WHITE,:center)
       end
+      if (home=@g.nearest_home)
+        pill(25,H-201,285,'O','进入'+home.title,:home_door,GOLD)
+      end
       prompt=@g.station unless @g.battle?
       if prompt
         box_prompt(:use,"F",@g.instruction(prompt))
@@ -139,6 +142,11 @@ module Azure
       pill(W-424,H-170,142,"TAB","换伙伴",:swap)
       pill(W-275,H-170,139,"T",@g.auto ? "自动出招" : "手动出招",:auto,@g.auto ? AQUA : WHITE)
       pill(W-129,H-170,105,"R","召回",:recall)
+      if @g.attuned
+        bond=@g.attuned=='greninja_ash'
+        text=@g.pet.form ? @g.pet.name : bond ? '牵绊待命' : '超级进化'
+        pill(W-586,H-170,152,bond ? '◆' : 'U',text,:transform,GOLD)
+      end
       move_buttons
     end
     def move_buttons
@@ -159,7 +167,7 @@ module Azure
           bar(x+12,y+90,104,3,1-cd/CD[slot],col)
         end
         tag(x+99,y+28,["J","K","L"][slot],UI+5,line,28)
-        label(x+64,y+72,MOVES[type][slot][1],19,WHITE,:center,UI+8,true)
+        label(x+64,y+72,@g.move_for(@g.pet,slot)[1],19,WHITE,:center,UI+8,true)
       end
     end
   end

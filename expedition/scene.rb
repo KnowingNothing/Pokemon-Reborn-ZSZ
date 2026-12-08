@@ -1,14 +1,14 @@
 module Azure
   class Scene
-    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit,:model_yaw
+    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit,:model_yaw,:subject
 
     def initialize
       @world=World.new('Expedition/land/island.json')
       @power=MOVES.values.flatten(1).each_with_object({}) do |(key,_),out|
-        out[key]=$cache.moves.fetch(key).basedamage
+        data=$cache.moves[key]; out[key]=data.basedamage if data
       end
       @slots={}
-      setup_slot(:island, Game, @world, 'AzureIsland.json')
+      setup_slot(:island, City::IslandRun, @world, 'AzureIsland.json')
       grid=City::Grid.new('Expedition/streets/city.json')
       setup_slot(:city, City::Run, grid, 'RebornAtlas.json','RebornCity.json')
       setup_slot(:city_b, City::Run, City::Grid.new('Expedition/streets/city.json'), 'RebornAtlas-B.json','RebornCity-B.json')
@@ -74,7 +74,7 @@ module Azure
       @click=nil
       if mouse[0]>=0 && Input.trigger?(Input::MOUSELEFT)
         @click=@canvas.click(*mouse)
-        @click=[:walk,@canvas.world_point(*mouse)] if !@click && mode==:play && game.city?
+        @click=[:walk,@canvas.world_point(*mouse)] if !@click && mode==:play && (game.city? || game.house)
       end
     end
     def tap(key); Input.triggerex?(key); end
@@ -152,8 +152,35 @@ module Azure
           game.avatar=(game.avatar+1)%AVATARS.size
           @outfit=true
         end
-        chosen=SPECIES.keys[index]
+        page=tap(:PAGEDOWN) || @click==:page_next ? 1 : tap(:PAGEUP) || @click==:page_prev ? -1 : 0
+        @index=((index/30+page)%((game.roster.size+29)/30))*30 if page!=0
+        chosen=game.roster.keys[index]
+        if (tap(:F) || @click==:develop) && game.bag.key?(chosen) && !game.evolution_options(chosen).empty?
+          @subject=chosen
+          return menu(:evolution)
+        end
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
+      when :resident
+        @index=(index+dx)%2
+        picked=@click.is_a?(Array) && @click.first==:preserve
+        if back
+          game.finish_room_words
+          resume
+        elsif enter || tap(:F) || @click==:advance || picked
+          game.finish_room_words(picked ? @click.last : index==0)
+          resume
+        end
+      when :evolution
+        return menu(:party,game.roster.keys.index(subject)) if back
+        options=game.evolution_options(subject)
+        @index=(index+dy)%options.size
+        @index=@click.last if @click.is_a?(Array) && @click.first==:method
+        option=options.fetch(index)
+        if (enter || @click==:confirm) && game.develop(subject,option)
+          persist
+          return resume if option[0]==:evolve && game.pet.id==option[1]
+          return menu(:party,game.roster.keys.index(option[0]==:evolve ? option[1] : subject))
+        end
       when :globe
         globe_input(dt,back,enter)
       when :map
@@ -188,6 +215,15 @@ module Azure
       persist
     end
     def play(dt)
+      if game.house
+        return menu(:pause) if tap(:ESCAPE)
+        field_input(dt)
+        return menu(:resident) if game.room_text
+        return
+      end
+      if (tap(:O) || @click==:home_door || (tap(:F) && !game.station)) && (home=game.nearest_home)
+        game.enter_house(home);persist;return
+      end
       return chapter_play(dt) if reel?
       return shelf if game.city? && (tap(:C) || @click==:shelf)
       return menu(:journal,game.abroad? ? 0 : game.task) if game.city? && (tap(:N) || @click==:journal)
@@ -205,7 +241,7 @@ module Azure
       elsif tap(:M) || @click==:map
         return menu(:map,game.pin || game.zone)
       end
-      return menu(:party,SPECIES.keys.index(game.pet.id)) if tap(:P) || @click==:party
+      return menu(:party,game.roster.keys.index(game.pet.id)) if tap(:P) || @click==:party
       field_input(dt)
     end
     def field_input(dt)
@@ -214,7 +250,7 @@ module Azure
       game.lock(@click.last) if @click.is_a?(Array) && @click.first==:lock
       k={walk:[axis(:A,:D),axis(:W,:S)], steer:[axis(:LEFT,:RIGHT),axis(:UP,:DOWN)],
          run:held(:LSHIFT) || held(:RSHIFT), swap:tap(:TAB), dodge:tap(:SPACE),
-         use:tap(:F), greet:tap(:Y), auto:tap(:T), heal:tap(:Q), throw:tap(:E), recall:tap(:R),
+         use:tap(:F), transform:tap(:U), greet:tap(:Y), auto:tap(:T), heal:tap(:Q), throw:tap(:E), recall:tap(:R),
          0=>held(:J),1=>held(:K),2=>held(:L)}
       if Input.trigger?(Input::MOUSERIGHT) && mouse[0]>=0
         k[:post]=@canvas.world_point(*mouse)

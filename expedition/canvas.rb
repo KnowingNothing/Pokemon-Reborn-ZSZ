@@ -20,8 +20,8 @@ module Azure
     RED=0xff7059
     UI=70_000
     MENU=80_000
-    GLYPHS=(TYPES.keys+%i[disc glow ring field target spark arrow alarm lane arc streak gust petal
-                            gem compass feather shade trainer pin heart shine]).each_with_index.to_h
+    GLYPHS=(%i[electric grass fire water normal dark psychic ice rock]+%i[disc glow ring field target spark arrow alarm lane arc streak gust petal
+                            gem compass feather shade trainer pin heart shine]).each_with_index.to_h.merge(fairy:29)
     attr_reader :buttons
 
     def initialize
@@ -45,6 +45,7 @@ module Azure
       [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
       @expressions.each_value { |entry| entry[0].dispose }
+      @architecture.each_value { |e| e[0].dispose } if @architecture
       trim_field_meshes(true)
       @texture_pack.close
       @haze.dispose if @haze
@@ -78,14 +79,16 @@ module Azure
       else
         landscape
         if scene.mode==:play
-          scene.reel? ? story_hud : hud
+          @g.house ? home_hud : (scene.reel? ? story_hud : hud)
         else
-          box(0,0,W,H,INK,MENU,208)
+          box(0,0,W,H,INK,MENU,scene.mode==:resident ? 67 : 208)
           case scene.mode
           when :journal,:log then journal
           when :map then @g.city? ? city_map : chart
           when :conch then shell
           when :party then team
+          when :evolution then evolution_panel
+          when :resident then resident_words
           when :pause then pause
           end
         end
@@ -95,6 +98,7 @@ module Azure
         label(W/2,113,scene.error,22,WHITE,:center,MENU+301)
       end
       (@next...@pool.size).each { |i| @pool[i].visible=false }
+      @architecture.shift.last[0].dispose while @architecture && @architecture.size>48
       trim_field_meshes
       trim_illustrations
       @expressions.delete_if do |_,entry|

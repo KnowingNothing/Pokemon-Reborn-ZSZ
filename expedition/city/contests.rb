@@ -76,6 +76,7 @@ module Azure
         end
       end
       def settle(won)
+        pet.form=pet.aqua_until=nil;@form_used=false
         clear_actions
         key=battle_key
         @battle_key=@ally=@locked=@focus=@surge=nil

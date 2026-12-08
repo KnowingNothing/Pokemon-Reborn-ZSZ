@@ -93,7 +93,7 @@ function textureSheet(materials){
   });
   return {png:canvas.toDataURL('image/png').split(',')[1],table:new Uint8Array(table)};
 }
-window.exportFieldMesh=async function(id,dex,counts){
+window.exportFieldMesh=async function(id,dex,counts,anatomy){
   const asset=await loader.loadAsync('/mesh/'+dex+'.glb'),root=asset.scene,anims=asset.animations;
   const find=(...words)=>words.map(x=>anims.find(a=>x.test(a.name))).find(Boolean);
   const idle=find(/battle.?wait/i,/defaultwait/i,/idle/i,/stand/i),neutral=idle||(id==='pikachu'?anims[0]:null);
@@ -121,9 +121,12 @@ window.exportFieldMesh=async function(id,dex,counts){
     });
   }
   const indices=new Uint32Array(indexList),fixed=new ArrayBuffer(vertices*16),attributes=new DataView(fixed);
-  const uv=new T.Vector2();
+  const uv=new T.Vector2(),rest=new Float32Array(vertices*3),parts=[],surfaceCounts={};
   for(const {m,mat,mi,start,count} of items){
     const a=m.geometry.attributes;mat.map?.updateMatrix();
+    const source=asset.parser.associations.get(mat)?.materials;
+    const weights=partMap(m,source,start,count,anatomy,rest,base,size);
+    for(const w of weights)parts.push(w);
     for(let i=0;i<count;i++){
       const at=(start+i)*16;
       if(a.uv){uv.fromBufferAttribute(a.uv,i);if(mat.map)uv.applyMatrix3(mat.map.matrix);}else uv.set(.5,.5);
@@ -132,17 +135,23 @@ window.exportFieldMesh=async function(id,dex,counts){
       if(mat.vertexColors&&a.color){fieldTint.r*=a.color.getX(i);fieldTint.g*=a.color.getY(i);fieldTint.b*=a.color.getZ(i);}
       fieldTint.convertLinearToSRGB();
       for(const [k,c] of [fieldTint.r,fieldTint.g,fieldTint.b,mat.opacity??1].entries())attributes.setUint8(at+8+k,Math.round(T.MathUtils.clamp(c,0,1)*255));
-      attributes.setUint32(at+12,mi,true);
+      const w=weights[i];
+      attributes.setUint32(at+12,mi|(w.fx<<16)|(Math.round(255*w.weight)<<20),true);
+      if(w.fx)surfaceCounts[w.fx]=(surfaceCounts[w.fx]||0)+1;
     }
   }
+  fireSources(parts,rest,id);
+  parts.forEach((p,i)=>{
+    if(p.emitter)attributes.setUint32(i*16+12,attributes.getUint32(i*16+12,true)|(p.emitter<<28),true);
+  });
   const gait=skeleton(root,id),secondary=secondaryRig(root,id);
   const native={idle,walk:find(/walk/i,/locomotion/i),run:find(/run/i),strike:find(/buturi/i,/fight_b/i,/attack01/i),
     beam:find(/tokusyu/i,/fight_d/i,/impactrueno/i),burst:find(/roar/i,/fight_d/i),hurt:find(/damage/i,/hitreact/i),greet:find(/glad/i,/happy/i)};
-  const height=await window.referenceHeight(id),positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3);
+  const height=(await window.referenceHeight(id))||size.y,positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3);
   let rootJoint=null;root.traverse(b=>{if(!rootJoint&&b.isBone&&/^(hips|waist)(_|$)/i.test(b.name))rootJoint=b;});
   const bind=[];root.traverse(b=>{if(b.isBone)bind.push([b,b.position.clone(),b.quaternion.clone(),b.scale.clone()]);});
   const reset=()=>{mixer.stopAllAction();for(const [b,p,q,s] of bind){b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s);}};
-  const reports={};
+  const reports={},extents={idle:[0,0],all:[0,0]};
   for(const kind of clipNames){
     const clip=native[kind],loop=['idle','walk','run'].includes(kind),n=counts[kind];
     reset();if(clip)mixer.clipAction(clip).reset().play();
@@ -164,21 +173,34 @@ window.exportFieldMesh=async function(id,dex,counts){
           if(!item.deco && !clip && (!m.isSkinnedMesh||gait.joints<5))loosePose(fieldV,base,size,p,id);
           if(!item.deco && clip && p.stride){fieldV.x-=travel.x*t;fieldV.z-=travel.z*t;}
           let j=(start+i)*3;
+          const planted=kind==='idle' && anatomy.grounded;
+          if(planted)plantedPose(fieldV,rest,j,parts[start+i],size,t,anatomy.tissue);
           positions[j]=(fieldV.x-center.x)/height;
-          positions[j+1]=(fieldV.y-base.min.y)/height+(!clip ? p.lift*.54+(kind==='idle'?.004*p.breath:0):0);
+          positions[j+1]=(fieldV.y-base.min.y)/height+(!clip && !planted ? p.lift*.54:0);
           positions[j+2]=(fieldV.z-center.z)/height;
+          if(kind==='idle' && !anatomy.grounded && anatomy.tissue==='rigid'){
+            const phase=t*Math.PI*2;
+            const roll=.038*Math.sin(phase),x=positions[j],y=positions[j+1]-.43;
+            positions[j]=x*Math.cos(roll)-y*Math.sin(roll);
+            positions[j+1]=.43+x*Math.sin(roll)+y*Math.cos(roll)+.026*Math.sin(phase+.82);
+          }
         }
       }
       // RGSS owns travel, lunge and floor height. Imported battle clips often
       // contain a second root leap (Thunder Shock almost a full body height).
       // Keep the joint performance while registering the feet at the map mark.
-      if(clip){
+      if(clip && !(kind==='idle' && anatomy.grounded)){
         let low=Infinity,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
         for(let j=0;j<positions.length;j+=3){low=Math.min(low,positions[j+1]);minX=Math.min(minX,positions[j]);maxX=Math.max(maxX,positions[j]);minZ=Math.min(minZ,positions[j+2]);maxZ=Math.max(maxZ,positions[j+2]);}
         const midX=(minX+maxX)*.5,midZ=(minZ+maxZ)*.5;
         const dx=midX-T.MathUtils.clamp(midX,-.15,.15),dz=midZ-T.MathUtils.clamp(midZ,-.22,.22);
         const dy=low-T.MathUtils.clamp(low,-.025,p.stride?.062:.10);
         for(let j=0;j<positions.length;j+=3){positions[j]-=dx;positions[j+1]-=dy;positions[j+2]-=dz;}
+      }
+      let radius=0,top=0;
+      for(let j=0;j<positions.length;j+=3){radius=Math.max(radius,Math.hypot(positions[j],positions[j+2]));top=Math.max(top,positions[j+1]+.41*Math.abs(positions[j+2]));}
+      for(const scope of kind==='idle'?['idle','all']:['all']){
+        extents[scope][0]=Math.max(extents[scope][0],radius*2);extents[scope][1]=Math.max(extents[scope][1],top);
       }
       normals.fill(0);
       for(let k=0;k<indices.length;k+=3){
@@ -206,5 +228,5 @@ window.exportFieldMesh=async function(id,dex,counts){
   const dispose=new Set();for(const {m,mat} of items){dispose.add(m.geometry);dispose.add(mat);if(mat.map)dispose.add(mat.map);}
   mixer.uncacheRoot(root);for(const obj of dispose)obj.dispose();
   return {vertices,indices:indices.length,materials:materials.length,fixed:encode64(new Uint8Array(fixed)),
-    faces:encode64(indices),table:encode64(atlas.table),texture:atlas.png,actions:reports};
+    faces:encode64(indices),table:encode64(atlas.table),texture:atlas.png,actions:reports,extents,anatomy:{...anatomy,surfaceCounts}};
 };

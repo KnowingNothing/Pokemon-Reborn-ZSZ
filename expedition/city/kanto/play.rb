@@ -3,8 +3,8 @@ require_relative 'memory'
 module Azure
   module City
     class Guest < Actor
-      def name; Stories::MON.fetch(id)[0]; end
-      def type; Stories::MON.fetch(id)[1]; end
+      def name; (Stories::MON[id] || SPECIES.fetch(id))[0]; end
+      def type; (Stories::MON[id] || SPECIES.fetch(id))[1]; end
     end
 
     # Same collision, independently controlled actors, item and move clocks
@@ -15,6 +15,9 @@ module Azure
         @script=Stories::ALL.fetch(key)
         raise '还缺一段证词' unless parent.missing(script).empty?
         @owner=parent
+        @street_grid=parent.world;@doors={}
+        @visits=parent.album.fetch('houses',{}).fetch(key,{}).dup
+        @local_houses={}
         @record={}
         Game.instance_method(:initialize).bind(self).call(parent.world,power)
         @music,@contours,@avatar=parent.music,parent.contours,parent.avatar
@@ -24,9 +27,31 @@ module Azure
         @n,@pick,@known=pending ? pending.values_at('act','pick','known') : [0,0,parent.testimony]
         @entry_pet=(pending && pending['pet']) || parent.pet.id
         enter(pending)
+        if pending && pending['inside']
+          data=pending['inside']
+          home=street_addresses.find { |h| h.id==data['id'] }
+          enter_house(home,data['xy']) if home
+        end
       end
       def cue; script.cues.fetch(n); end
       def waypoint; cue.spot; end
+      # Some episodes use the same meadow for a different region or era.
+      # Keep the physical doorway, with testimony from that episode alone.
+      def street_addresses
+        base=STREETS.fetch(zone,[])
+        return base if base.empty?
+        @local_houses[[zone,cue.place]] ||= base.map do |h|
+          next h if zone==19 && cue.place.include?('真新镇')
+          room=h.dup
+          room.title=cue.place.split('·').first.strip+' · '+(zone==19 ? '林间驿舍' : h.title)
+          if zone==19
+            room.resident='守驿人'
+            room.clue='一本受潮的交班簿，两个不同的笔迹都写下了同一个铃声。'
+            room.account='那天第一个避雨的人替后来者擦干了凳子。最后一个离开的人回头摇了铃，我们才知道整条路已经平安。'
+          end
+          room
+        end
+      end
       def role; cue.role; end
       def guest
         case cue.pet
@@ -94,6 +119,11 @@ module Azure
           'act'=>n,'pick'=>pick,'known'=>known,'page'=>page,'xy'=>[hero.x,hero.y],
           'spoken'=>!event.nil?,'fighting'=>!!battle_key,'pet'=>@entry_pet
         } unless finished
+        if !finished && house
+          owner.pending[script.key]['xy']=@threshold
+          owner.pending[script.key]['inside']={'id'=>house.id,'xy'=>[hero.x,hero.y]}
+        end
+        (owner.album['houses']||={})[script.key]=visits.dup unless visits.empty?
         owner.snapshot
       end
       def speak
@@ -128,7 +158,7 @@ module Azure
           enter
         end
       end
-      def station; !event && !battle_key && waypoint && hero.at(*waypoint)<=1.62; end
+      def station; return super if house; !event && !battle_key && waypoint && hero.at(*waypoint)<=1.62; end
       def discover; end
       def capture; end
       def recruitable?(_a); false; end
@@ -174,6 +204,7 @@ module Azure
       end
       def fight
         ids=pattern=='blue' ? ['pidgeot','alakazam','rhydon']+Stories::RIVALS.fetch(pick).split('+') : pattern.split(',')
+        together if pet.distance(hero)>4.4 || !world.sight?(hero.x,hero.y,pet)
         @rounds=ids
         @battle_key=:reel
         @walking=@wanted=nil
@@ -208,6 +239,7 @@ module Azure
         end
       end
       def tick(dt,k={})
+        return room_tick(dt,k) if house
         return if event || finished
         @walking=nil if (k[:walk] && k[:walk]!=[0,0]) || k[:dodge]
         if k[:follow_gap] && kind=='cast' && station

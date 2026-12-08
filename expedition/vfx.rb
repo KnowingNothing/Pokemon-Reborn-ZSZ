@@ -1,5 +1,12 @@
+require_relative 'move_animation'
 module Azure
   class Canvas
+    MEDIA={fire:'fire',water:'ring',grass:'leaf',petal:'petal',ice:'shard',rock:'stone',psychic:'psychic',dark:'dark',gust:'wind',arc:'electric'}.freeze
+    def medium(key,x,y,w,h,z,phase,alpha,angle=0)
+      return if alpha<=0 || w<=0 || h<=0
+      frame=(phase*32).floor%32
+      put(file('Expedition/art/media/'+key),x,y,w,h,z,[frame%8*128,frame/8*128,128,128],nil,alpha,angle)
+    end
     def field(p)
       x,y=sx(p[:x]),sy(p[:y])
       r=p[:rad]*@cell
@@ -21,15 +28,18 @@ module Azure
         d=[36,r*0.42].min
         case type
         when :electric
-          mark(:arc,u,v,d*1.7,d,color,740,a*255,rot*137)
-          mark(:arc,u,v,d*1.61,d*0.68,WHITE,741,a*231,rot*137)
+          medium('electric',u,v,d*1.8,d,740,@clock*1.7+i*0.23,a*255,rot*137)
         when :water
-          mark(:ring,u,v,d*(1+age),d*0.6*(1+age),0xe3fdff,740,236*a)
+          medium('ring',u,v,d*(1+age),d*0.62*(1+age),740,@clock*0.87+i*0.13,246*a)
         when :fire
-          mark(type,u,v-10*age,d,d*(0.93+age),0xff5918,740,a*255)
-          mark(type,u,v-8*age,d*0.7,d*(0.8+age),0xffdf64,741,a*227,0,true)
+          medium('smoke',u+4*age,v-d*(0.45+age),d*(1+age),d*1.30,739,@clock*0.55+i*0.17,a*72)
+          medium('fire',u,v-d*0.44,d*1.17,d*(1.12+age*0.5),740,@clock*1.4+i*0.23,a*255)
         else
-          mark(type,u,v-14*age,d,d,color,740,a*235,(type==:ice ? age*59 : 0),true)
+          if MEDIA[type]
+            medium(MEDIA[type],u,v-14*age,d,d,740,@clock*0.72+i*0.19,a*235,age*39)
+          else
+            mark(type,u,v-14*age,d,d,color,740,a*235,age*39,true)
+          end
         end
       end
       # A shrinking inner ring is the remaining lifetime, the outer rim stays
@@ -43,6 +53,7 @@ module Azure
       u,v=sx(a[:x]),sy(a[:y])
       w=a[:rad]*2*@cell
       color=0xfc4535
+      move_animation(a,((t-0.54)/0.46).clamp(0.0,1.0)) if a[:caster] && t>0.54
       if a[:slot]==1
         x,y=sx(a[:ox]),sy(a[:oy]); d=a[:len]*@cell
         angle=degrees(a[:ux],a[:uy])
@@ -71,6 +82,11 @@ module Azure
           mark(:spark,u+Math.cos(i*4.2)*d*0.5,v-@cell*(t*1.56+i%3*0.24),
                24,40,e[:color],44004,a)
         end
+      when :steam
+        5.times do |i|
+          medium('steam',u+Math.sin(i*6.7+t*3)*@cell*0.32,v-@cell*(0.2+t+i*0.08),
+                 @cell*(0.38+t),@cell*(0.7+t),44005,@clock*0.8+i*0.27,a*0.67)
+        end
       when :reunion
         cy=v-0.65*@cell+Math.sin(t*13)*10
         fade=[1,t*6,(1-t)*6].min*255
@@ -90,11 +106,19 @@ module Azure
       when :charge
         g=e[:area]; body=e[:source];x=sx(body.x);y=sy(body.y)-actor_height(body)*0.57
         z=depth(body.y)+88
+        move_animation(g,((t-0.18)/0.82).clamp(0.0,1.0)) if t>0.18
         4.times do |i|
           angle=i*Math::PI/2+1.6*t
           rad=@cell*(0.18+(1-t)*0.69)
           mark(:spark,x+Math.cos(angle)*rad,y+Math.sin(angle)*rad,12+9*t,17+10*t,e[:color],z,210,angle*57,true)
         end
+      when :metamorphosis
+        12.times do |i|
+          angle=i*Math::PI/6+t*5; rad=@cell*(0.3+Math.sin(t*Math::PI)*0.8)
+          mark(i.odd? ? :gem : :spark,u+Math.cos(angle)*rad,v-@cell*(0.45+t)+Math.sin(angle)*rad*0.48,
+               13+10*Math.sin(t*Math::PI),22,e[:color],44020,a,-angle*57,true)
+        end
+        label(u,v-@cell*1.95,e[:name],22,WHITE,:center,44024,true,true,a)
       when :bond
         3.times do |i|
           age=(t-i*0.12).clamp(0.0,1.0)
@@ -132,55 +156,10 @@ module Azure
 
     def attack_fx(e,t)
       g=e[:area]; type=g[:type]; color=e[:color]
-      body=field_height(g[:caster],at:[g[:ox],g[:oy]])
-      cast_y=body*0.53+shadow_lift(g[:caster],body)
-      u,v=sx(g[:x]),sy(g[:y])-[cast_y,@cell*0.36].min
-      x,y=sx(g[:ox]),sy(g[:oy])-cast_y
-      dx=u-x; dy=v-y
-      len=[4.0,Math.hypot(dx,dy)].max
-      angle=degrees(dx,dy)
-      r=g[:rad]*@cell
-      a=255*(1-t**1.4)
-      z=depth([g[:oy],g[:y]].max)+55
-      name=MOVES.fetch(type).fetch(g[:slot]).last
-      label(x,y-@cell*(1.14+0.27*t),name,19,WHITE,:center,44012,true,true,[255,a*1.9].min)
-      if g[:slot]==2
-        ring=(0.43+1.4*t)*r
-        mark(:ring,u,v,ring*2,ring*1.08,color,z+5,a,0,true)
-      end
-      if type==:electric
-        2.times do |i|
-          src=g[:slot]==2 && i==0
-          mx=src ? u : x+dx*0.5
-          my=src ? v-180 : y+dy*0.5
-          rot=src ? -90 : angle+i*180
-          beam=src ? 360 : len
-          w=(74+23*Math.cos(t*42+i))*(1-t*0.68)
-          mark(:glow,mx,my,beam*1.25,w*1.35,color,z,a*0.36,rot,true)
-          mark(:arc,mx,my,beam,w,color,z+1,a,rot)
-          mark(:arc,mx,my,beam,w*0.50,WHITE,z+3,a,rot,true)
-        end
-      else
-        along=[1,t*3].min
-        length=along*len
-        mark(:glow,x+dx*along/2,y+dy*along/2,length*1.3,r*1.2,color,z,a*0.44,angle,true)
-        mark(:streak,x+dx*along/2,y+dy*along/2,length,r*2.1,color,z+2,a,angle)
-        if g[:slot]==1
-          mark(:streak,x+dx*along/2,y+dy*along/2,length,r,WHITE,z+3,a,angle,true)
-        end
-        mark(type,x+dx*along,y+dy*along,58,64,color,z+5,a)
-      end
-      mark(:glow,u,v,r*1.98,r*1.98,color,z+6,a*0.46,0,true)
-      mark(:spark,u,v,54,69,WHITE,z+9,a*0.77,t*130,true)
-      spread=r*(0.36+t*1.3)
-      mark(:gust,u,v,spread*2,spread*2,color,z+8,a,t*190,true)
-      12.times do |i|
-        phi=i*2.4
-        rad=spread*(0.65+i%4*0.18)
-        kind=i%3==0 ? type : :streak
-        mark(kind,u+rad*Math.cos(phi),v+rad*Math.sin(phi),23,23,
-             i.odd? ? color : WHITE,z+7,a,-phi*57.3,i.odd?)
-      end
+      move_animation(g,t,true)
+      move=g[:move] || MOVES.fetch(type)[g[:slot]][0]
+      name=MOVE_NAMES.fetch(move)
+      label(sx(g[:ox]),sy(g[:oy])-@cell*(1.28+0.3*t),name,19,WHITE,:center,44012,true,true,255*(1-t))
     end
   end
 end

@@ -4,9 +4,51 @@ module Azure
       # Story changes clear the narrow past the greenhouse. There is always
       # a longer path through the lower square.
       ROOTS=[418,428].flat_map { |u| [190,200,210].map { |v| City.position(3,u,v) } }
+      Position=Struct.new(:x,:y)
+      def walk?(x,y)
+        z=zone(x,y)
+        return false unless @packed_surfaces && @packed_surfaces.key?(z.to_s)
+        @surface_pixels ||= {}
+        pixels=@surface_pixels[z] ||= Zlib.inflate(Base64.decode64(@packed_surfaces.fetch(z.to_s)))
+        if @roots_closed && z==3 && ROOTS.include?([x.round,y.round])
+          return false
+        end
+        ox,oy=City.origin(z); scale=City.scale(z)
+        Surface.foot?(pixels,(x-ox)*scale,(y-oy)*scale)
+      end
+      def reach(x,y,dx,dy,length)
+        z=zone(x,y)
+        return 0.0 unless @packed_surfaces.key?(z.to_s)
+        @surface_pixels ||= {}
+        mask=@surface_pixels[z] ||= Zlib.inflate(Base64.decode64(@packed_surfaces.fetch(z.to_s)))
+        ox,oy=City.origin(z); cell=City.scale(z)
+        steps=(length*cell).ceil
+        return length if steps==0
+        (1..steps).each do |i|
+          d=length*i/steps; u=x+d*dx; v=y+d*dy
+          px=((u-ox)*cell).round; py=((v-oy)*cell).round
+          return length*(i-1)/steps if !px.between?(0,719) || !py.between?(0,479) ||
+            mask.getbyte(py*720+px)!=1 || (@roots_closed && z==3 && ROOTS.include?([u.round,v.round]))
+        end
+        length
+      end
+      def passable_edge?(x,y,u,v)
+        @edges ||= {}
+        a=x+y*width;b=u+v*width;key=[a,b].min*width*height+[a,b].max
+        return @edges[key] if @edges.key?(key)
+        @edges[key]=(0..10).all? do |i|
+          t=i/10.0
+          # Steering can stop a fraction of a cell off a navigation waypoint.
+          # Reserve one painted pixel on each side of the planned segment.
+          px=x+(u-x)*t;py=y+(v-y)*t
+          walk?(px,py) && walk?(px+0.1*(v-y),py+0.1*(x-u)) && walk?(px-0.1*(v-y),py-0.1*(x-u))
+        end
+      end
       def repair(record)
         @roots ||= ROOTS.select { |x,y| open?(x,y) }
         @roots.each { |x,y| @solid[y][x]=record.key?('uplink') ? '0' : '1' }
+        @edges=nil
+        @roots_closed=!record.key?('uplink')
         @floor_spaces=nil
         @goal=nil
       end
@@ -26,6 +68,7 @@ module Azure
             dirs.each do |delta|
               j=k+delta
               next unless !@next[j] && open?(j%width,j/width)
+              next unless passable_edge?(k%width,k/width,j%width,j/width)
               @next[j]=k;queue<<j
             end
           end
@@ -40,11 +83,23 @@ module Azure
         end
         out
       end
+      # A blocked direct pursuit sometimes has to increase its distance from
+      # the target to get around a rail. Use the same graph as click-to-walk.
+      def detour(x,y,tx,ty)
+        return super if zone(x,y)>=19
+        root=nav_anchor(x,y);goal=nav_anchor(tx,ty)
+        return super unless root && goal
+        toward=trail(Position.new(*root),goal,1).first
+        return toward if toward && walk_segment?(x,y,*toward)
+        Math.hypot(x-root[0],y-root[1])>0.04 ? root : super
+      end
       def nearest(x,y)
+        z=zone(x,y)
+        return unless @packed_surfaces.key?(z.to_s)
         return [x,y] if walk?(x,y)
         cells=[]
-        (y.round-4..y.round+4).each do |v|
-          (x.round-4..x.round+4).each { |u| cells<<[u,v] if open?(u,v) }
+        (y.round-6..y.round+6).each do |v|
+          (x.round-6..x.round+6).each { |u| cells<<[u,v] if zone(u,v)==z && open?(u,v) }
         end
         cells.min_by { |u,v| (x-u)**2+(y-v)**2 }
       end
@@ -81,6 +136,11 @@ module Azure
         read_album(state)
         world.repair(@record)
         state=load_map(state)
+        if state && !world.walk?(state['x'],state['y'])
+          z=world.zone(state['x'],state['y'])
+          xy=world.nearest(state['x'],state['y']) || LOC[z] if z.between?(0,LOC.size-1)
+          state=state.merge('x'=>xy[0],'y'=>xy[1]) if xy
+        end
         super(world,power,state)
         clear_marker if marker && (!world.open?(*marker) || City.area(*marker)!=pin)
         survey
@@ -192,7 +252,7 @@ module Azure
         when :clinic then @potions+=3
         when :depot then @balls+=3
         when :hall
-          required_ids.each { |id| @bag[id] ||= max_hp(id) }
+          required_ids.each { |id| @bag[id]=max_hp(id) unless Evolution.starter_present?(id,@bag,training['evolved']) }
           @swap_at=0; swap(SPECIES.keys[pick]); supply
         when :breaker,:relay
           track(0)
@@ -271,3 +331,5 @@ end
 require_relative 'travel'
 require_relative 'ports'
 require_relative 'kanto/play'
+
+require_relative 'houses'

@@ -127,6 +127,7 @@ module Azure
     end
 
     def land(i)
+      pet.form=pet.aqua_until=nil; @form_used=false
       clear_actions
       hero.x,hero.y=world.places.fetch(i).map(&:to_f)
       hero.dir=0
@@ -149,6 +150,7 @@ module Azure
     end
 
     def award(w)
+      train_battle
       old=level
       @xp += w.trial ? 112 : 24
       if level>old
@@ -217,6 +219,7 @@ module Azure
       emit(:ball,hero.x,hero.y,0.88,to:[w.x,w.y],id:w.id,dir:w.dir,heading:w.heading)
       w.down=time; w.hp=0; w.cast=w.aggro=nil
       recruit(w.id)
+      train(w.id)['sex']=(w.home[0]+w.home[1]).round.even? ? 'male' : 'female' if w.id=='ralts'
       say("#{w.name}加入了探险队！打开伙伴手册 P 可以上阵。")
       true
     end

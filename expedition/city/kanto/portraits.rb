@@ -110,6 +110,9 @@ module Azure
       button(:pause,W-253,8,225,49)
     end
     def story_hud
+      if (home=@g.nearest_home)
+        pill(25,H-201,330,'O','进入'+home.title,:home_door,GOLD)
+      end
       g=@g
       z=UI
       x=sy(g.hero.y)<280 && sx(g.hero.x)<473 ? 490 : 24

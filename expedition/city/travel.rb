@@ -1,8 +1,7 @@
 module Azure
   module City
-    class Run
-      attr_reader :marker,:paths,:entered,:mapped,:walking
-      attr_accessor :guided
+    module PointWalking
+      attr_reader :walking
       def approach(id,xy)
         if walk_to(*xy)
           @wanted=[id,xy]
@@ -11,9 +10,14 @@ module Azure
       def walk_to(x,y)
         @wanted=@walking=nil
         return false if battle? || event
-        p=world.nearest(x.round,y.round)
+        dest=world.nearest(x,y)
+        return false unless dest && world.zone(*dest)==zone
+        return !!(@walking=[dest]) if clear_walk?(hero.x,hero.y,*dest)
+        p=world.nav_anchor(*dest)
         return false unless p && world.zone(*p)==zone
-        cells=[[hero.x.round,hero.y.round]]+world.trail(hero,p,400)
+        root=world.nav_anchor(hero.x,hero.y)
+        return false unless root
+        cells=[root]+world.trail(Grid::Position.new(*root),p,400)
         return false if cells.last!=p
         @walking=[]
         x,y=hero.x,hero.y
@@ -21,10 +25,14 @@ module Azure
         until cells.empty?
           n=[cells.length-1,12].min
           n-=1 while n>0 && !clear_walk?(x,y,*cells[n])
+          unless clear_walk?(x,y,*cells[n])
+            @walking=nil;return false
+          end
           x,y=cells[n]
           @walking<<[x,y]
           cells.shift(n+1)
         end
+        @walking<<dest if dest!=p && clear_walk?(*p,*dest)
         true
       end
       def advance_trainer(dt,dx,dy,run)
@@ -38,6 +46,12 @@ module Azure
         @walking=nil if walking.empty? || (length>0.01 && moved<0.0001)
         moved
       end
+    end
+
+    class Run
+      include PointWalking
+      attr_reader :marker,:paths,:entered,:mapped
+      attr_accessor :guided
       def load_map(state)
         @guided=false
         @paths={}
@@ -155,6 +169,7 @@ module Azure
         @mooring=nil if to<17
         clear_marker if (abroad? != (to>=17)) && pin && pin!=to
         x,y=GATES[to].fetch(zone)
+        pet.form=pet.aqua_until=nil;@form_used=false
         # Crossing to a neighbour is walking. No supply or health reset.
         @wild.each { |w| reset_wild(w) if w.aggro }
         @ground.clear;@fx.clear;@focus=nil
@@ -183,7 +198,8 @@ module Azure
       end
       def move_party(x,y)
         @wanted=@walking=nil
-        hero.x,hero.y=x.to_f,y.to_f
+        spot=world.nearest(x,y) || LOC.fetch(world.zone(x,y))
+        hero.x,hero.y=spot.map(&:to_f)
         together;reset_camera;refresh
       end
       def discover

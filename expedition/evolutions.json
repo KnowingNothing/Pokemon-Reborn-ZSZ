@@ -1,0 +1,35 @@
+{
+  "species": {
+    "raichu":["雷丘","electric"], "ivysaur":["妙蛙草","grass"], "venusaur":["妙蛙花","grass"],
+    "quilava":["火岩鼠","fire"], "typhlosion":["火暴兽","fire"], "marshtomp":["沼跃鱼","water"], "swampert":["巨沼怪","water"],
+    "jolteon":["雷伊布","electric"], "flareon":["火伊布","fire"], "espeon":["太阳伊布","psychic"], "umbreon":["月亮伊布","dark"], "sylveon":["仙子伊布","fairy"],
+    "luxio":["勒克猫","electric"], "luxray":["伦琴猫","electric"], "flaaffy":["茸茸羊","electric"], "ampharos":["电龙","electric"],
+    "kirlia":["奇鲁莉安","psychic"], "gardevoir":["沙奈朵","psychic"], "gallade":["艾路雷朵","psychic"],
+    "ninetales":["九尾","fire"], "arcanine":["风速狗","fire"], "houndoom":["黑鲁加","dark"],
+    "graveler":["隆隆石","rock"], "golem":["隆隆岩","rock"], "beartic":["冻原熊","ice"], "weavile":["玛狃拉","dark"],
+    "galvantula":["电蜘蛛","electric"], "kadabra":["勇基拉","psychic"], "alakazam":["胡地","psychic"],
+    "lombre":["莲帽小童","water"], "ludicolo":["乐天河童","water"], "zoroark":["索罗亚克","dark"],
+    "froakie":["呱呱泡蛙","water"], "frogadier":["呱头蛙","water"], "greninja":["甲贺忍蛙","water"],
+    "pawmi":["布拨","electric"], "pawmo":["布土拨","electric"], "pawmot":["巴布土拨","electric"]
+  },
+  "routes": {
+    "pikachu":[["raichu","雷之石"]], "bulbasaur":[["ivysaur",16]], "ivysaur":[["venusaur",32]],
+    "cyndaquil":[["quilava",14]], "quilava":[["typhlosion",36]], "mudkip":[["marshtomp",16]], "marshtomp":[["swampert",36]],
+    "eevee":[["vaporeon","水之石"],["jolteon","雷之石"],["flareon","火之石"],["leafeon","叶之石"],["glaceon","冰之石"],["espeon","dayfriend"],["umbreon","nightfriend"],["sylveon","fairyfriend"]],
+    "shinx":[["luxio",15]], "luxio":[["luxray",30]], "mareep":[["flaaffy",15]], "flaaffy":[["ampharos",30]],
+    "ralts":[["kirlia",20]], "kirlia":[["gardevoir",30],["gallade","觉醒之石"]],
+    "vulpix":[["ninetales","火之石"]], "growlithe":[["arcanine","火之石"]], "houndour":[["houndoom",24]],
+    "geodude":[["graveler",25]], "graveler":[["golem","联系绳"]], "cubchoo":[["beartic",37]],
+    "sneasel":[["weavile","nightclaw"]], "joltik":[["galvantula",36]], "abra":[["kadabra",16]], "kadabra":[["alakazam","联系绳"]],
+    "lotad":[["lombre",14]], "lombre":[["ludicolo","水之石"]], "zorua":[["zoroark",30]],
+    "froakie":[["frogadier",16]], "frogadier":[["greninja",36]], "pawmi":[["pawmo",18]], "pawmo":[["pawmot","walklevel"]]
+  },
+  "battle": {
+    "raichu":[["raichu_x","超级雷丘 X"],["raichu_y","超级雷丘 Y"]],
+    "lucario":[["lucario_mega","超级路卡利欧"],["lucario_z","超级路卡利欧 Z"]],
+    "greninja":[["greninja_ash","小智版甲贺忍蛙"],["greninja_mega","超级甲贺忍蛙"]],
+    "venusaur":[["venusaur_mega","超级妙蛙花"]], "swampert":[["swampert_mega","超级巨沼怪"]],
+    "ampharos":[["ampharos_mega","超级电龙"]], "gardevoir":[["gardevoir_mega","超级沙奈朵"]], "gallade":[["gallade_mega","超级艾路雷朵"]],
+    "houndoom":[["houndoom_mega","超级黑鲁加"]], "alakazam":[["alakazam_mega","超级胡地"]], "absol":[["absol_mega","超级阿勃梭鲁"]], "latias":[["latias_mega","超级拉帝亚斯"]]
+  }
+}

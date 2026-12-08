@@ -475,3 +475,5 @@ class CityTest
 end
 
 require_relative 'kanto_test'
+
+require_relative 'homes_test'

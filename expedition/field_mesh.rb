@@ -107,6 +107,11 @@ module Azure
         view.concat([turn,nod,1-@collection['people'][id]['head'],look ? look.eyes_x : 0.0,
                      look ? look.eyes_y : 0.0,look ? look.blink : 0.0])
       end
+      view<<(@clock || 0.0)
+      unless human
+        left=@field_actor && @field_actor.aqua_until ? @field_actor.aqua_until-@now : 0
+        view<<left.clamp(0.0,1.0)
+      end
       data,w,h,res,l,t,bw,bh,sl,st,sw,sh=AzureFieldMesh.draw(LIBRARY+'models/'+key,poses,view)
       if !bitmap || bitmap.width!=w || bitmap.height!=h
         bitmap.dispose if bitmap

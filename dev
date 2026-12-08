@@ -210,7 +210,7 @@ def build(command, all_data=False, debug=False, probe=False):
             call('/usr/bin/clang', '-bundle', '-framework', 'Cocoa', TOOLS / 'window_close.m',
                  '-o', stage / 'window_close.bundle')
             save = stage / 'profile/RebornAtlas.json'
-            for mode in ('title','dialogue','play','map','globe','reel'):
+            for mode in ('title','dialogue','play','map','globe','reel','house','resident'):
                 report = engine_task(app,'close-'+mode)
                 if Path(report['profile']).resolve() != stage/'profile' or report['mode'] != mode:
                     raise ValueError('关闭窗口测试目录或场景不符。')
@@ -221,6 +221,10 @@ def build(command, all_data=False, debug=False, probe=False):
                     state=read(save)
                     if (mode=='dialogue' and state['story']['page']!=1) or (mode in ('play','map','globe') and state['avatar']!=2):
                         raise ValueError('关闭时进度没有写入。')
+                    if mode in ('house','resident'):
+                        door='home-0-309-433'
+                        if state.get('inside',{}).get('id')!=door or state.get('homes',{}).get(door)!=(1 if mode=='resident' else 0):
+                            raise ValueError('关闭窗口后没有保存室内位置或调查进度。')
                     if mode=='reel' and state['stories']['pending']['call']['page']!=1:
                         raise ValueError('关闭窗口时列传没有保存到当前页。')
                     save.unlink() # isolated temporary profile

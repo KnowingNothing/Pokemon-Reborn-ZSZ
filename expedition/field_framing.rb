@@ -8,6 +8,7 @@ module Azure
       sanctuary: [3.6,3.0,8.6,6.9]
     }.freeze
     def space_for_zone
+      return :room if @g.house
       return :outdoors unless @g.city?
       case @g.zone
       when 8,12,13,14,23,25 then :room
@@ -57,23 +58,23 @@ module Azure
       cell=(@g.city? ? 41.0 : 58.0)*zoom
       metre=(@g.city? ? 53.0 : 59.0)*zoom
       cue=@g.n if @scene.reel?
-      change=!@framed_game.equal?(@g) || @framed_zone!=@g.zone || @framed_cue!=cue
+      change=!@framed_game.equal?(@g.world) || @framed_zone!=@g.zone || @framed_cue!=cue
       scenery=change ? [] : (@large_scenery || [])
       @large_scenery=[]
-      @framed_game=@g; @framed_zone=@g.zone; @framed_cue=cue
+      @framed_game=@g.world; @framed_zone=@g.zone; @framed_cue=cue
       hero=@g.hero; pet=@g.pet; subjects=[[pet.field_species,pet.x,pet.y]]
       @g.near.each { |a| subjects<<[a.field_species,a.x,a.y] unless a.down }
       if @g.city? && (ally=@g.ally)
         subjects<<[ally.field_species,ally.x,ally.y]
       end
       subjects.concat(scenery)
-      if @scene.reel?
+      if @scene.reel? && !@g.house
         npc=@g.local_npc
         if !@g.battle_key && @g.waypoint && @collection['mon'].key?(npc.to_s) && (npc.to_s!=pet.id || @g.script.key=='1998')
           x,y,_,placement=story_mark(npc,*@g.waypoint)
           subjects<<[npc.to_s,x,y,field_fit(npc.to_s,x,y,placement)]
         end
-      elsif @g.city? && @g.zone==18
+      elsif @g.city? && !@g.house && @g.zone==18
         x,y=altar_mark
         subjects<<['arceus',x,y,field_fit('arceus',x,y,:altar)]
       end
@@ -122,6 +123,7 @@ module Azure
       @field_envelopes[id] ||= begin
         entry=@collection['mon'].fetch(id)
         # Keep the same camera through a step, a turn or the apex of a move.
+        return @field_envelopes[id]=entry['envelope'].map { |v| v*@pokemon_scale } if entry['envelope']
         wide=high=0.0
         entry.fetch('frames').each_value do |poses|
           poses.each { |_,_,w,h,unit| wide=[wide,w*unit].max; high=[high,h*unit].max }

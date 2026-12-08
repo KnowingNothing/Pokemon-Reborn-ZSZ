@@ -23,7 +23,7 @@ typedef struct {
     uint32_t count,n,shadow;
     float yawC,yawS,tiltC,tiltS,bankC,bankS,density,left,top,width,height,sunX,sunY;
     uint32_t first[8]; float weight[8];
-    uint32_t trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink;
+    uint32_t trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink,clock; uint32_t emitters; float waterRing,plume[72];
 } View;
 typedef struct {int16_t x,y,z,normal;} Pose;
 typedef struct {float l,t,r,b;} Bounds;
@@ -45,8 +45,8 @@ typedef struct {int left,top,width,height;} Crop;
 @end
 static id<MTLDevice> device;
 static id<MTLCommandQueue> queue;
-static id<MTLRenderPipelineState> pipeline;
-static id<MTLDepthStencilState> depth;
+static id<MTLRenderPipelineState> pipeline,mediaPipeline;
+static id<MTLDepthStencilState> depth,mediaDepth;
 static NSCache<NSString *,FieldModel *> *models;
 static NSCache<NSNumber *,FieldTarget *> *targets;
 static NSUInteger samples;
@@ -62,12 +62,18 @@ static VALUE start(VALUE self,VALUE source) {
         NSString *shader=[NSString stringWithUTF8String:rb_string_value_cstr(&source)];
         id<MTLLibrary> lib=[device newLibraryWithSource:shader options:nil error:&error];check(lib!=nil,error.localizedDescription);
         MTLRenderPipelineDescriptor *d=[MTLRenderPipelineDescriptor new];
-        samples=[device supportsTextureSampleCount:4]?4:1;d.sampleCount=samples;
+        samples=[device supportsTextureSampleCount:4]?4:1;d.rasterSampleCount=samples;
         d.vertexFunction=[lib newFunctionWithName:@"poseVertex"];d.fragmentFunction=[lib newFunctionWithName:@"surfaceColor"];
         d.colorAttachments[0].pixelFormat=MTLPixelFormatRGBA8Unorm;d.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
         pipeline=[device newRenderPipelineStateWithDescriptor:d error:&error];check(pipeline!=nil,error.localizedDescription);
+        d.vertexFunction=[lib newFunctionWithName:@"volumeQuad"]; d.fragmentFunction=[lib newFunctionWithName:@"burningGas"];
+        MTLRenderPipelineColorAttachmentDescriptor *color=d.colorAttachments[0];color.blendingEnabled=YES;
+        color.sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;color.destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
+        color.sourceAlphaBlendFactor=MTLBlendFactorOne;color.destinationAlphaBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
+        mediaPipeline=[device newRenderPipelineStateWithDescriptor:d error:&error];check(mediaPipeline!=nil,error.localizedDescription);
         MTLDepthStencilDescriptor *ds=[MTLDepthStencilDescriptor new];ds.depthWriteEnabled=YES;ds.depthCompareFunction=MTLCompareFunctionLessEqual;
         depth=[device newDepthStencilStateWithDescriptor:ds];
+        ds.depthWriteEnabled=NO;mediaDepth=[device newDepthStencilStateWithDescriptor:ds];
         models=[NSCache new];models.totalCostLimit=192*1024*1024;
         targets=[NSCache new];targets.totalCostLimit=96*1024*1024;
         return rb_int2inum(1);
@@ -128,7 +134,12 @@ static void viewport(id<MTLRenderCommandEncoder> e,FieldModel *m,View v,Crop c,i
     [e setViewport:(MTLViewport){0,y,c.width,c.height,0,1}];
     [e setScissorRect:(MTLScissorRect){0,(NSUInteger)y,(NSUInteger)c.width,(NSUInteger)c.height}];
     [e setVertexBytes:&v length:sizeof(v) atIndex:2];[e setFragmentBytes:&v length:sizeof(v) atIndex:2];
+    [e setRenderPipelineState:pipeline];[e setDepthStencilState:depth];
     [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:m.indices indexType:MTLIndexTypeUInt32 indexBuffer:m.data indexBufferOffset:m.faces];
+    if(!v.shadow && (v.emitters || v.waterRing>0)){
+        [e setRenderPipelineState:mediaPipeline];[e setDepthStencilState:mediaDepth];
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    }
 }
 static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
     @autoreleasepool {
@@ -149,6 +160,13 @@ static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
         v.yawC=cosf(a[0]);v.yawS=sinf(a[0]);v.tiltC=cosf(a[1]);v.tiltS=sinf(a[1]);v.bankC=cosf(a[2]);v.bankS=sinf(a[2]);
         float desired=a[3];check(desired>0 && desired<12000,@"Invalid figure scale");v.sunX=a[4];v.sunY=a[5];
         v.trainer=rb_num2int(rb_ary_entry(args,8));
+        // Missing optional animation clock is nil in both packaged MRI and system Ruby.
+        VALUE clock=rb_ary_entry(args,v.trainer?15:9);
+        if(clock!=(VALUE)8)v.clock=rb_num2dbl(clock);
+        VALUE ring=rb_ary_entry(args,10);
+        if(!v.trainer && ring!=(VALUE)8)v.waterRing=rb_num2dbl(ring);
+        float sources[9][6];
+        for(int j=0;j<9;j++)for(int k=0;k<3;k++){sources[j][k]=INFINITY;sources[j][k+3]=-INFINITY;}
         const unsigned char *fixed=(const unsigned char *)m.data.contents+256;
         if(v.trainer){
             float head=rb_num2dbl(rb_ary_entry(args,9)),nod=rb_num2dbl(rb_ary_entry(args,10));
@@ -166,10 +184,38 @@ static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
                 float nx=x*v.headC+nz*v.headS;nz=-x*v.headS+nz*v.headC;
                 x+=w*(nx-x);y+=w*(ny-dy);z+=w*(nz-z);
             }
+            unsigned tag;memcpy(&tag,fixed+i*16+12,4);
+            if(!v.trainer && ((tag>>16)&15)==1){
+                unsigned group=tag>>28;
+                if(group<9){
+                    float *bounds=sources[group],pos[3]={x,y,z};
+                    for(int k=0;k<3;k++){bounds[k]=fminf(bounds[k],pos[k]);bounds[k+3]=fmaxf(bounds[k+3],pos[k]);}
+                }
+            }
             float bx=v.bankC*x-v.bankS*y,by=v.bankS*x+v.bankC*y;
             float xx=bx*v.yawC+z*v.yawS,zz=-bx*v.yawS+z*v.yawC;
             include(&body,xx,zz*v.tiltS-by*v.tiltC);include(&ground,xx+v.sunX*by,zz*v.tiltS+v.sunY*by);
+            unsigned kind=(fixed[i*16+14]&15);
+            if(!v.trainer && (kind==1||kind==2||kind==5||kind==7)){
+                float margin=.075,sy=zz*v.tiltS-by*v.tiltC;
+                include(&body,xx-margin,sy-margin);include(&body,xx+margin,sy+margin);
+                float gx=xx+v.sunX*by,gy=zz*v.tiltS+v.sunY*by;
+                include(&ground,gx-margin,gy-margin);include(&ground,gx+margin,gy+margin);
+            }
         }
+        for(int j=0;j<9;j++){
+            float *p=sources[j];if(!isfinite(p[0]))continue;
+            float *out=v.plume+8*v.emitters++;
+            float wide=fmaxf(p[3]-p[0],p[5]-p[2]);
+            float high=fmaxf(p[4]-p[1],wide*.48f);
+            out[0]=(p[0]+p[3])*.5f;out[2]=(p[2]+p[5])*.5f;out[1]=p[1]+high*.54f;
+            out[3]=fmaxf((p[3]-p[0])*.60f,wide*.28f+.012f);
+            out[4]=high*.70f+.018f;out[5]=fmaxf((p[5]-p[2])*.60f,wide*.28f+.012f);
+            float cx=out[0]*v.yawC+out[2]*v.yawS,cz=-out[0]*v.yawS+out[2]*v.yawC;
+            float cy=cz*v.tiltS-out[1]*v.tiltC,r=fmaxf(out[3],out[5])*1.5f,h=r*v.tiltS+out[4]+.03f;
+            include(&body,cx-r,cy-h);include(&body,cx+r,cy+h);
+        }
+        if(v.waterRing>0.){include(&body,-.89f,-1.18f);include(&body,.89f,.44f);}
         float span=fmaxf(fmaxf(body.r-body.l,body.b-body.t),fmaxf(ground.r-ground.l,ground.b-ground.t)*.5);
         v.density=fminf(desired,1600/fmaxf(span,.001));float scale=v.density;
         Crop b=crop(body,scale),s=crop(ground,scale*.5);int needW=MAX(b.width,s.width),needH=b.height+2+s.height;
@@ -195,6 +241,13 @@ static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
         [blit copyFromTexture:t.resolved sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0) sourceSize:MTLSizeMake(w,h,1)
                      toBuffer:t.pixels destinationOffset:0 destinationBytesPerRow:w*4 destinationBytesPerImage:w*h*4];
         [blit endEncoding];[cb commit];[cb waitUntilCompleted];check(cb.status==MTLCommandBufferStatusCompleted,cb.error.localizedDescription);
+        if(v.emitters || v.waterRing>0.){
+            uint8_t *rgba=t.pixels.contents;
+            for(int row=0;row<b.height;row++)for(int col=0;col<b.width;col++){
+                uint8_t *px=rgba+((NSUInteger)row*w+col)*4;unsigned a=px[3];if(!a||a==255)continue;
+                for(int k=0;k<3;k++)px[k]=MIN(255,(px[k]*255+a/2)/a);
+            }
+        }
         VALUE out[]={rb_str_new(t.pixels.contents,(long)w*h*4),rb_int2inum(w),rb_int2inum(h),rb_float_new(scale),
                      rb_int2inum(b.left),rb_int2inum(b.top),rb_int2inum(b.width),rb_int2inum(b.height),
                      rb_int2inum(s.left),rb_int2inum(s.top),rb_int2inum(s.width),rb_int2inum(s.height)};

@@ -51,8 +51,11 @@ module Azure
       reach=world.reach(x,y,u,v,reach)
       radius=slot==1 ? 0.78 : slot==2 ? 2.16 : 1.03
       radius+=0.36 if a.trial
+      move=move_for(a,slot)[0]
+      reach=0 if move==:AQUARING
+      type=move==:BABYDOLLEYES ? :fairy : a.type
       {x:x+u*reach,y:y+v*reach,ox:x,oy:y,ux:u,uy:v,len:reach,rad:radius,
-        slot:slot,type:a.type,team:a.side,caster:a.field_species}
+        slot:slot,move:move,type:type,team:a.side,caster:a.field_species}
     end
     def contains?(g,a)
       return a.at(g[:x],g[:y])<=g[:rad] && world.sight?(g[:x],g[:y],a) if g[:slot]!=1
@@ -72,21 +75,37 @@ module Azure
       source.pose!(Motion::MOVES.fetch(slot),time,Motion::RECOVERY.fetch(slot),0.5,1.0)
       sound(SOUNDS[type][slot])
       emit(:attack,g[:x],g[:y],0.52,area:g,color:color)
-      base=@power.fetch(MOVES[type][slot][0],55)
+      move=g[:move] || MOVES[type][slot][0]
+      if move==:AQUARING
+        source.aqua_until=time+8.0
+        deposit(:water,source.side,source.x,source.y,g[:rad],3.2)
+        return
+      end
+      base=@power.fetch(move,55)
       amount=if source.side==:party
         [10,22,27][slot]+base*0.095+(level-1)*1.55+(source.max>=146 ? 5 : 0)
       else
         [10,13,16][slot]+(source.trial ? 9 : 0)
       end
+      amount*=1.32 if source.form
+      amount*=0.68 if source.weakened_until && source.weakened_until>time
       victims=opponents(g[:team])
       victims.each do |a|
         next unless contains?(g,a)
+        if move==:BABYDOLLEYES
+          a.weakened_until=time+6
+          emit(:text,a.x,a.y-0.8,0.72,text:'攻击下降',color:0xffbadf)
+          next
+        end
         advantage=TYPES[type][4].include?(a.type)
         scale=advantage ? 1.45 : a.type==type ? 0.8 : 1
+        alive=a.hp>0
         damage(a,(amount*scale).round,advantage)
+        change_form(true) if alive && a.hp==0 && a.side==:wild && source.equal?(pet)
       end
       # K draws three touching patches along the beam. A reaction applies
       # once per victim per cast, even if two patches spread into each other.
+      return if move==:BABYDOLLEYES
       reacted={}
       if slot==1
         [0.18,0.50,0.82].each do |t|
@@ -129,6 +148,7 @@ module Azure
         end
       end
       if combo
+        emit(:steam,x,y,0.8) if combo=='灭火'
         rad*=1.48
         emit(:switch,x,y,0.55,color:TYPES[type][1])
         emit(:text,x,y-1.5,1.0,text:combo,color:TYPES[type][1]) if reacted.empty?
@@ -151,14 +171,14 @@ module Azure
       # Multiple overlapping patches cannot stack healing or burn ticks.
       ([hero,pet]+near).each do |a|
         next if a.down || a.hp<=0
-        burn=heal=false
+        burn=false;heal=a.aqua_until && a.aqua_until>time
         ground.each do |g|
           next if a.at(g[:x],g[:y])>g[:rad]
           next unless world.sight?(g[:x],g[:y],a)
           if hostile?(a,g[:team])
             burn=true if [:fire,:dark].include?(g[:type])
           else
-            heal=true if [:grass,:psychic].include?(g[:type])
+            heal=true if [:grass,:psychic,:fairy].include?(g[:type])
           end
         end
         a.hp=[a.max,a.hp+4].min if heal
@@ -171,6 +191,7 @@ module Azure
       w.aggro=w.cast=w.down=w.path=nil
       w.hp=w.max
       w.clear_motion
+      w.weakened_until=nil
       w.stun=-1
       w.ready=time+1
     end

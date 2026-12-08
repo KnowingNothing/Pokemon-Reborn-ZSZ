@@ -137,6 +137,7 @@ module Azure
       if @greeting[:contact]
         if !@greeting[:answered] && time>=@greeting[:contact]
           @greeting[:answered]=true
+          p=train(pet.id);p['bond']=[p.fetch('bond',0)+1,99].min; @saving=true
           @in_sync=pet.id
           emit(:bond,(hero.x+pet.x)/2,(hero.y+pet.y)/2,0.85,color:TYPES[pet.type][1])
           sound('Heal Bell')

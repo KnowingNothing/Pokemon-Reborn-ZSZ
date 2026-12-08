@@ -1,5 +1,6 @@
 # The public overlay contains only identifiers and real-time balancing. Battle
 # power and character, trainer, item and audio assets come from the local game.
+require_relative 'evolution'
 module Azure
   PLACES = %w[蔚蓝营地 花信林海 炽叶峡谷 霜晶山 雷鸣遗迹 潮汐海岸]
   LEGENDS = {2=>"moltres", 3=>"articuno", 4=>"zapdos"}
@@ -22,13 +23,15 @@ module Azure
     "zorua"=>["索罗亚",:dark],"lapras"=>["拉普拉斯",:water],"absol"=>["阿勃梭鲁",:dark],
     "lucario"=>["路卡利欧",:normal],"celebi"=>["时拉比",:grass],"latias"=>["拉帝亚斯",:psychic]
   }
-  SPECIES=ISLAND_SPECIES.merge(CITY_SPECIES).freeze
+  ISLAND_ROSTER=ISLAND_SPECIES.merge(Evolution::SPECIES.reject { |id,_| %w[froakie frogadier greninja pawmi pawmo pawmot zoroark].include?(id) }).freeze
+  SPECIES=ISLAND_SPECIES.merge(CITY_SPECIES).merge(Evolution::SPECIES).freeze
   POOLS = [
     %w[eevee shinx mareep ralts], %w[leafeon ralts lotad eevee],
     %w[growlithe vulpix houndour geodude], %w[glaceon cubchoo sneasel geodude],
     %w[abra shinx joltik mareep], %w[lotad vaporeon eevee joltik]
   ]
   TYPES = {
+    fairy:["妖精",0xffa9ce,"薄雾","薄雾回复己方的体力",[:dark]],
     electric:["电", 0xffd75c, "电流", "电流减速，遇水会扩散并麻痹对手", [:water]],
     grass:["草", 0x9be46e, "芳草", "芳草为己方恢复体力，缠住敌人", [:water,:rock]],
     fire:["火", 0xff8550, "余火", "余火持续灼伤敌人，遇芳草扩大", [:ice,:grass]],
@@ -42,6 +45,7 @@ module Azure
   # Groups are shared by element. J targets a small area, K pierces a line,
   # L makes a long-lived zone. Actual cooldowns are independent per partner.
   MOVES = {
+    fairy:[[:FAIRYWIND,"妖精之风"],[:DAZZLINGGLEAM,"魔法闪耀"],[:MISTYTERRAIN,"薄雾场地"]],
     electric:[[:THUNDERSHOCK,"电击"],[:THUNDERBOLT,"十万伏特"],[:DISCHARGE,"放电"]],
     grass:[[:MAGICALLEAF,"魔法叶"],[:RAZORLEAF,"飞叶快刀"],[:PETALBLIZZARD,"落英缤纷"]],
     fire:[[:EMBER,"火花"],[:FLAMETHROWER,"喷射火焰"],[:HEATWAVE,"热风"]],
@@ -52,7 +56,9 @@ module Azure
     ice:[[:ICESHARD,"冰砾"],[:ICEBEAM,"冰冻光束"],[:BLIZZARD,"暴风雪"]],
     rock:[[:ROCKTHROW,"落石"],[:ROCKBLAST,"岩石爆击"],[:ROCKSLIDE,"岩崩"]]
   }
+  MOVE_NAMES=MOVES.values.flatten(1).to_h.merge(AQUARING:'水流环',WATERSHURIKEN:'飞水手里剑',BABYDOLLEYES:'圆瞳').freeze
   SOUNDS = {
+    fairy:["Heal Bell","Healing Pulse","Heal Bell"],
     electric:%w[Thundershock Thunderbolt1 Thunderbolt2], grass:["Magical Leaf1","Razor Leaf1","Petal Blizzard1"],
     fire:["Ember","Flamethrower","Flame Burst"], water:["Water Pulse","Water Pulse2","Muddy Water"],
     normal:["Bite","Quick Attack","Quick Attack"], dark:["Bite","Night Slash1","Dark Pulse1"],

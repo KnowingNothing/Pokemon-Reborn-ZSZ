@@ -5,6 +5,7 @@ module Azure
     attr_reader :width, :height, :places, :props, :nests, :scarf, :maze
     def initialize(path)
       grid = JSON.parse(File.binread(path))
+      @packed_surfaces=grid['surfaces']
       @places, @props, @nests, @solid, @tiles, @zones =
         grid.values_at(*%w[places props nests solid tiles zones])
       @height, @width = @tiles.size, @tiles.first.size
@@ -27,6 +28,7 @@ module Azure
     def open?(x,y)
       x>=0 && y>=0 && x<@width && y<@height && @solid[y].getbyte(x)==48
     end
+    def passable_edge?(_x,_y,_u,_v); true; end
     def walk?(x,y)
       l,r,t,b=(x-0.2).round,(x+0.2).round,(y-0.18).round,(y+0.18).round
       open?(l,t) && open?(r,t) && open?(l,b) && open?(r,b)
@@ -81,8 +83,22 @@ module Azure
 
     # User-issued standing orders require a reachable square within the leash.
     # Including the root recentres the actor before turning a tight corner.
+    def walk_segment?(x,y,u,v)
+      steps=(Math.hypot(u-x,v-y)*10).ceil
+      (1..steps).all? do |i|
+        f=i.to_f/steps
+        walk?(x+(u-x)*f,y+(v-y)*f)
+      end
+    end
+    def nav_anchor(x,y)
+      u=x.round;v=y.round
+      return [u,v] if walk?(u,v) && walk_segment?(x,y,u,v)
+      (-2..2).flat_map { |dx| (-2..2).map { |dy| [u+dx,v+dy] } }
+        .sort_by { |a,b| (a-x)**2+(b-y)**2 }.find { |a,b| walk?(a,b) && walk_segment?(x,y,a,b) }
+    end
     def route(pet,goal,hero)
-      root=[pet.x.round,pet.y.round]
+      root=nav_anchor(pet.x,pet.y)
+      return unless root
       queue=[root]
       prev={root=>nil}
       queue.each do |p|
@@ -96,7 +112,7 @@ module Azure
         end
         x,y=p
         [[x+1,y],[x-1,y],[x,y+1],[x,y-1]].each do |n|
-          next if prev.key?(n) || hero.at(*n)>7 || !open?(*n)
+          next if prev.key?(n) || hero.at(*n)>7 || !open?(*n) || !passable_edge?(x,y,*n)
           prev[n]=p
           queue<<n
         end
@@ -115,7 +131,7 @@ module Azure
         break if first.size>190
         u,v=point
         [[u+1,v],[u,v+1],[u-1,v],[u,v-1]].each do |p|
-          next if first.key?(p) || !open?(*p)
+          next if first.key?(p) || !open?(*p) || !passable_edge?(u,v,*p)
           first[p]=point==root ? p : first[point]
           queue << p
           d=(p[0]-tx)**2 + (p[1]-ty)**2

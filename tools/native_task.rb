@@ -140,6 +140,13 @@ elsif RebornTask::JOB.fetch('task').start_with?('close-')
           @game=Azure::City::Reel.new(game,'call',@power)
           resume
           @click=:advance
+        elsif %w[house resident].include?(scenario)
+          game.complete while game.event
+          home=Azure::City::HOUSES.fetch('home-0-309-433')
+          game.move_party(*game.door(home));game.enter_house(home);resume
+          if scenario=='resident'
+            game.move_party(*game.world.evidence);game.room_action;menu(:resident)
+          end
         elsif %w[play map globe].include?(scenario)
           game.complete while game.event
           resume
@@ -149,7 +156,11 @@ elsif RebornTask::JOB.fetch('task').start_with?('close-')
         end
       end
       if @count==12
-        raise "Wrong scene #{mode}" unless (reel? && mode==:dialogue ? "reel" : mode.to_s)==scenario
+        observed=if reel? && mode==:dialogue then 'reel'
+                 elsif game.house && mode==:play then 'house'
+                 else mode.to_s
+                 end
+        raise "Wrong scene #{mode}" unless observed==scenario
         path=File.join(RebornTask::STAGING,'result.json')
         File.write(path,JSON.generate(mode:scenario,profile:RTP.getSaveFolder))
         require File.join(RebornTask::STAGING,'window_close.bundle')

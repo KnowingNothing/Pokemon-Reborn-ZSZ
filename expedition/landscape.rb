@@ -19,7 +19,9 @@ module Azure
       set_field_light
       x,y=@g.view_x,@g.view_y
       @vx=x; @vy=y
-      if @g.city?
+      if @g.house
+        room_floor
+      elsif @g.city?
         draw_district
       else
         l,r=((x+0.5-W*0.5/@cell)/16).floor,((x+0.5+W*0.5/@cell)/16).floor
@@ -40,7 +42,9 @@ module Azure
       end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)
       start_attention
-      if @g.city?
+      if @g.house
+        furnished_room
+      elsif @g.city?
         streets
       else
         @g.world.each_prop(x,y,W*0.5/@cell+3) { |p| scenery(*p) }
@@ -58,7 +62,7 @@ module Azure
       creature(@g.hero)
       creature(@g.pet)
       @g.fx.each { |e| effect(e) }
-      @g.city? ? city_weather : weather(@g.zone)
+      (@g.city? ? city_weather : weather(@g.zone)) unless @g.house
     ensure
       finish_attention
       @next_cast=@field_actor=nil
@@ -72,6 +76,15 @@ module Azure
     def depth(y); 4500+y*100; end
     def scenery(x,y,i)
       u=sx(x); v=sy(y)
+      if (home=City::ISLAND_HOMES[[x,y]])
+        h=HEIGHTS[i]*@cell
+        if visible?(u,v,h)
+          dist=@g.hero.at(*@g.door(home))
+          turn=((@g.hero.x-x)*0.004).clamp(-0.065,0.065)
+          structure(home.id,u,v+0.32*@cell,h,depth(y),turn,4*(1-Motion.ease((dist-0.68)/1.55)))
+        end
+        return
+      end
       return if v< -46 || !visible?(u,v,i==10 ? @cell*4.6 : @cell*3.6)
       seen=i==14 && @g.opened.include?(y*@g.world.width+x)
       rect=GROVE[i]

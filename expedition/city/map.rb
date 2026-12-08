@@ -350,6 +350,18 @@ module Azure
           mark(:disc,u,v,7,7,GOLD,z+8)
         end
       end
+      City::STREETS.fetch(idx,[]).each do |home|
+        threshold=@g.door(home);pt=@g.world.nav_anchor(*threshold)
+        next unless pt && (@g.visits.key?(home.id) || @g.seen?(idx,pt))
+        u,v=xy.call(*threshold)
+        state=@g.visits[home.id].to_i
+        col=state>=2 ? AQUA : state==1 ? GOLD : WHITE
+        mark(:disc,u,v,15,15,INK,z+8)
+        box(u-3,v-4,6,8,col,z+9)
+        if button([:spot,pt],u-10,v-10,20,20)
+          chart_name(u,v<160 ? v+24 : v-24,home.title,col)
+        end
+      end
       @g.sites(idx).each do |k|
         pt=City::POINT[k]
         next unless @g.inspected?(k) || @g.seen?(idx,pt)

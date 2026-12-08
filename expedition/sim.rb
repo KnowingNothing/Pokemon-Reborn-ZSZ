@@ -4,7 +4,7 @@ module Azure
   class Actor
     include Motion
     attr_reader :dir
-    attr_accessor :x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
+    attr_accessor :aqua_until,:form,:weakened_until,:x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
                   :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
     def initialize(id,x,y,hp,side)
       @id,@x,@y,@max,@hp,@side=id,x.to_f,y.to_f,hp,hp,side
@@ -13,10 +13,11 @@ module Azure
       @immune=@hit=@lunge=@stun=@ready=@reroute=-1.0
     end
     def field_species
+      return form if form
       id=='tangrowth' && trial==:park ? 'tangrowth_pulse' : id
     end
     def type; SPECIES.fetch(id)[1] unless side==:trainer; end
-    def name; side==:trainer ? '训练家' : SPECIES.fetch(id)[0]; end
+    def name; return Evolution::FORMS[form] if form; side==:trainer ? '训练家' : SPECIES.fetch(id)[0]; end
     def at(x,y); Math.hypot(@x-x,@y-y); end
     def distance(other); at(other.x,other.y); end
     def self.facing(dx,dy)
@@ -59,6 +60,7 @@ module Azure
       @flags,@beacons,@opened=[],[0],[]
       @near,@wild,@fx,@ground,@sounds=[],[],[],[],[]
       @bag={}
+      @training=new_training
       required_ids.each { |id| @bag[id]=max_hp(id) }
       @clocks=Hash.new { |h,k| h[k]=[0.0,0.0,0.0] }
       x,y=world.places.first
@@ -75,7 +77,7 @@ module Azure
       refresh
     end
 
-    def roster; ISLAND_SPECIES; end
+    def roster; ISLAND_ROSTER; end
     def required_ids; SPECIES.keys.first(4); end
     def city?; false; end
     def pool(z); POOLS[z]; end
@@ -90,7 +92,7 @@ module Azure
     def snapshot
       {v:1,x:hero.x,y:hero.y,hp:hero.hp,bag:bag.merge(pet.id=>pet.hp),
        active:pet.id,potions:potions,balls:balls,xp:xp,beacons:beacons,opened:opened,
-       flags:flags,auto:auto,avatar:avatar,pin:pin,music:music,contours:contours}
+       training:Marshal.load(Marshal.dump(training)),flags:flags,auto:auto,avatar:avatar,pin:pin,music:music,contours:contours}
     end
 
     def valid_state?(s)
@@ -105,7 +107,13 @@ module Azure
       return false unless %w[beacons flags opened].all? { |k| s[k].is_a?(Array) && s[k].uniq==s[k] }
       bag=s['bag']
       return false unless bag.is_a?(Hash) && bag.key?(s['active']) && (bag.keys-roster.keys).empty?
-      return false unless (required_ids-bag.keys).empty?
+      tr=s.fetch('training',new_training)
+      return false unless tr.is_a?(Hash) && tr['partners'].is_a?(Hash) && tr['credits'].is_a?(Integer) && tr['credits']>=0 &&
+        tr['evolved'].is_a?(Array) && tr['stones'].is_a?(Array) && (tr['stones']-Evolution::FORMS.keys).empty?
+      return false unless tr['partners'].all? { |id,p| roster.key?(id) && p.is_a?(Hash) &&
+        %w[xp bond steps].all? { |k| v=p.fetch(k,0); v.is_a?(Numeric) && v.finite? && v>=0 } &&
+        (!p['attuned'] || (Evolution::BATTLE[id]||[]).any? { |to,_| to==p['attuned'] }) }
+      return false unless required_ids.all? { |id| Evolution.starter_present?(id,bag,tr['evolved']) }
       return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,222) }
       (s['beacons']-ids).empty? && s['beacons'].include?(0) &&
         s['flags'].all? { |i| LEGENDS.key?(i) && bag.key?(LEGENDS[i]) } &&
@@ -117,6 +125,7 @@ module Azure
       @beacons,@opened,@flags=s.values_at('beacons','opened','flags')
       @pin,@auto,@music=s.values_at('pin','auto','music')
       @contours=s.fetch('contours',true)
+      @training=s.fetch('training',new_training)
       @bag=s.fetch('bag')
       hero.hp=s.fetch('hp')
       hero.x,hero.y=s.values_at('x','y') if world.walk?(s.fetch('x'),s.fetch('y'))
@@ -158,6 +167,7 @@ module Azure
       id ||= keys[(keys.index(pet.id)+1)%keys.size]
       return false unless @bag.key?(id) && pet.id!=id
       @bag[pet.id]=pet.hp
+      pet.form=pet.aqua_until=nil
       pet.id,pet.hp,pet.max=id,bag[id],max_hp(id)
       pet.stun=pet.lunge=pet.hit=-1
       clear_actions
@@ -168,7 +178,8 @@ module Azure
     end
 
     def order(x,y)
-      cell=[x.round,y.round]
+      cell=world.nav_anchor(x,y)
+      return false unless cell
       if hero.at(*cell)>6.0
         say("让伙伴在训练家身边 6 格内驻守。",1.6)
         return false
@@ -229,6 +240,7 @@ module Azure
         sound("Quick Attack")
         @dodge_at=time+(scarf? ? 1.25 : 1.75)
       end
+      old_pet=[pet.x,pet.y] if pet.id=='pawmo'
       advance_trainer(dt,dx,dy,k[:run])
       charging=!@windups.empty? && !@windups.first[:landed]
       @post=nil if @post && hero.at(*@post)>6.75
@@ -262,6 +274,8 @@ module Azure
           together if !k[:follow_gap] && gap<0.25 && hero.walk==0
         end
       end
+      travel=pet.at(*old_pet) if old_pet
+      record_walk(travel) if travel && travel<=dt*12 && !k[:dodge] && hero.walk>0
       discover
       interact if k[:use]
       # Thrown items and partner actions do not take each other's cooldowns.
@@ -269,6 +283,7 @@ module Azure
       capture if k[:throw]
       enemy_ai(dt)
       @focus=target
+      form_tick(k[:transform])
       deliver_moves
       [2,1,0].each do |slot|
         next unless k[slot] || (slot==0 && auto && focus && focus.aggro && pet.distance(focus)<=RANGE[0])
@@ -333,11 +348,7 @@ module Azure
     end
 
     def clear_walk?(x,y,u,v)
-      steps=(Math.hypot(u-x,v-y)*9).ceil
-      (1..steps).all? do |i|
-        f=i.to_f/steps
-        world.walk?(x+(u-x)*f,y+(v-y)*f)
-      end
+      world.walk_segment?(x,y,u,v)
     end
 
     def follow_at_distance(gap,spacing,stride)

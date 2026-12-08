@@ -126,6 +126,7 @@ module Azure
       @standing_extents||={}
       @standing_extents[id] ||= begin
         entry=@collection['mon'].fetch(id)
+        return @standing_extents[id]=entry['standing'].map { |v| v*@pokemon_scale } if entry['standing']
         poses=entry['frames'].fetch('idle')
         lift=(HOVER.include?(id) || id=='arceus') ? entry['rise']*0.105 : 0.0
         [poses.map { |p| p[2]*p[4] }.max*@pokemon_scale,
@@ -136,8 +137,9 @@ module Azure
       # The hand and the near edge of the companion meet after its response
       # step. Both lengths are in world units, independent of camera zoom.
       pet=game.pet
-      side=@collection['mon'].fetch(pet.field_species)['frames']['idle'][Motion::COUNTS[:idle]]
-      width=side[2]*side[4]*@pokemon_scale*field_fit(pet.field_species,pet.x,pet.y)
+      entry=@collection['mon'].fetch(pet.field_species)
+      side=entry.dig('frames','idle',Motion::COUNTS[:idle])
+      width=(side ? side[2]*side[4]*@pokemon_scale : standing_extent(pet.field_species)[0])*field_fit(pet.field_species,pet.x,pet.y)
       arm=CAST_METRES.fetch(actor_art_id(game.hero),TRAINER_METRES)*0.38
       cells_per_metre=game.city? ? 53.0/41 : 59.0/58
       ((width*0.5+arm)*cells_per_metre+0.30).clamp(0.90,5.2)
@@ -193,6 +195,10 @@ module Azure
     end
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
       return if alpha<=0
+      if !human && !@on_ground && @collection['mon'].fetch(id)['standing']
+        pic=art_file('icons/'+id)
+        return fitted(pic,x,y-height/2,height*pic.width/pic.height,height,z)
+      end
       if @on_ground
         if !human && !@field_actor && @large_scenery && clip==:idle && height>H*0.17
           wx,wy=world_point(x,y)
@@ -278,9 +284,13 @@ module Azure
       hm=field_height(id,true,1.0); pm=field_height(mon,false,1.0)
       hw=human['rect'][1][2]*hm/human['stand'][1]
       count=Motion::COUNTS.fetch(:idle)
-      poses=animal['frames']['idle'].slice(count,count)
-      pw=poses.map { |p| p[2]*p[4] }.max*@pokemon_scale
-      ph=poses.map { |p| p[3]*p[4] }.max*@pokemon_scale
+      if animal['standing']
+        pw,ph=standing_extent(mon)
+      else
+        poses=animal['frames']['idle'].slice(count,count)
+        pw=poses.map { |p| p[2]*p[4] }.max*@pokemon_scale
+        ph=poses.map { |p| p[3]*p[4] }.max*@pokemon_scale
+      end
       gap=0.38
       unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
       left=x-(hw+gap+pw)*unit/2

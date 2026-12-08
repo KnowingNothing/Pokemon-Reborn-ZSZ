@@ -2,6 +2,8 @@
 # packed grid (for movement & collision); only paired doorways connect rooms.
 # World-map coordinates are separate and follow the geography of the bay.
 require 'json'
+require_relative 'surfaces'
+require_relative 'properties'
 module Azure
   module City
     DISTRICTS=%w[下橄榄石区 蛋白石区 橄榄石区 黑曜石公园 珊瑚港 缟玛瑙区 青金石区 南黑曜石区 地下铁路网 玛珂斯森林 潮汐岛 电系道馆 联盟大厅 苔水工厂 训练家学校 静秒庭院 风脊 泉州 始源外庭]
@@ -61,34 +63,35 @@ module Azure
     class Plan
       def initialize
         @solid=Array.new(56*((LOC.size+SETS.size+3)/4)) { '1'*(80*4) }
-        SHAPES.each { |z,k,r,pts| trace(z,k,r,pts) }
-      end
-      def trace(z,k,r,pts)
-        ox,oy=City.origin(z)
-        cell=City.scale(z)
-        w,h=City.size(z)
-        segments=pts.each_cons(2).to_a
-        segments<<[pts.last,pts.first] unless r
-        h.times do |j|
-          w.times do |i|
-            u=i*cell;v=j*cell
-            if r
-              ok=segments.any? do |(a,b),(c,d)|
-                x=c-a;y=d-b
-                t=(((u-a)*x+(v-b)*y).to_f/[1,x*x+y*y].max).clamp(0,1)
-                (u-a-t*x)**2+(v-b-t*y)**2<=r*r
-              end
-            else
-              ok=segments.count do |(a,b),(c,d)|
-                (b>v)!=(d>v) && u<(c-a)*(v-b).to_f/(d-b)+a
-              end.odd?
+        @surfaces={}
+        SHAPES.group_by(&:first).each do |z,shapes|
+          floor=Surface.new
+          shapes.each do |_,kind,r,pts|
+            kind=='lane' ? floor.lane(pts,r) : floor.polygon(pts,kind=='wall' ? "\0" : "\1")
+          end
+          # Every address has a landing and a solid ground footprint. Keep
+          # the perspective roof above this footprint for depth sorting.
+          houses=STREETS.fetch(z,[])
+          houses.each do |h|
+            floor.polygon([[h.x-7,h.y+1],[h.x+7,h.y+1],[h.x+7,h.y+12],[h.x-7,h.y+12]],"\1")
+          end
+          houses.each do |h|
+            d=[h.h*0.35,h.w*0.28].min*Math.sin(0.59)
+            w=h.w*0.46
+            floor.polygon([[h.x-w,h.y-d],[h.x+w,h.y-d],[h.x+w,h.y-1],[h.x-w,h.y-1]],"\0")
+          end
+          @surfaces[z]=floor.pack
+          pixels=Zlib.inflate(Base64.decode64(@surfaces[z]))
+          ox,oy=City.origin(z); cell=City.scale(z); w,h=City.size(z)
+          h.times do |j|
+            w.times do |i|
+              @solid[j+oy].setbyte(i+ox,48) if Surface.foot?(pixels,i*cell,j*cell)
             end
-            @solid[j+oy].setbyte(i+ox,k=='wall' ? 49 : 48) if ok
           end
         end
       end
       def export
-        {places:LOC,props:[],nests:NESTS,solid:@solid,tiles:@solid,zones:[],maze:[0]*4,scarf:[-1,-1]}
+        {surfaces:@surfaces,places:LOC,props:[],nests:NESTS,solid:@solid,tiles:@solid,zones:[],maze:[0]*4,scarf:[-1,-1]}
       end
     end
   end

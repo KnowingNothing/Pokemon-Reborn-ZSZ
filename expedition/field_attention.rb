@@ -4,8 +4,8 @@ module Azure
   class Canvas
     def start_attention
       @last_ground_frame=@art_frame
-      if !@attention_game.equal?(@g) || @attention_zone!=@g.zone
-        @attention_game=@g; @attention_zone=@g.zone
+      if !@attention_game.equal?(@g.world) || @attention_zone!=@g.zone
+        @attention_game=@g.world; @attention_zone=@g.zone
         @observers={}; @field_cast={}; @landmarks=[]; @survey_at=-1
         @voice=@addressee=nil
       end
@@ -68,6 +68,10 @@ module Azure
 
     def nearby_landmarks(x,y)
       list=[]
+      if @g.house
+        return [Attention::Target.new(:clue,*@g.world.evidence,0.9,6.0,4.0,true),
+                Attention::Target.new(:host,*@g.world.host,1.1,5.8,4.2,true)]
+      end
       if @g.city?
         unless @scene.reel?
           @g.sites.each do |id|

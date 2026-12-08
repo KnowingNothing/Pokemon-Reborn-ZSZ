@@ -71,14 +71,15 @@ module Azure
 
     def team
       idx=@scene.index
-      id=SPECIES.keys[idx]; name,type=SPECIES[id]
+      id=@g.roster.keys[idx]; name,type=SPECIES[id]
       known=@g.bag.key?(id)
       col=TYPES[type][1]
       panel(52,40,1336,784,INK,EDGE,MENU+1,252,22)
       heading(86,94,:feather,"伙伴手册","已收集  #{@g.bag.size} / #{@g.roster.size}     ·     队伍等级  #{@g.level}",1268)
-      stride=@g.city? ? 115 : 143
-      @g.roster.keys.each_with_index do |key,i|
-        u=84+i%6*135; v=154+i/6*stride
+      stride=108; page=idx/30
+      @g.roster.keys.slice(page*30,30).each_with_index do |key,j|
+        i=page*30+j
+        u=84+j%6*135; v=154+j/6*stride
         found=@g.bag.key?(key)
         hot=button([:select,i],u,v,125,stride-9)
         panel(u,v,125,stride-9,i==idx ? 0x255361 : PANEL,i==idx ? GOLD : hot ? WHITE : found ? EDGE : PANEL,MENU+4)
@@ -86,6 +87,10 @@ module Azure
         label(u+62,v+stride-36,SPECIES[key][0],18,found ? WHITE : MUTE,:center,MENU+6)
         mark(:gem,u+106,v+16,14,14,AQUA,MENU+7) if key==@g.pet.id
       end
+      pages=(@g.roster.size+29)/30
+      choice(:page_prev,85,697,152,40,'‹  上一页',false)
+      label(303,716,"#{page+1} / #{pages}",18,MUTE,:center,MENU+6)
+      choice(:page_next,366,697,152,40,'下一页  ›',false)
       label(92,763,"方向键  选择     回车  上阵     ·     探险已暂停",18,MUTE,:left,MENU+6)
       hot=button(:avatar,629,734,254,56)
       panel(629,734,254,56,PANEL,hot ? GOLD : EDGE,MENU+4)
@@ -114,15 +119,20 @@ module Azure
         bar(1124,457,187,9,@g.heart(id).to_f/@g.max_hp(id),AQUA,MENU+5)
       else
         place=(LEGENDS.key(id) || (id=="mew" ? 5 : POOLS.index { |a| a.include?(id) }))
-        where=@g.city? ? city_origin(id) : PLACES[place]
+        parent=Evolution::ROUTES.find { |_,rs| rs.any? { |to,_| to==id } }
+        where=parent ? SPECIES[parent[0]][0]+'进化' : (@g.city? ? city_origin(id) : place ? PLACES[place] : '野外')
         label(946,461,"寻找地点    #{where}",20,GOLD,:left,MENU+5)
       end
       label(946,505,TYPES[type][3],17,col,:left,MENU+6)
-      MOVES[type].each_with_index do |(_,move),i|
+      3.times do |i|
+        move=@g.move_for(id,i)[1]
         v=556+i*47
         tag(959,v,%w[J K L][i],MENU+6,col)
         label(991,v,move,19,WHITE,:left,MENU+6)
         label(1312,v,"#{%w[点攻 直线 范围][i]}   #{CD[i]} 秒",17,MUTE,:right,MENU+6)
+      end
+      if known && !@g.evolution_options(id).empty?
+        choice(:develop,945,758,374,42,'F    进化与形态',false)
       end
       if known && id!=@g.pet.id && @g.swap_at<=@now
         choice(:equip,945,701,374,56,'回车   上阵',true)
@@ -135,6 +145,32 @@ module Azure
           desc='在联盟大厅登记后加入' if SPECIES.keys.first(4).include?(id)
         end
         label(1132,729,desc,20,known ? AQUA : GOLD,:center,MENU+6,true)
+      end
+    end
+
+    def evolution_panel
+      id=@scene.subject; options=@g.evolution_options(id); selected=options.fetch(@scene.index)
+      ready,rule=@g.evolution_rule(id,selected)
+      panel(95,42,1250,782,INK,EDGE,MENU+1,254,20)
+      heading(135,95,:gem,SPECIES[id][0]+' · 成长', "调查点  #{@g.training['credits']}",1168)
+      label(141,156,'选择进化方向或战斗形态',23,GOLD,:left,MENU+5,true)
+      options.each_with_index do |option,i|
+        active=@scene.index==i
+        text=option[2]+(@g.partner_record(id)['attuned']==option[1] ? '  ·  已装备' : '')
+        choice([:method,i],140,198+i*53,460,46,text,active)
+      end
+      subject=selected[0]==:fairy ? id : selected[1]
+      z=MENU+5
+      mark(:glow,942,358,430,260,TYPES[SPECIES[id][1]][1],z-1,85)
+      model_preview(subject,false,942,478,233,z)
+      label(942,520,selected[2],27,WHITE,:center,z,true)
+      label(942,572,rule,19,ready ? AQUA : GOLD,:center,z)
+      label(942,610,'野外获胜或收服、赢得道馆战可得调查点',17,MUTE,:center,z)
+      label(942,643,selected[0]==:equip_form ? '战斗中按 U 超级进化，牵绊形态在击倒时触发' : '进化保留成长记录和当前体力',17,MUTE,:center,z)
+      if ready && !@g.battle?
+        choice(:confirm,759,704,366,60,selected[0]==:evolve ? '回车   确认进化' : '回车   确认选择',true)
+      else
+        label(942,736,@g.battle? ? '脱离战斗后可更改' : '条件尚未满足',22,GOLD,:center,z)
       end
     end
 

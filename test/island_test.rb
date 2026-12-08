@@ -52,7 +52,7 @@ class IslandTest < Minitest::Test
 
     view=Azure::Canvas.allocate
     view.instance_variable_set(:@field_envelopes,{'pikachu'=>[2.45,1.84],'lapras'=>[13.69,13.34],'arceus'=>[17.12,17.48]})
-    game=Struct.new(:world,:zone,:city?).new(grid,0,false)
+    game=Struct.new(:world,:zone,:city?,:house).new(grid,0,false,nil)
     view.instance_variable_set(:@g,game)
     lane=view.field_fit('lapras',12,8); clearing=view.field_fit('lapras',12,20)
     assert_operator lane,:<,clearing
@@ -472,3 +472,5 @@ class IslandTest < Minitest::Test
     end
   end
 end
+
+require_relative 'partner_progress_test'

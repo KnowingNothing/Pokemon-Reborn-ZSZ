@@ -88,7 +88,7 @@ def bake_island(name='island'):
     painter = ROOT / 'tools' / (name + '.cpp')
     sources = [painter, ROOT/'tools/paint.h']
     if name == 'city':
-        sources = [ROOT/'expedition/city/topology.rb', ROOT/'expedition/city/routes.txt']
+        sources = [ROOT/'expedition/city/topology.rb', ROOT/'expedition/city/routes.txt', ROOT/'expedition/city/surfaces.rb', ROOT/'expedition/city/properties.rb', ROOT/'expedition/city/addresses.txt']
     root = ROOT / 'build'
     key = hashlib.sha256(b"".join(p.read_bytes() for p in sources)).hexdigest()[:16]
     cached = root / (name + '-' + key)
@@ -194,6 +194,7 @@ def stage_island(game):
     (packed / 'people').mkdir(parents=True)
     for name in ('icons','plates','soles.json','index.json','version'):
         clone(gallery / name, packed / name)
+    subprocess.run(['python3',ROOT/'tools/field_mesh/fetch_forms.py'], cwd=ROOT, check=True)
     subprocess.run(['node',ROOT/'tools/field_mesh/build.cjs'], cwd=ROOT, check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/trainers.py'],cwd=ROOT,check=True)
     clone(LOCAL/'atelier/field-models', packed/'models')
@@ -202,6 +203,7 @@ def stage_island(game):
                     '-bundle','-undefined','dynamic_lookup','-framework','Foundation','-framework','Metal',
                     '-framework','MetalKit','-lz',ROOT/'tools/field_mesh/renderer.m','-o',renderer],check=True)
     subprocess.run(['/usr/bin/codesign','--force','--sign','-',renderer],check=True)
+    subprocess.run(['/usr/bin/ruby','-EUTF-8',ROOT/'tools/field_mesh/install_forms.rb',target],check=True)
     textures = field_textures(gallery)
     for name in ('textures.pack','textures.json'):
         clone(textures / name, packed / name)
@@ -211,6 +213,9 @@ def stage_island(game):
     write_knocks(game / 'Expedition/city/art')
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')
+    subprocess.run(['python3',ROOT/'tools/field_mesh/field_effects.py',target/'art/media'],check=True)
+    subprocess.run(['python3',ROOT/'tools/field_mesh/build_structures.py',target/'structures'],check=True)
+    subprocess.run(['node',ROOT/'tools/field_mesh/facades.cjs',target/'streets/front'],check=True)
     subprocess.run(['node',ROOT/'tools/artstudio/lightmaps.cjs',target],cwd=ROOT,check=True)
     art = game / 'Expedition/art'
     subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],

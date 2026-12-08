@@ -57,7 +57,7 @@ module Azure
 
     def set_field_light
       z=@g.zone
-      @sun=field_sun(z)
+      @sun=@g.house ? SUN[:hall] : field_sun(z)
       @on_ground=true
       if @g.city?
         @map_key=z.to_s
@@ -70,7 +70,7 @@ module Azure
 
     def foot_light(x,y)
       wx,wy=world_point(x,y)
-      rgb=@floor_light.sample(@map_key,(wx-@floor_x)/@floor_w,(wy-@floor_y)/@floor_h)
+      rgb=@g.house ? [155,135,106] : @floor_light.sample(@map_key,(wx-@floor_x)/@floor_w,(wy-@floor_y)/@floor_h)
       luma=rgb[0]*0.24+rgb[1]*0.62+rgb[2]*0.14
       exposure=((luma-120)*0.13).clamp(-15,11)
       tone=3.times.map { |i| @sun.ambient[i]+exposure+((rgb[i]-luma)*0.17).clamp(-16,16) }
