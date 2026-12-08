@@ -11,7 +11,7 @@ module Azure
     def prepare_illustrations
       require File.expand_path('face_pose.bundle',__dir__)
       @collection=JSON.parse(File.binread(LIBRARY+'index.json'))
-      @pokemon_scale=TRAINER_METRES/@collection.fetch('mon').fetch('pikachu').fetch('rise')
+      @statures=JSON.parse(File.binread(LIBRARY+'stature.json'))
       @texture_index=JSON.parse(File.binread(LIBRARY+'textures.json'))
       @texture_pack=File.open(LIBRARY+'textures.pack','rb')
       @drawings={}; @art_frame=0; @texture_pixels=0
@@ -111,35 +111,34 @@ module Azure
     # Project heights in metres. Named children's heights are art direction
     # for this cast. All six Lin Du outfits use the same standing reference.
     TRAINER_METRES=1.70
-    CAST_METRES={'young_ash'=>1.22,'molly'=>1.25,'max'=>1.28,'sam'=>1.41,
-                'ash'=>1.50,'ash_dp'=>1.50,'ash_xy'=>1.50,'misty'=>1.52,
-                'dawn'=>1.49,'serena'=>1.55,'koko'=>1.48}.freeze
+    CAST_METRES=JSON.parse(File.read(File.join(__dir__,'cast_heights.json'))).freeze
+    def field_stature(id)
+      reference=@size_reference || actor_art_id(@g.hero)
+      @field_sizes||={}
+      @field_sizes[[id,reference]] ||= begin
+        row=@statures.fetch(id); fit=row.fetch('head_fit').fetch(reference,1.0)
+        unit=row['unit']*fit
+        lift=(hover_rest(id)+0.023)*unit if HOVER.include?(id) || id=='arceus'
+        {unit:unit,side:row['side']*fit,standing:[row['standing'][0]*fit,row['standing'][1]*fit+lift.to_f],
+         envelope:[row['envelope'][0]*fit,row['envelope'][1]*fit+lift.to_f]}
+      end
+    end
     def map_metre
       (@g.city? ? 53.0 : 59.0)*@g.zoom*(@field_lens || 1.0)
     end
     def field_height(id,human=false,metre=map_metre,at:nil,placement:nil)
       return CAST_METRES.fetch(id,TRAINER_METRES)*metre if human
       fit=at ? field_fit(id,*at,placement) : 1.0
-      @collection['mon'].fetch(id).fetch('rise')*@pokemon_scale*fit*metre
+      field_stature(id)[:unit]*fit*metre
     end
     def standing_extent(id)
-      @standing_extents||={}
-      @standing_extents[id] ||= begin
-        entry=@collection['mon'].fetch(id)
-        return @standing_extents[id]=entry['standing'].map { |v| v*@pokemon_scale } if entry['standing']
-        poses=entry['frames'].fetch('idle')
-        lift=(HOVER.include?(id) || id=='arceus') ? entry['rise']*0.105 : 0.0
-        [poses.map { |p| p[2]*p[4] }.max*@pokemon_scale,
-         (poses.map { |p| p[3]*p[4] }.max+lift)*@pokemon_scale]
-      end
+      field_stature(id)[:standing]
     end
     def greeting_spacing(game)
       # The hand and the near edge of the companion meet after its response
       # step. Both lengths are in world units, independent of camera zoom.
       pet=game.pet
-      entry=@collection['mon'].fetch(pet.field_species)
-      side=entry.dig('frames','idle',Motion::COUNTS[:idle])
-      width=(side ? side[2]*side[4]*@pokemon_scale : standing_extent(pet.field_species)[0])*field_fit(pet.field_species,pet.x,pet.y)
+      width=field_stature(pet.field_species)[:side]*field_fit(pet.field_species,pet.x,pet.y)
       arm=CAST_METRES.fetch(actor_art_id(game.hero),TRAINER_METRES)*0.38
       cells_per_metre=game.city? ? 53.0/41 : 59.0/58
       ((width*0.5+arm)*cells_per_metre+0.30).clamp(0.90,5.2)
@@ -151,7 +150,7 @@ module Azure
       # Pool and altar scenes put both actors on marks. On ordinary routes
       # the compact starters keep their familiar follow and encounter radius.
       staged=game.city? && [18,21].include?(game.zone)
-      return if [width,height].max<3.6 && !staged
+      return if width<2.55 && height<2.30 && !staged
       fit=field_fit(pet.field_species,pet.x,pet.y)
       cells_per_metre=game.city? ? 53.0/41 : 59.0/58
       side=width*fit*0.5+0.63
@@ -189,9 +188,12 @@ module Azure
         [x-wide*0.5,y-tall,x+wide*0.5,y]
       end
     end
+    def hover_rest(id)
+      id=='rayquaza' ? 0.24 : 0.081
+    end
     def shadow_lift(id,height)
       return 0.0 unless id=='arceus' || HOVER.include?(id)
-      height*(0.081+Math.sin(@now*2.65+id.bytes.sum)*0.023)
+      height*(hover_rest(id)+Math.sin(@now*2.65+id.bytes.sum)*0.023)
     end
     def field_art(id,human,dir,frame,x,y,height,z,alpha=255,clip=:idle)
       return if alpha<=0
@@ -280,6 +282,7 @@ module Azure
     # Fit the complete pair, even when a legendary stretches across the panel.
     def paired_figures(role,species,x,y,width,height,z)
       id=art_person(role); mon=species.to_s=='copy' ? 'meowth' : species.to_s
+      previous=@size_reference; @size_reference=id
       human=@collection['people'].fetch(id); animal=@collection['mon'].fetch(mon)
       hm=field_height(id,true,1.0); pm=field_height(mon,false,1.0)
       hw=human['rect'][1][2]*hm/human['stand'][1]
@@ -288,8 +291,8 @@ module Azure
         pw,ph=standing_extent(mon)
       else
         poses=animal['frames']['idle'].slice(count,count)
-        pw=poses.map { |p| p[2]*p[4] }.max*@pokemon_scale
-        ph=poses.map { |p| p[3]*p[4] }.max*@pokemon_scale
+        pw=poses.map { |p| p[2]*p[4] }.max*pm/animal.fetch('rise')
+        ph=poses.map { |p| p[3]*p[4] }.max*pm/animal.fetch('rise')
       end
       gap=0.38
       unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
@@ -299,6 +302,8 @@ module Azure
       mark(:disc,px,y,pw*unit*0.70,pm*unit*0.09,INK,z-1,130)
       person(role,hx,y,hm*unit,z,2)
       field_art(mon,false,1,nil,px,y,pm*unit,z)
+    ensure
+      @size_reference=previous
     end
     def icon(id,x,y,d,z,hidden=false)
       if id.start_with?('item')

@@ -3,6 +3,7 @@ require_relative 'motion'
 module Azure
   class Actor
     include Motion
+    include BodyLanguage
     attr_reader :dir
     attr_accessor :aqua_until,:form,:weakened_until,:x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
                   :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
@@ -167,6 +168,7 @@ module Azure
       id ||= keys[(keys.index(pet.id)+1)%keys.size]
       return false unless @bag.key?(id) && pet.id!=id
       @bag[pet.id]=pet.hp
+      pet.clear_expression
       pet.form=pet.aqua_until=nil
       pet.id,pet.hp,pet.max=id,bag[id],max_hp(id)
       pet.stun=pet.lunge=pet.hit=-1

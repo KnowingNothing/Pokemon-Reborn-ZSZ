@@ -7,7 +7,7 @@ struct View {
     float yawC,yawS,tiltC,tiltS,bankC,bankS;
     float density,left,top,width,height,sunX,sunY;
     uint first[8]; float weight[8];
-    uint trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink,clock; uint emitters; float waterRing; float plume[72];
+    uint trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink,clock; uint emitters; float waterRing,joy,alarm,effort,pace,wet,dim,seed,vitality; uint fireStyle; float plume[72];
 };
 struct Varying {
     float4 position [[position]];
@@ -38,16 +38,42 @@ vertex Varying poseVertex(uint i [[vertex_id]],device const Fixed *fixed [[buffe
     const uint tag=fixed[i].material, kind=(tag>>16)&15;
     const float flow=float((tag>>20)&255)/255.;
     const float3 local=p;
+    const float response=max(v.effort,v.alarm), strain=.13+.87*response;
     if(kind==5){
-        // Different heights and lobes rise at different rates. Root skinning,
-        // shadow and turn all use these same three-dimensional coordinates.
         float a=dot(p,float3(13.,3.,7.)), b=dot(p,float3(-8.,2.,11.));
         float stir=sin(v.clock*7.1+a)+.46*sin(v.clock*13.3+b);
-        p.x+=flow*(.027*stir); p.z+=flow*.024*cos(v.clock*8.7+b);
-        p.y+=flow*(.036*sin(v.clock*9.4+a)+.022*cos(v.clock*5.7+b));
+        p+=flow*strain*float3(.027*stir,.036*sin(v.clock*9.4+a)+.022*cos(v.clock*5.7+b),.024*cos(v.clock*8.7+b));
     }else if(kind==2 || kind==7){
+        float gain=kind==7 ? .22+.63*v.effort+.25*v.joy : .34+.45*v.wet+.47*response;
         float wave=sin(v.clock*4.3+atan2(p.z,p.x)*3.+p.y*6.);
-        p.x+=flow*.014*wave; p.y+=flow*.016*cos(v.clock*5.1+p.z*9.);
+        p.x+=gain*flow*.014*wave; p.y+=gain*flow*.016*cos(v.clock*5.1+p.z*9.);
+    }
+    // These weights belong to skin, independent of its colour. A fin reacts
+    // to water, ears answer a greeting, and load-bearing toes stay planted.
+    uint tissue=(tag>>8)&7; float flex=float((tag>>11)&31)/31.;
+    if(!v.trainer && !v.fireStyle && flex>0. && ((tag>>28)&1)==0){
+        float beat=sin(v.clock*7.+v.seed-3.*p.z), side=p.x<0.?-1.:1.;
+        float3 d=0;
+        switch(tissue){
+            case 1: d=float3(side*(.021*v.joy+.048*v.alarm),.042*v.joy-.043*v.alarm,-.052*v.alarm+.016*v.joy*beat);break;
+            case 2: d=float3(.064*beat*v.joy+.027*v.pace,.046*v.joy-.030*v.alarm,-.035*response);break;
+            case 3: d=float3(side*.042*response,.068*response+.044*v.joy*beat,-.051*v.pace);break;
+            case 4: d=float3(side*(.036*v.alarm+.030*v.wet*beat),.037*v.joy+.026*v.wet*beat,.043*beat*max(v.joy,v.wet));break;
+            case 5: d=float3(.048*v.joy*beat+side*.041*v.effort,.054*v.alarm,-.042*beat*response);break;
+            case 6: d=float3(.042*beat*max(v.pace,v.joy),.030*v.joy-.049*v.alarm,.045*beat*v.wet);break;
+            case 7: d=float3(side*.025*v.effort,.033*response+.022*beat*v.joy,-.024*v.alarm);break;
+        }
+        float signal=sin(v.clock*6.4+v.seed+p.x*5.-p.z*3.);
+        switch(tag>>29){
+            case 1: d=float3(side*.064*v.effort,.072*v.effort-.032*v.alarm,-.050*v.effort);break; // Lucario's aura sensors rise together.
+            case 2: d=float3(.071*signal*v.joy,.055*v.joy-.036*v.alarm,.073*v.joy-.050*v.alarm);break; // Sylveon's ribbons reach forward.
+            case 3: d=float3(side*.072*v.alarm+.038*signal*v.joy,.050*v.alarm+.030*signal*v.joy,-.045*v.alarm);break;
+            case 4: d=float3(side*.053*v.wet,.043*v.wet-.045*v.alarm,.046*signal*max(v.joy,v.pace));break;
+            case 5: d=float3(side*.018*response,.071*side*signal*v.effort,-.043*side*v.effort);break;
+            case 6: d=float3(side*.038*v.effort,.072*v.effort,.055*v.effort-.041*v.alarm);break;
+            case 7: d=float3(.061*signal*max(v.pace,v.wet),.034*v.effort,-.075*v.pace+.046*v.joy);break;
+        }
+        p+=flex*d;
     }
     if(v.trainer){
         float w=float(fixed[i].tint.a)/255;float3 neck=float3(0,v.neck,0);
@@ -59,7 +85,7 @@ vertex Varying poseVertex(uint i [[vertex_id]],device const Fixed *fixed [[buffe
     const float2 px=(screen*v.density-float2(v.left,v.top))/float2(v.width,v.height);
     Varying o;
     o.position=float4(2*px.x-1,1-2*px.y,.5-(p.y*v.tiltS+p.z*v.tiltC)/64,1);
-    o.uv=fixed[i].uv;o.tint=float4(fixed[i].tint)/255;o.normal=rotate(n,v);o.material=tag&65535; o.local=local; o.flow=flow; o.channel=kind;
+    o.uv=fixed[i].uv;o.tint=float4(fixed[i].tint)/255;o.normal=rotate(n,v);o.material=tag&255; o.local=local; o.flow=flow; o.channel=kind;
     return o;
 }
 float wrapUV(float x,uint mode) {
@@ -158,14 +184,35 @@ fragment float4 surfaceColor(Varying v [[stage_in]],bool front [[front_facing]],
     const float edge=smoothstep(.02,.30,abs(dot(normal,float3(0,cam.tiltS,cam.tiltC))));
     float3 rgb=paint.rgb*mix(shade*(.91+.09*edge),float3(1),eye);
     float f=saturate(v.flow),clock=cam.clock;
+    float active=max(cam.effort,cam.alarm);
     if(v.channel==2){
         float crest=pow(.5+.5*cos(dot(v.local,float3(21.,28.,-13.))-clock*7.),4.);
-        rgb=mix(rgb,float3(.44,.89,1.),.23+.37*f)+crest*f*float3(.27,.34,.32);
-    }else if(v.channel>=3){
+        float strength=.26+.45*active+.22*cam.wet+.16*cam.joy;
+        rgb=mix(rgb,float3(.44,.89,1.),strength*.43*f)+crest*f*strength*float3(.25,.34,.32);
+    }else if(v.channel==8){
+        // Moonlight reaches only the yellow bands, including those on the tail.
+        float gold=smoothstep(.16,.34,paint.r-paint.b)*smoothstep(.24,.50,paint.g);
+        rgb+=gold*(.12*cam.dim+.39*active+.20*cam.joy)*float3(1.,.83,.33);
+    }else if(v.channel==9){
+        float cheek=smoothstep(.20,.5,paint.r-paint.g);
+        float crackle=.68+.32*sin(clock*34.+v.local.x*14.);
+        rgb+=cheek*(.78*active*crackle+.23*cam.joy)*float3(.38,.59,.19);
+        float fork=v.uv.x*59.+1.6*sin(v.uv.y*67.+floor(clock*18.))+sin(v.uv.y*92.);
+        rgb+=cheek*active*pow(.5+.5*cos(fork),18.)*float3(.29,.39,.25);
+    }else if(v.channel==10){
+        float glint=pow(.5+.5*cos(dot(v.local,float3(8.,17.,-12.))-clock*3.7),8.);
+        rgb+=cam.wet*(.07+.23*glint)*float3(.35,.76,.96);
+    }else if(v.channel==11){
+        float silvery=dot(rgb,float3(.25,.55,.20));
+        float awake=smoothstep(.03,.64,max(active,cam.joy*.67));
+        rgb=mix(float3(.51,.72,.85)*silvery,rgb, .10+.90*awake)+f*awake*float3(.16,.14,.11);
+    }else if(v.channel>=3 && v.channel<=7){
         float phase=.5+.5*sin(clock*(v.channel==4?2.7:4.6)+dot(v.local,float3(5.,9.,-3.)));
-        float3 light=v.channel==3?float3(.36,.26,.06):v.channel==6?float3(.46,.12,.045):
-                     v.channel==5?float3(.09,.27,.23):float3(.25,.21,.24);
-        rgb+=light*f*pow(phase,3.);
+        float strength=v.channel==4 ? .27+.52*active+.21*cam.joy :
+                       v.channel==6 ? .035+.965*active : .12+.71*active+.22*cam.joy;
+        float3 light=v.channel==3?float3(.60,.50,.13):v.channel==6?float3(.63,.20,.055):
+                     v.channel==5?float3(.12,.42,.29):float3(.35,.31,.44);
+        rgb+=light*f*strength*(.25+.75*pow(phase,3.));
     }
     return float4(saturate(rgb),paint.a);
 }
@@ -199,8 +246,9 @@ fragment Media burningGas(float4 pixel [[position]],constant View &v [[buffer(2)
     float3 lo=float3(1e3),hi=-lo;
     for(uint j=0;j<v.emitters;j++){
         uint k=j*8;float3 c=float3(v.plume[k],v.plume[k+1],v.plume[k+2]);
-        float3 r=float3(v.plume[k+3],v.plume[k+4],v.plume[k+5]);
-        lo=min(lo,c-r);hi=max(hi,c+r);
+        float3 axis=float3(v.plume[k+4],v.plume[k+5],v.plume[k+6]);
+        float len=v.plume[k+7],pad=v.plume[k+3]*1.65+len*(.26+.18*v.pace);
+        lo=min(lo,min(c,c+axis*len)-pad);hi=max(hi,max(c,c+axis*len)+pad);
     }
     if(v.waterRing>0.){lo=min(lo,float3(-.85,.04,-.85));hi=max(hi,float3(.85,.9,.85));}
     float3 inv=1./select(eye,float3(.00001),abs(eye)<.00001);
@@ -216,26 +264,33 @@ fragment Media burningGas(float4 pixel [[position]],constant View &v [[buffer(2)
         float energy=0.,temperature=0.;float3 tint=0;
         for(uint j=0;j<v.emitters;j++){
             uint k=j*8;float3 c=float3(v.plume[k],v.plume[k+1],v.plume[k+2]);
-            float3 r=float3(v.plume[k+3],v.plume[k+4],v.plume[k+5]);
-            float3 q=(pos-c)/r;if(any(abs(q)>1.))continue;
-            float h=q.y*.5+.5,seed=float(j)*4.917;
-            float3 adv=float3(q.x*1.7+seed,h*2.7-v.clock*1.65,q.z*1.7-seed*.64);
-            float swirl=gasNoise(adv*.81+float3(7,0,5));
-            float curl=gasNoise(adv*.86+float3(0,4,2));
-            float2 core=q.xz+(float2(swirl,curl)-.5)*(.38+1.3*h);
-            core.y+=h*h*.30;
-            float lift=gasNoise(float3(q.x*2.9+seed,q.z*2.9,v.clock*1.9));
-            float ceiling=.66+.29*lift+.09*sin(v.clock*3.1+seed);
-            float envelope=(1.-smoothstep(.70,.985,abs(q.x)))*(1.-smoothstep(.70,.985,abs(q.z)));
-            float rim=length(core);
-            float n=gasNoise(adv+float3(curl*1.6,0,swirl*1.7))*.68+gasNoise(adv*2.37+float3(3,-v.clock*.65,7))*.32;
-            // Buoyant packets roll, detach and disappear above the feed.
-            float radius=mix(.65,.18,h)+.14*sin(9.*h-v.clock*5.2+seed);
-            float field=radius-rim+(n-.49)*(.48+1.43*h)-h*h*.18;
-            float fade=smoothstep(.018,.19,h)*(1.-smoothstep(ceiling-.22,ceiling,h))*envelope;
-            float den=smoothstep(-.10,.31,field)*fade;
-            float temp=saturate(.16+field*.81+.51*(1.-h)+(n-.5)*.71);
-            energy+=den*(3.1/max(.065,r.y));temperature=max(temperature,temp);
+            float radius=v.plume[k+3],len=v.plume[k+7];
+            float3 axis=float3(v.plume[k+4],v.plume[k+5],v.plume[k+6]);
+            float3 d=pos-c;float h=dot(d,axis)/len;
+            if(h<-.06 || h>1.)continue;
+            float seed=v.seed+float(j)*4.917, t=max(h,0.);
+            // Pressure sets the initial direction at the skin. Only the
+            // downstream gas lifts and trails as the body moves through air.
+            float3 drift=float3(0,.21,-.16*v.pace);
+            d-=(drift-axis*dot(drift,axis))*len*t*t;
+            float3 right=normalize(cross(axis,abs(axis.y)<.88?float3(0,1,0):float3(0,0,1)));
+            float2 q=float2(dot(d,right),dot(d,cross(axis,right)))/radius;
+            if(any(abs(q)>1.65))continue;
+            float3 adv=float3(q.x*1.25+seed,t*3.1-v.clock*(1.8+.45*v.effort),q.y*1.25-seed*.64);
+            float curl=gasNoise(adv*.80+float3(0,4,2)),swirl=gasNoise(adv*.87+float3(7,0,5));
+            float2 core=q+(float2(swirl,curl)-.5)*(.17+1.21*t);
+            float n=gasNoise(adv+float3(curl,0,swirl))*.71+gasNoise(adv*2.17+float3(3,-v.clock*.48,7))*.29;
+            float crown=.78+.20*gasNoise(float3(q*.85+seed,v.clock*2.1));
+            float width=.48+.43*sin(t*2.96)+.11*sin(t*13.-v.clock*7.+seed);
+            float field=width-length(core)+(n-.5)*(.38+1.85*t)-.69*t*t;
+            float fade=smoothstep(-.055,.025,h)*(1.-smoothstep(crown-.22,crown,t));
+            // The feed stays coherent right at the aperture. Farther out,
+            // cold air cuts transparent pockets between rolling lobes.
+            float billow=smoothstep(.28,.66,n+.11*cos(t*18.-v.clock*7.7+seed));
+            float breakup=mix(1.,.11+.89*billow,smoothstep(.18,.82,t));
+            float den=smoothstep(-.13,.34,field)*fade*breakup;
+            float temp=saturate(.29+field*.62+.32*(1.-t)+(n-.5)*.58);
+            energy+=den*(2.9/max(.045,radius));temperature=max(temperature,temp);
         }
         tint=mix(float3(.88,.125,.025),float3(1.,.59,.085),smoothstep(.38,.74,temperature));
         tint=mix(tint,float3(1.,.96,.64),smoothstep(.70,1.,temperature));

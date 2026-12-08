@@ -93,7 +93,7 @@ module Azure
         training['partners'][to]=training['partners'].delete(id)
         train(to).delete('attuned')
         if pet.id==id
-          clear_actions;pet.id=to;pet.max=max_hp(to);pet.hp=[hp,pet.max].min
+          clear_actions;pet.clear_expression;pet.id=to;pet.max=max_hp(to);pet.hp=[hp,pet.max].min
           emit(:metamorphosis,pet.x,pet.y,1.15,color:TYPES[pet.type][1],name:pet.name)
         end
       end

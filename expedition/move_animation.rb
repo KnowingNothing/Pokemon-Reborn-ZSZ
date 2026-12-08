@@ -18,7 +18,7 @@ module Azure
         media=key==:streak && move==:WATERGUN ? 'waterjet' : MEDIA[key]
         if media
           # Seed from the locked cast, so camera motion never resets the loop.
-          medium(media,px,py,w,h,z+3,@clock*(media=='electric' ? 2.4 : 1.23)+g[:ox]*0.17+w*0.003,alpha,media=='fire' ? rot*0.15 : rot)
+          medium(media,px,py,w,h,z+3,@clock*(media=='electric' ? 2.4 : 1.23)+g[:ox]*0.17+w*0.003,alpha,rot)
         else
           mark(key,px,py,w,h,c,z+3,alpha,rot,true)
         end
@@ -36,8 +36,13 @@ module Azure
       fly=lambda do |key,i,n,bend,hop,w,h,rot,c|
         phase=impact ? 1 : ((t*(1+0.16*(n-1))-i*0.16)).clamp(0.0,1.0)
         lateral=Math.sin(phase*Math::PI)*bend
+        angle=rot+phase*190
+        if key==:fire
+          tangent=Math::PI*Math.cos(phase*Math::PI)
+          angle=degrees(dx+nx*bend*tangent,dy+(ny*bend-hop)*tangent)+90
+        end
         glyph.call(key,x+dx*phase+nx*lateral,y+dy*phase+ny*lateral-Math.sin(phase*Math::PI)*hop,
-                   w,h,c,rot+phase*190) if phase>0 || i==0
+                   w,h,c,angle) if phase>0 || i==0
       end
       p=impact ? 1.0 : t; px=x+p*dx;py=y+p*dy
       burst=lambda do |key,n,size,lift,spin|
@@ -85,7 +90,7 @@ module Azure
       when :FLAMETHROWER
         8.times do |i|
           f=p*(i+1)/8.0;phase=t*19-i*0.85; width=@cell*(0.17+f*0.48)*(impact ? 1-t : 1)
-          glyph.call(:fire,x+dx*f+nx*5*Math.sin(phase),y+dy*f-7*Math.sin(phase),width,width*1.3,i.even? ? col : 0xffc95d, -degrees(dx,dy)+60)
+          glyph.call(:fire,x+dx*f+nx*5*Math.sin(phase),y+dy*f-7*Math.sin(phase),width,width*1.3,i.even? ? col : 0xffc95d,degrees(dx,dy)-90)
         end
       when :HEATWAVE
         4.times do |i|

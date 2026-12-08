@@ -7,19 +7,49 @@ class IslandTest < Minitest::Test
   WORLD=Azure::World.new(ARGV.shift)
   DT=1.0/60
 
-  def test_chibi_field_scale_and_book_pair_share_the_same_pikachu_reference
+  def test_field_scale_uses_the_current_trainers_head_and_one_transform_across_views
     require_relative '../expedition/illustration'
+    require_relative '../expedition/field_framing'
     view=Azure::Canvas.allocate
-    source={'pikachu'=>{'rise'=>0.4},'eevee'=>{'rise'=>0.3},'arceus'=>{'rise'=>3.2},'onix'=>{'rise'=>4.336}}
-    view.instance_variable_set(:@collection,{'mon'=>source})
-    view.instance_variable_set(:@pokemon_scale,Azure::Canvas::TRAINER_METRES/source['pikachu']['rise'])
-    [37.0,59.0,81.42].each do |lens|
-      h=view.field_height('boy',true,lens)
-      assert_in_delta h,view.field_height('pikachu',false,lens),0.00001
-      assert_in_delta 0.75*h,view.field_height('eevee',false,lens),0.00001
-      assert_in_delta 8*h,view.field_height('arceus',false,lens),0.00001
-      assert_in_delta 4.336/0.4,view.field_height('onix',false,lens)/h,0.00001
+    row={'unit'=>1.65,'standing'=>[2.4,1.8],'envelope'=>[2.6,2.1],'side'=>2.2,
+         'head_fit'=>{'boy'=>1.0,'girl'=>0.86}}
+    view.instance_variable_set(:@statures,{'vaporeon'=>row,'arceus'=>row.merge('unit'=>4.8,'head_fit'=>{})})
+    %w[girl boy girl].each do |who|
+      view.instance_variable_set(:@size_reference,who)
+      fit=row['head_fit'].fetch(who)
+      [37.0,59.0,81.42].each do |lens|
+        assert_in_delta 1.65*fit*lens,view.field_height('vaporeon',false,lens)
+        assert_in_delta 4.8*lens,view.field_height('arceus',false,lens)
+      end
+      assert_in_delta 2.4*fit,view.standing_extent('vaporeon').first
+      assert_in_delta 2.1*fit,view.field_envelope('vaporeon').last
     end
+  end
+
+  def test_a_real_greeting_hit_and_command_trigger_separate_transient_responses
+    g=Azure::Game.new(WORLD)
+    a=g.pet; b=Azure::Actor.new('cyndaquil',a.x,a.y,90,:wild)
+    assert_equal 0.0,a.expression(:joy,0.2)
+    a.pose!(:greet,0,1)
+    assert_equal 0.0,a.expression(:joy,0.3) # a cancelled reach never touched
+    g.greet_partner(1.0)
+    240.times { g.tick(DT,{}); break if g.in_sync }
+    assert g.in_sync
+    assert_operator a.expression(:joy,g.time+0.18),:>,0.9
+    assert_equal 0.0,b.expression(:joy,g.time+0.18)
+    g.damage(b,4); assert_operator b.expression(:alarm,g.time+0.13),:>,0.98
+    assert_equal 0.0,a.expression(:alarm,g.time+0.13)
+    assert g.skill(1)
+    assert_operator a.expression(:effort,g.time+0.1),:>,0.99
+    release=g.windups.first.fetch(:at) # the answered greeting shortens this windup
+    a.pose!(:beam,release,0.32,0.5,1)
+    assert_operator a.expression(:effort,release+0.015),:>,0.99
+    before=a.expression(:effort,g.time+0.8)
+    a.express(:effort,g.time+0.8)
+    assert_in_delta before,a.expression(:effort,g.time+0.8)
+    [:effort,:alarm,:joy].each { |kind| assert_equal 0.0,a.expression(kind,g.time+4) }
+    a.clear_expression
+    assert_equal 0.0,a.expression(:joy,g.time+0.18)
   end
 
   def test_large_pokemon_clicks_only_opaque_pixels_of_the_current_cel
@@ -51,7 +81,9 @@ class IslandTest < Minitest::Test
     assert_equal 0.0,grid.floor_space(-2,-2)
 
     view=Azure::Canvas.allocate
-    view.instance_variable_set(:@field_envelopes,{'pikachu'=>[2.45,1.84],'lapras'=>[13.69,13.34],'arceus'=>[17.12,17.48]})
+    view.instance_variable_set(:@size_reference,'boy')
+    dims={'pikachu'=>[2.45,1.84],'lapras'=>[13.69,13.34],'arceus'=>[17.12,17.48]}
+    view.instance_variable_set(:@statures,dims.transform_values { |d| {'envelope'=>d,'standing'=>d,'unit'=>1.0,'side'=>d[0],'head_fit'=>{}} })
     game=Struct.new(:world,:zone,:city?,:house).new(grid,0,false,nil)
     view.instance_variable_set(:@g,game)
     lane=view.field_fit('lapras',12,8); clearing=view.field_fit('lapras',12,20)

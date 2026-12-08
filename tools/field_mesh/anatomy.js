@@ -1,11 +1,11 @@
 // Labels refer to anatomical joint names or a specific indexed glTF primitive.
 // Skin weights keep a tail ember, mane or fin attached through every action.
 const tissueJoint = {
-  ears: /ear|feeler|ribbon/, tail: /tail|feeler/, wings: /wing|arm|feather/,
-  fins: /fin|tail|flipper|feeler/, tendrils: /tail|feeler|vine|hair|tentacle/,
-  foliage: /leaf|flower|grass|bulb|petal|feeler/, rigid: /magnet|horn|hand/
+  ears: /ear|feeler|ribbon|horn/, tail: /tail|feeler/, wings: /wing|arm|feather/,
+  fins: /fin|tail|flipper|feeler|ear/, tendrils: /tail|feeler|vine|hair|tentacle/,
+  foliage: /leaf|flower|grass|bulb|petal|feeler/, rigid: /magnet|horn|hand/, back: /spine|neck/
 };
-const channel = {fire:1,water:2,charge:3,crystal:4,mist:5,heat:6,ring:7};
+const channel = {fire:1,water:2,charge:3,crystal:4,mist:5,heat:6,ring:7,moon:8,cheek:9,waterSkin:10,antler:11};
 function skinShare(m,i,pattern) {
   const a=m.geometry.attributes;
   if(!m.skeleton||!a.skinIndex||!pattern)return 0;
@@ -30,6 +30,8 @@ function partMap(m,index,start,count,anatomy,rest,base,size){
     fieldV.toArray(rest,(start+i)*3);
     low=Math.min(low,fieldV.y);high=Math.max(high,fieldV.y);
   }
+  const display=anatomy.display;
+  const specialJoint=display?.joint && new RegExp(display.joint);
   const named=m.skeleton?.bones.some(b=>tissueJoint[anatomy.tissue].test(b.name.toLowerCase()));
   return Array.from({length:count},(_,i)=>{
     const j=(start+i)*3,h=(rest[j+1]-base.min.y)/size.y;
@@ -44,12 +46,16 @@ function partMap(m,index,start,count,anatomy,rest,base,size){
       }
     }
     let soft=skinShare(m,i,tissueJoint[anatomy.tissue]);
-    if(!m.isSkinnedMesh || !named){
-      soft=anatomy.tissue==='tail'||anatomy.tissue==='fins'?smooth(.12,.48,-z):
+    if(!m.isSkinnedMesh || !named || anatomy.tissue==='tail'){
+      const shape=anatomy.tissue==='tail'||anatomy.tissue==='fins'?smooth(.12,.48,-z):
            anatomy.tissue==='wings'?smooth(.15,.48,Math.abs(x)):smooth(.64,.95,h);
+      soft=Math.max(soft,shape);
     }
+    if(anatomy.tissue==='rigid')soft=Math.max(soft, .68*smooth(.55,.91,h));
     const sole=skinShare(m,i,/toe|foot|paw|ankle/);
-    return {fx,weight,soft,sole,h,x,z};
+    const skull=skinShare(m,i,/head|face|cheek|jaw|muzzle|nose|mouth|lip|eye/);
+    const signature=display?.material===index && index!==undefined ? 1 : skinShare(m,i,specialJoint);
+    return {fx,weight,soft,sole,skull,signature,h,x,z};
   });
 }
 function plantedPose(v,rest,j,w,size,t,tissue) {
@@ -68,29 +74,14 @@ function plantedPose(v,rest,j,w,size,t,tissue) {
   v.z+=size.y*ripple*(tissue==='ears'?.019:.014);
   v.y+=size.y*ripple*(tissue==='wings'?.032:.009);
 }
-// Partition a mane along its actual skinned footprint. During play its old
-// triangles are invisible; the grouped vertices locate moving heat sources.
-function fireSources(parts,rest,id) {
-  const indices=[];parts.forEach((p,i)=>{if(p.fx===1)indices.push(i);});
-  if(!indices.length)return;
-  const count=({moltres:9,ponyta:7,cyndaquil:3,quilava:3,typhlosion:5})[id]||1;
-  const xyz=i=>[rest[3*i],rest[3*i+1]*.46,rest[3*i+2]];
-  const distance=(p,c)=>p.reduce((s,k,j)=>s+(k-c[j])**2,0);
-  const coords=indices.map(xyz),centres=[coords[0]];
-  while(centres.length<count){
-    let best=0,score=-1;
-    coords.forEach((p,i)=>{const d=Math.min(...centres.map(c=>distance(p,c)));if(d>score){score=d;best=i;}});
-    centres.push(coords[best]);
-  }
-  for(let step=0;step<7;step++){
-    const sums=centres.map(()=>[0,0,0,0]);
-    coords.forEach((p,i)=>{
-      let group=0,best=Infinity;
-      centres.forEach((c,j)=>{const d=distance(p,c);if(d<best){group=j;best=d;}});
-      parts[indices[i]].emitter=group;
-      for(let k=0;k<3;k++)sums[group][k]+=p[k];
-      sums[group][3]++;
-    });
-    sums.forEach((p,j)=>{if(p[3])centres[j]=p.slice(0,3).map(v=>v/p[3]);});
-  }
+// Each vertex keeps an independent skin-response weight, including vertices
+// with a luminous material. A held pose still responds after its clip ends.
+const tissueCode={ears:1,tail:2,wings:3,fins:4,tendrils:5,foliage:6,rigid:7,back:7};
+function skinResponse(part,anatomy){
+  const rooted=anatomy.grounded ? smooth(.12,.41,part.h)*(1-smooth(.12,.7,part.sole)) : 1;
+  const styles={aura:1,ribbon:2,fan:3,canopy:4,poles:5,spoons:6,scarf:7};
+  const special=part.signature>=.08;
+  const weight=special ? part.signature : part.soft*rooted;
+  return (Math.round(31*weight)<<11) | (tissueCode[anatomy.tissue]<<8) |
+         ((special ? styles[anatomy.display.kind] : 0)<<29);
 }

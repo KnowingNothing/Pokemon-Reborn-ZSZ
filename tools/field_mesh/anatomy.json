@@ -1,26 +1,56 @@
 {
   "parts": {
-    "ears": "abra absol alakazam arcanine braixen combusken cubchoo eevee emolga entei fennekin glaceon growlithe houndour joltik leafeon lucario meowth nidorino persian pikachu poochyena psyduck ralts shinx sneasel torchic victini vulpix wobbuffet zeraora zoroark zorua raichu jolteon flareon espeon umbreon sylveon luxio luxray kirlia gardevoir gallade ninetales houndoom beartic weavile galvantula kadabra pawmi pawmo pawmot",
-    "tail": "arceus charizard charmeleon cyndaquil dragonite giratina keldeo mareep marshadow mew mewtwo ponyta porygon2 porygonz reshiram rhydon volcanion zekrom quilava typhlosion flaaffy ampharos",
+    "ears": "abra absol alakazam arcanine braixen combusken cubchoo eevee emolga entei fennekin glaceon growlithe houndour joltik leafeon lucario meowth nidorino persian pikachu poochyena psyduck ralts shinx sneasel torchic victini wobbuffet zeraora zoroark zorua raichu jolteon flareon espeon umbreon sylveon luxio luxray kirlia gardevoir gallade houndoom beartic weavile galvantula kadabra pawmi pawmo pawmot",
+    "tail": "arceus charizard charmeleon dragonite giratina keldeo mareep marshadow mew mewtwo ponyta porygon2 porygonz reshiram rhydon volcanion zekrom flaaffy ampharos vulpix ninetales",
     "wings": "articuno beedrill celebi crobat genesect hooh latias latios lugia moltres pidgeot spearow yveltal zapdos",
     "fins": "blastoise corsola garchomp lapras manaphy mudkip piplup popplio tentacruel vaporeon marshtomp swampert froakie frogadier greninja",
     "tendrils": "arbok ariados cradily darkrai deoxys diancie garbodor grimer gyarados hoopa jirachi mesprit onix rayquaza tangrowth tangrowth_pulse",
     "foliage": "budew bulbasaur exeggutor lotad shaymin sudowoodo venusaur xerneas zarude ivysaur lombre ludicolo",
-    "rigid": "dialga electrode geodude kyurem lunatone magearna magnemite magneton mrmime palkia solrock staryu unown graveler golem"
+    "rigid": "dialga electrode geodude kyurem lunatone magearna magnemite magneton mrmime palkia solrock staryu unown graveler golem",
+    "back": "cyndaquil quilava typhlosion"
+  },
+  "displays": {
+    "aura": {"species":"lucario lucario_z","joint":"feeler"},
+    "ribbon": {"species":"sylveon","joint":"feeler"},
+    "fan": {"species":"vulpix ninetales","joint":"tail"},
+    "canopy": {"species":"bulbasaur ivysaur venusaur venusaur_mega","joint":"feeler|flower|petal"},
+    "poles": {"species":"magnemite","material":2},
+    "spoons": {"species":"kadabra alakazam alakazam_mega","joint":"hand|spoon"},
+    "scarf": {"species":"greninja greninja_ash greninja_mega","joint":"feeler_(b_)?0[1-9]|feelerd[1-9]"}
+  },
+  "responseRegions": {
+    "ampharos":[[2,-0.14,-0.32],[1,0.055,0.14]],
+    "flaaffy":[[2,-0.18,-0.41],[1,0.048,0.13]],
+    "houndoom_mega":[[1,0.64,0.88],[2,-0.04,0.16]]
   },
   "suspended": "abra alakazam articuno beedrill celebi crobat darkrai deoxys diancie geodude hooh hoopa jirachi latias latios lugia lunatone magnemite magneton mesprit mew moltres pidgeot porygon2 porygonz rayquaza solrock spearow unown yveltal zapdos",
   "surfaces": {
-    "cyndaquil": {"fire":[2]}, "quilava": {"fire":[3]}, "typhlosion": {"fire":[3]},
-    "charmeleon": {"fire":[2,3]}, "charizard": {"fire":[0,1]}, "moltres": {"fire":[2]}, "ponyta": {"fire":[1]},
-    "greninja_ash": {"water":[1]}, "greninja_mega": {"water":[0,2]},
-    "diancie": {"crystal":[1,5]}, "xerneas": {"crystal":[1]},
-    "ampharos": {"charge":[3]}, "ampharos_mega": {"chargeRegion":[[0,0.44,0.89,0.88,0.56,0.97,0.97],[0,0.42,0.32,0.32,0.6,0.42,0.42],[0,0.46,0.38,0.04,0.61,0.47,0.12]]},
-    "dialga":{"crystalRegion":[[0,0.36,0.25,0.79,0.64,0.5,0.95]]},
-    "palkia":{"crystalRegion":[[1,0.22,0.59,0.77,0.39,0.74,0.98],[1,0.61,0.59,0.77,0.78,0.74,0.98]]},
-    "manaphy":{"crystalRegion":[[0,0.46,0.15,0.78,0.55,0.29,0.89]]},
+    "cyndaquil": {"fire":[2]},
+    "quilava": {"fire":[3]},
+    "typhlosion": {"fire":[3]},
+    "charmeleon": {"fire":[2,3]},
+    "charizard": {"fire":[0,1]},
+    "moltres": {"fire":[2]},
+    "ponyta": {"fire":[1]},
+    "greninja_ash": {"water":[1]},
+    "greninja_mega": {"water":[0,2]},
+    "diancie": {"crystal":[1,5]},
+    "xerneas": {"antler":[1]},
+    "ampharos": {"charge":[3]},
+    "ampharos_mega": {"chargeRegion":[[0,0.44,0.89,0.88,0.56,0.97,0.97],[0,0.42,0.32,0.32,0.6,0.42,0.42],[0,0.46,0.38,0.04,0.61,0.47,0.12]]},
+    "dialga": {"crystalRegion":[[0,0.36,0.25,0.79,0.64,0.5,0.95]]},
+    "palkia": {"crystalRegion":[[1,0.22,0.59,0.77,0.39,0.74,0.98],[1,0.61,0.59,0.77,0.78,0.74,0.98]]},
+    "manaphy": {"crystalRegion":[[0,0.46,0.15,0.78,0.55,0.29,0.89]]},
     "raichu_x": {"charge":[2]},
-    "marshadow": {"mistJoint":"hair|feelerb"}, "reshiram": {"heatJoint":"tail[234]"}, "zekrom": {"chargeJoint":"tail[234]"},
-    "mareep": {"chargeRegion":[[0,0.38,0.73,0,0.67,1.02,0.16]]}, "flaaffy": {"chargeRegion":[[0,0.34,0,0,0.67,0.2,0.17]]},
-    "cubchoo": {"waterRegion":[[0,0.36,0.17,0.75,0.62,0.65,1.01]]}, "hoopa": {"ringJoint":"feelera|feelerb2|feelerc2"}
+    "marshadow": {"mistJoint":"hair|feelerb"},
+    "reshiram": {"heatJoint":"tail[234]"},
+    "zekrom": {"chargeJoint":"tail[234]"},
+    "mareep": {"chargeRegion":[[0,0.38,0.73,0,0.67,1.02,0.16]]},
+    "flaaffy": {"chargeRegion":[[0,0.34,0,0,0.67,0.2,0.17]]},
+    "cubchoo": {"waterRegion":[[0,0.36,0.17,0.75,0.62,0.65,1.01]]},
+    "hoopa": {"ringJoint":"feelera|feelerb2|feelerc2"},
+    "pikachu": {"cheek":[1,2]},
+    "umbreon": {"moon":[2]},
+    "vaporeon": {"waterSkin":[2]}
   }
 }

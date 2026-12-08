@@ -1,0 +1,45 @@
+{
+  "companion_height": {
+    "abra":0.76, "budew":0.43, "bulbasaur":0.64, "celebi":0.62, "corsola":0.60,
+    "cubchoo":0.64, "cyndaquil":0.66, "eevee":0.73, "emolga":0.62, "espeon":0.94,
+    "fennekin":0.74, "flaaffy":0.85, "flareon":0.93, "froakie":0.57,
+    "glaceon":0.94, "growlithe":0.80, "hoopa":0.68, "houndour":0.77, "jirachi":0.55,
+    "jolteon":0.91, "joltik":0.34, "keldeo":1.03, "kirlia":0.90, "leafeon":0.96,
+    "lotad":0.48, "luxio":0.85, "manaphy":0.54, "mareep":0.73, "marshadow":0.74,
+    "meowth":0.74, "mesprit":0.66, "mew":0.63, "mudkip":0.61, "pawmi":0.50,
+    "pawmo":0.70, "pawmot":0.90, "pikachu":0.94, "piplup":0.60, "poochyena":0.72,
+    "popplio":0.67, "porygon2":0.82, "psyduck":0.80, "raichu":0.97, "raichu_x":1.00,
+    "raichu_y":1.00, "ralts":0.57, "shaymin":0.46, "shinx":0.65, "sneasel":0.82,
+    "spearow":0.52, "sylveon":0.98, "torchic":0.55, "umbreon":0.95, "vaporeon":1.00,
+    "victini":0.64, "vulpix":0.75, "zorua":0.70
+  },
+  "height": {
+    "absol":1.04, "absol_mega":1.22, "alakazam":1.08, "alakazam_mega":1.18,
+    "ampharos":1.21, "ampharos_mega":1.37, "arcanine":1.46, "arceus":2.94,
+    "ariados":0.86, "beartic":1.70, "beedrill":1.02, "blastoise":1.55,
+    "braixen":0.99, "charizard":1.83, "charmeleon":1.07, "combusken":0.99,
+    "cradily":1.20, "darkrai":1.65, "deoxys":1.52, "dialga":2.72, "diancie":0.95,
+    "dragonite":1.85, "electrode":0.99, "entei":1.81, "exeggutor":1.96,
+    "frogadier":0.86, "gallade":1.26, "gallade_mega":1.40, "galvantula":0.87,
+    "garbodor":1.73, "garchomp":1.69, "gardevoir":1.27, "gardevoir_mega":1.39,
+    "genesect":1.46, "geodude":0.58, "golem":1.39, "graveler":0.98, "greninja":1.19,
+    "greninja_ash":1.32, "greninja_mega":1.42, "grimer":0.73, "houndoom":1.18,
+    "houndoom_mega":1.38, "ivysaur":0.92, "kadabra":0.99, "kyurem":2.52, "lapras":1.83,
+    "lombre":0.82, "lucario":1.14, "lucario_mega":1.30, "lucario_z":1.33,
+    "ludicolo":1.19, "lunatone":0.88, "luxray":1.20, "magearna":1.04, "magneton":0.85,
+    "magnemite":0.48, "marshtomp":0.90, "mewtwo":1.71, "mrmime":1.06,
+    "nidorino":0.81, "ninetales":1.25, "palkia":2.75, "persian":0.93,
+    "ponyta":1.08, "porygonz":1.02, "quilava":0.89, "reshiram":2.66, "rhydon":1.60,
+    "solrock":0.98, "staryu":0.72, "sudowoodo":1.12, "swampert":1.35,
+    "swampert_mega":1.62, "tangrowth":1.59, "tangrowth_pulse":2.20,
+    "tentacruel":1.49, "typhlosion":1.38, "unown":0.46, "venusaur":1.46,
+    "venusaur_mega":1.72, "volcanion":1.95, "weavile":0.99, "wobbuffet":1.05,
+    "xerneas":2.58, "zarude":1.42, "zekrom":2.66, "zeraora":1.23, "zoroark":1.36
+  },
+  "span": {
+    "arbok":1.85, "articuno":3.35, "crobat":1.86, "giratina":3.95, "gyarados":3.60,
+    "hooh":4.48, "latias":2.23, "latias_mega":2.66, "latios":2.48,
+    "lugia":4.60, "moltres":3.52, "onix":3.68, "pidgeot":2.08,
+    "rayquaza":5.05, "yveltal":4.60, "zapdos":3.30
+  }
+}

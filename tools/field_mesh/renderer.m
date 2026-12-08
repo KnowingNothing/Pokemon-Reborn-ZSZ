@@ -8,6 +8,7 @@
 #import <zlib.h>
 #include <math.h>
 #include <stdint.h>
+#import <simd/simd.h>
 
 typedef uintptr_t VALUE;
 extern VALUE rb_define_module(const char *),rb_ary_entry(VALUE,long),rb_ary_new_from_values(long,const VALUE *);
@@ -23,15 +24,17 @@ typedef struct {
     uint32_t count,n,shadow;
     float yawC,yawS,tiltC,tiltS,bankC,bankS,density,left,top,width,height,sunX,sunY;
     uint32_t first[8]; float weight[8];
-    uint32_t trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink,clock; uint32_t emitters; float waterRing,plume[72];
+    uint32_t trainer; float headC,headS,nodC,nodS,neck,eyesX,eyesY,blink,clock; uint32_t emitters; float waterRing,joy,alarm,effort,pace,wet,dim,seed,vitality; uint32_t fireStyle; float plume[72];
 } View;
 typedef struct {int16_t x,y,z,normal;} Pose;
+typedef struct {uint32_t vertex[3]; float bary[3],axis[3],radius,length;} SkinPort;
 typedef struct {float l,t,r,b;} Bounds;
 typedef struct {int left,top,width,height;} Crop;
 
 @interface FieldModel : NSObject
 @property (strong) id<MTLBuffer> data;
 @property (strong) id<MTLTexture> texture;
+@property (strong) NSData *sockets;
 @property uint32_t vertices,indices,frames;
 @property NSUInteger faces,materials,poses;
 @end
@@ -105,6 +108,15 @@ static FieldModel *model(NSString *base) {
     m.texture=[loader newTextureWithContentsOfURL:[NSURL fileURLWithPath:[base stringByAppendingString:@".png"]]
                      options:@{MTKTextureLoaderOptionSRGB:@NO,MTKTextureLoaderOptionTextureUsage:@(MTLTextureUsageShaderRead)} error:&error];
     check(m.texture!=nil,error.localizedDescription);
+    NSString *ports=[base stringByAppendingString:@".ports"];
+    if([[NSFileManager defaultManager] fileExistsAtPath:ports]){
+        m.sockets=[NSData dataWithContentsOfFile:ports];
+        check(m.sockets.length>=12,@"Truncated skin ports");
+        const uint32_t *h=m.sockets.bytes;
+        check(h[0]==0x31545250 && h[1]>0 && h[1]<=9 && h[2]<4 && m.sockets.length==12+h[1]*sizeof(SkinPort),@"Invalid skin ports");
+        const SkinPort *ports=(const SkinPort *)(h+3);
+        for(unsigned i=0;i<h[1];i++)for(int j=0;j<3;j++)check(ports[i].vertex[j]<m.vertices,@"Skin port outside mesh");
+    }
     [models setObject:m forKey:base cost:raw+m.texture.width*m.texture.height*4];
     return m;
 }
@@ -141,6 +153,50 @@ static void viewport(id<MTLRenderCommandEncoder> e,FieldModel *m,View v,Crop c,i
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
 }
+static simd_float3 posedPoint(unsigned i,const Pose **keys,const View *v){
+    simd_float3 q=0;
+    for(unsigned k=0;k<v->n;k++){
+        Pose p=keys[k][i];q+=(simd_float3){p.x,p.y,p.z}*(v->weight[k]/2048.f);
+    }
+    return q;
+}
+static void projectPoint(Bounds *b,simd_float3 p,const View *v,float margin){
+    float x=p.x*v->bankC-p.y*v->bankS,y=p.x*v->bankS+p.y*v->bankC;
+    float px=x*v->yawC+p.z*v->yawS,py=(-x*v->yawS+p.z*v->yawC)*v->tiltS-y*v->tiltC;
+    include(b,px-margin,py-margin);include(b,px+margin,py+margin);
+}
+static void bindPlumes(FieldModel *m,const Pose **keys,View *v,Bounds *body){
+    if(!m.sockets)return;
+    const uint32_t *header=m.sockets.bytes;
+    const SkinPort *ports=(const SkinPort *)(header+3);
+    v->fireStyle=1+header[2];
+    float joy=v->joy*(.49f+.12f*sinf(v->clock*13.f));
+    float activated=fmaxf(v->effort,fmaxf(v->alarm*.93f,joy));
+    float base=(float[]){0.f,.57f,.71f,.85f}[header[2]];
+    if(header[2]==1)base*=.43f+.57f*v->vitality;
+    float power=base+(1-base)*activated;
+    if(power<.012f)return;
+    for(unsigned i=0;i<header[1];i++){
+        const SkinPort s=ports[i];
+        simd_float3 a=posedPoint(s.vertex[0],keys,v),b=posedPoint(s.vertex[1],keys,v),c=posedPoint(s.vertex[2],keys,v);
+        simd_float3 n=simd_cross(b-a,c-a);
+        if(simd_length_squared(n)<1e-14f || simd_length_squared(b-a)<1e-12f)continue;
+        simd_float3 u=simd_normalize(b-a);n=simd_normalize(n);
+        simd_float3 axis=simd_normalize(u*s.axis[0]+simd_cross(n,u)*s.axis[1]+n*s.axis[2]);
+        simd_float3 root=a*s.bary[0]+b*s.bary[1]+c*s.bary[2];
+        float radius=s.radius*(.23f+.77f*sqrtf(power));
+        float length=s.length*(.17f+.83f*power)*(1+.055f*sinf(v->clock*12.6f+i*3.1f));
+        float *out=v->plume+8*v->emitters++;
+        out[0]=root.x;out[1]=root.y;out[2]=root.z;out[3]=radius;
+        out[4]=axis.x;out[5]=axis.y;out[6]=axis.z;out[7]=length;
+        float pad=radius*1.65f+length*(.26f+.18f*v->pace);
+        projectPoint(body,root,v,pad);projectPoint(body,root+axis*length,v,pad);
+    }
+}
+static float option(VALUE args,int index){
+    VALUE opt=rb_ary_entry(args,index);
+    return opt==(VALUE)8 ? 0.f : rb_num2dbl(opt);
+}
 static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
     @autoreleasepool {
         check(pipeline!=nil,@"Renderer is not ready");
@@ -163,10 +219,11 @@ static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
         // Missing optional animation clock is nil in both packaged MRI and system Ruby.
         VALUE clock=rb_ary_entry(args,v.trainer?15:9);
         if(clock!=(VALUE)8)v.clock=rb_num2dbl(clock);
-        VALUE ring=rb_ary_entry(args,10);
-        if(!v.trainer && ring!=(VALUE)8)v.waterRing=rb_num2dbl(ring);
-        float sources[9][6];
-        for(int j=0;j<9;j++)for(int k=0;k<3;k++){sources[j][k]=INFINITY;sources[j][k+3]=-INFINITY;}
+        if(!v.trainer){
+            v.waterRing=option(args,10);v.joy=option(args,11);v.alarm=option(args,12);v.effort=option(args,13);
+            v.pace=option(args,14);v.wet=option(args,15);v.dim=option(args,16);v.seed=option(args,17);
+            v.vitality=rb_ary_entry(args,18)==(VALUE)8 ? 1.f : option(args,18);
+        }
         const unsigned char *fixed=(const unsigned char *)m.data.contents+256;
         if(v.trainer){
             float head=rb_num2dbl(rb_ary_entry(args,9)),nod=rb_num2dbl(rb_ary_entry(args,10));
@@ -185,36 +242,19 @@ static VALUE draw(VALUE self,VALUE name,VALUE pairs,VALUE args) {
                 x+=w*(nx-x);y+=w*(ny-dy);z+=w*(nz-z);
             }
             unsigned tag;memcpy(&tag,fixed+i*16+12,4);
-            if(!v.trainer && ((tag>>16)&15)==1){
-                unsigned group=tag>>28;
-                if(group<9){
-                    float *bounds=sources[group],pos[3]={x,y,z};
-                    for(int k=0;k<3;k++){bounds[k]=fminf(bounds[k],pos[k]);bounds[k+3]=fmaxf(bounds[k+3],pos[k]);}
-                }
-            }
+            if(!v.trainer && ((tag>>16)&15)==1)continue; // The old painted flame has no body or shadow.
             float bx=v.bankC*x-v.bankS*y,by=v.bankS*x+v.bankC*y;
             float xx=bx*v.yawC+z*v.yawS,zz=-bx*v.yawS+z*v.yawC;
             include(&body,xx,zz*v.tiltS-by*v.tiltC);include(&ground,xx+v.sunX*by,zz*v.tiltS+v.sunY*by);
             unsigned kind=(fixed[i*16+14]&15);
-            if(!v.trainer && (kind==1||kind==2||kind==5||kind==7)){
+            if(!v.trainer && (kind==2||kind==5||kind==7||((tag>>11)&31))){
                 float margin=.075,sy=zz*v.tiltS-by*v.tiltC;
                 include(&body,xx-margin,sy-margin);include(&body,xx+margin,sy+margin);
                 float gx=xx+v.sunX*by,gy=zz*v.tiltS+v.sunY*by;
                 include(&ground,gx-margin,gy-margin);include(&ground,gx+margin,gy+margin);
             }
         }
-        for(int j=0;j<9;j++){
-            float *p=sources[j];if(!isfinite(p[0]))continue;
-            float *out=v.plume+8*v.emitters++;
-            float wide=fmaxf(p[3]-p[0],p[5]-p[2]);
-            float high=fmaxf(p[4]-p[1],wide*.48f);
-            out[0]=(p[0]+p[3])*.5f;out[2]=(p[2]+p[5])*.5f;out[1]=p[1]+high*.54f;
-            out[3]=fmaxf((p[3]-p[0])*.60f,wide*.28f+.012f);
-            out[4]=high*.70f+.018f;out[5]=fmaxf((p[5]-p[2])*.60f,wide*.28f+.012f);
-            float cx=out[0]*v.yawC+out[2]*v.yawS,cz=-out[0]*v.yawS+out[2]*v.yawC;
-            float cy=cz*v.tiltS-out[1]*v.tiltC,r=fmaxf(out[3],out[5])*1.5f,h=r*v.tiltS+out[4]+.03f;
-            include(&body,cx-r,cy-h);include(&body,cx+r,cy+h);
-        }
+        bindPlumes(m,keys,&v,&body);
         if(v.waterRing>0.){include(&body,-.89f,-1.18f);include(&body,.89f,.44f);}
         float span=fmaxf(fmaxf(body.r-body.l,body.b-body.t),fmaxf(ground.r-ground.l,ground.b-ground.t)*.5);
         v.density=fminf(desired,1600/fmaxf(span,.001));float scale=v.density;

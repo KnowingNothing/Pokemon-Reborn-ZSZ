@@ -1,4 +1,5 @@
 require 'json'
+require_relative 'body_language'
 
 module Azure
   # Simulation time also drives animation contact frames. A menu freezes both.
@@ -15,6 +16,7 @@ module Azure
     Response=Struct.new(:clip,:at,:life,:dir,:from,:to)
 
     def pose!(clip,now,life,from=0.0,to=1.0)
+      express(:effort,now,life) if MOVES.include?(clip)
       @motion=Response.new(clip,now,life,dir,from,to)
     end
 
@@ -64,6 +66,11 @@ module Azure
         return Motion.sample(@running ? :run : :walk,phase%1.0,facing,true)
       end
       Motion.sample(:idle,(idle_clock*0.67+x*0.045+y*0.027)%1.0,dir,true)
+    end
+
+    def stride_energy(now)
+      return 0.0 unless @stepped_at
+      (1-Motion.ease((now-@stepped_at)/0.24))*(@running ? 1.0 : 0.48)
     end
 
     def footprint!(length,now,dt,running=nil)
@@ -137,6 +144,7 @@ module Azure
       if @greeting[:contact]
         if !@greeting[:answered] && time>=@greeting[:contact]
           @greeting[:answered]=true
+          pet.express(:joy,time)
           p=train(pet.id);p['bond']=[p.fetch('bond',0)+1,99].min; @saving=true
           @in_sync=pet.id
           emit(:bond,(hero.x+pet.x)/2,(hero.y+pet.y)/2,0.85,color:TYPES[pet.type][1])

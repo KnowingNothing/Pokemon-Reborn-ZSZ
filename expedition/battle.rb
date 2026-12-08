@@ -122,6 +122,11 @@ module Azure
       return if a.down || a.immune>time
       a.hp=[0,a.hp-n].max
       a.hit=time
+      if a.side==:trainer
+        pet.express(:alarm,time) if pet.distance(a)<4.5 && world.sight?(pet.x,pet.y,a)
+      else
+        a.express(:alarm,time)
+      end
       a.pose!(:hurt,time,0.28) unless a.animating?(time) && [:toss,:mend].include?(a.motion.clip)
       color=a.side==:wild ? (advantage ? 0xffe087 : 0xffffff) : 0xff9b8e
       emit(:text,a.x,a.y-0.87,0.73,text:"#{advantage ? '克制 ' : ''}#{n}",color:color)
@@ -191,6 +196,7 @@ module Azure
       w.aggro=w.cast=w.down=w.path=nil
       w.hp=w.max
       w.clear_motion
+      w.clear_expression
       w.weakened_until=nil
       w.stun=-1
       w.ready=time+1
@@ -222,6 +228,7 @@ module Azure
             slot=(w.serial+(w.trial ? 1 : 0))%(w.trial ? 3 : 2)
             wait=slot==2 ? 1.21 : slot==1 ? 0.84 : 0.92
             w.serial+=1; w.walk=0
+            w.express(:effort,time,wait)
             w.cast=shape(w,prey,slot).merge(start:time,end:time+wait)
           else
             stop=(d<2 && !world.sight?(w.x,w.y,prey)) ? 0.5 : 1.85
@@ -234,6 +241,7 @@ module Azure
           end
         elsif d<4.5 && world.sight?(w.x,w.y,prey)
           w.aggro=true
+          w.express(:alarm,time)
           w.ready=time+0.33+((w.home[0]*3+w.home[1])%6)*0.10
           emit(:text,w.x,w.y-0.96,0.63,text:"!",color:0xffdf75)
         elsif d<16

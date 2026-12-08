@@ -6,17 +6,18 @@ const root=path.resolve(__dirname,'../..'),studio=path.join(root,'tools/artstudi
 const deps=path.join(root,'build/retina/npm/node_modules'),target=path.join(work,'field-models');
 const {chromium}=require(path.join(deps,'playwright-core'));
 const spec=require(path.join(studio,'species.json')),counts=require(path.join(root,'expedition/mesh_clips.json'));
-const forms=require('./forms.json'),anatomy=require('./anatomy.json');
+const forms=require('./forms.json'),anatomy=require('./anatomy.json'),skulls=require('./skull_regions.json');
 const partsFor=id=>{
   const base=id.split('_')[0];
   const tissue=Object.keys(anatomy.parts).find(part=>anatomy.parts[part].split(' ').includes(id)||anatomy.parts[part].split(' ').includes(base));
   if(!tissue)throw Error('Anatomy missing for '+id);
-  return {tissue,grounded:!anatomy.suspended.split(' ').includes(base),surfaces:anatomy.surfaces[id]||anatomy.surfaces[base]||{}};
+  const display=Object.entries(anatomy.displays).find(([,row])=>row.species.split(' ').includes(id));
+  return {tissue,skullBox:skulls[id],display:display && {kind:display[0],joint:display[1].joint,material:display[1].material},responseRegion:anatomy.responseRegions[id],grounded:!anatomy.suspended.split(' ').includes(base),surfaces:anatomy.surfaces[id]||anatomy.surfaces[base]||{}};
 };
 const entry=fs.readFileSync(path.join(studio,'render.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'anatomy.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'export.js'),'utf8');
 const motion=fs.readFileSync(path.join(studio,'creature-motion.js'));
 const hash=crypto.createHash('sha256').update(entry).update(motion).update(fs.readFileSync(__filename))
-  .update(JSON.stringify(anatomy)).update(JSON.stringify(forms)).update(JSON.stringify(counts)).update(JSON.stringify(spec)).update(fs.readFileSync(path.join(work,'library/version')))
+  .update(JSON.stringify(anatomy)).update(JSON.stringify(skulls)).update(JSON.stringify(forms)).update(JSON.stringify(counts)).update(JSON.stringify(spec)).update(fs.readFileSync(path.join(work,'library/version')))
   .update(fs.readFileSync(path.join(studio,'checksums.json'))).digest('hex');
 const selected=process.argv.slice(2),catalog=require(path.join(work,'library/index.json'));
 const list=(selected.length?selected:Object.keys({...spec,...forms})).filter(id=>{
@@ -43,14 +44,7 @@ async function main(){
     const page=await browser.newPage();let parts;
     await page.exposeFunction('writePoses',(clip,b64)=>{parts[clip]=Buffer.from(b64,'base64');});
     await page.exposeFunction('referenceHeight',id=>{
-      const forms=require('./forms.json'),anatomy=require('./anatomy.json');
-const partsFor=id=>{
-  const base=id.split('_')[0];
-  const tissue=Object.keys(anatomy.parts).find(part=>anatomy.parts[part].split(' ').includes(id)||anatomy.parts[part].split(' ').includes(base));
-  if(!tissue)throw Error('Anatomy missing for '+id);
-  return {tissue,grounded:!anatomy.suspended.split(' ').includes(base),surfaces:anatomy.surfaces[id]||anatomy.surfaces[base]||{}};
-};
-if(!catalog.mon[id])return null;
+      if(!catalog.mon[id])return null;
       const entry=catalog.mon[id],meta=JSON.parse(fs.readFileSync(path.join(work,'library/mon',id+'.json')));
       const f=meta.lens.idle.length/4;
       const extents=entry.frames.idle.slice(f,2*f).map((p,i)=>p[3]*meta.lens.idle[f+i]/entry.w).sort((a,b)=>a-b);

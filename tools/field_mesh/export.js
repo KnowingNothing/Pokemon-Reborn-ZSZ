@@ -27,6 +27,25 @@ function loosePose(v,b,s,p,id) {
   v.x+=h*(p.pain*.047+side*rim*(p.flare*.09+p.aim*.035))*head;
   v.y+=h*p.flare*.09*rim*head;
 }
+// Bend the long flying body along two tangent arcs. Arc length is
+// preserved down the spine and the second arc brings the muzzle forward.
+function skySerpent(pos){
+  const pivot=-.90,mid=1.40,k=.66,q=.45,top=k*mid,level=.16,release=(top-level)/q;
+  const yMid=(1-Math.cos(top))/k,zMid=Math.sin(top)/k;
+  for(let j=0;j<pos.length;j+=3){
+    const length=pos[j+2]-pivot;if(length<=0)continue;
+    let angle=k*length,y,z;
+    if(length<=mid){y=(1-Math.cos(angle))/k;z=Math.sin(angle)/k;}
+    else{
+      const d=length-mid;angle=top-q*Math.min(d,release);
+      const tip=Math.max(0,d-release);
+      y=yMid+(Math.cos(angle)-Math.cos(top))/q+tip*Math.sin(angle);
+      z=zMid+(Math.sin(top)-Math.sin(angle))/q+tip*Math.cos(angle);
+    }
+    const dy=pos[j+1]-.30;
+    pos[j+1]=.30+y+dy*Math.cos(angle);pos[j+2]=pivot+z-dy*Math.sin(angle);
+  }
+}
 // Many monsters name the wing root "Arm"; long swimmers have no weight-bearing
 // stride. Rotate the anatomical chains in world axes with tip and tail lag.
 function secondaryRig(root,id){
@@ -136,14 +155,12 @@ window.exportFieldMesh=async function(id,dex,counts,anatomy){
       fieldTint.convertLinearToSRGB();
       for(const [k,c] of [fieldTint.r,fieldTint.g,fieldTint.b,mat.opacity??1].entries())attributes.setUint8(at+8+k,Math.round(T.MathUtils.clamp(c,0,1)*255));
       const w=weights[i];
-      attributes.setUint32(at+12,mi|(w.fx<<16)|(Math.round(255*w.weight)<<20),true);
+      if(mi>=256)throw Error('Too many field materials: '+id);
+      attributes.setUint32(at+12,mi|skinResponse(w,anatomy)|(w.fx<<16)|(Math.round(255*w.weight)<<20)|
+                           ((w.skull>=.52 && w.fx!==1 ? 1 : 0)<<28),true);
       if(w.fx)surfaceCounts[w.fx]=(surfaceCounts[w.fx]||0)+1;
     }
   }
-  fireSources(parts,rest,id);
-  parts.forEach((p,i)=>{
-    if(p.emitter)attributes.setUint32(i*16+12,attributes.getUint32(i*16+12,true)|(p.emitter<<28),true);
-  });
   const gait=skeleton(root,id),secondary=secondaryRig(root,id);
   const native={idle,walk:find(/walk/i,/locomotion/i),run:find(/run/i),strike:find(/buturi/i,/fight_b/i,/attack01/i),
     beam:find(/tokusyu/i,/fight_d/i,/impactrueno/i),burst:find(/roar/i,/fight_d/i),hurt:find(/damage/i,/hitreact/i),greet:find(/glad/i,/happy/i)};
@@ -196,6 +213,29 @@ window.exportFieldMesh=async function(id,dex,counts,anatomy){
         const dx=midX-T.MathUtils.clamp(midX,-.15,.15),dz=midZ-T.MathUtils.clamp(midZ,-.22,.22);
         const dy=low-T.MathUtils.clamp(low,-.025,p.stride?.062:.10);
         for(let j=0;j<positions.length;j+=3){positions[j]-=dx;positions[j+1]-=dy;positions[j+2]-=dz;}
+      }
+      if(id==='rayquaza')skySerpent(positions);
+      if(kind==='idle' && frame===0 && anatomy.skullBox){
+        const box=anatomy.skullBox;
+        for(let i=0;i<vertices;i++){
+          const j=i*3,k=i*16+12,tag=attributes.getUint32(k,true);
+          if([0,1,2].every(a=>positions[j+a]>=box[a] && positions[j+a]<=box[a+3])){
+            attributes.setUint32(k,tag|0x10000000,true);
+          }
+        }
+      }
+      if(kind==='idle' && frame===0 && anatomy.responseRegion){
+        // Loose tail bulbs and swept-back horns on these rigs have no
+        // dedicated weighted joint. Register the skin once in the neutral pose.
+        for(let i=0;i<vertices;i++){
+          let w=1;
+          for(const [axis,a,b] of anatomy.responseRegion){
+            const v=positions[i*3+axis];w*=a<b ? smooth(a,b,v) : 1-smooth(b,a,v);
+          }
+          const k=i*16+12,tag=attributes.getUint32(k,true);
+          const weight=Math.max((tag>>>11)&31,Math.round(31*w));
+          attributes.setUint32(k,(tag&~(31<<11))|(weight<<11),true);
+        }
       }
       let radius=0,top=0;
       for(let j=0;j<positions.length;j+=3){radius=Math.max(radius,Math.hypot(positions[j],positions[j+2]));top=Math.max(top,positions[j+1]+.41*Math.abs(positions[j+2]));}

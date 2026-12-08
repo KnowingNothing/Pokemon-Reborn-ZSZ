@@ -76,11 +76,10 @@ if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
       return sprite unless @on_ground && sprite
       # The capture effect draws a second, contracting :hurt cel at the ball.
       return sprite if clip==:hurt && !@actor_feet
-      entry=@collection[human ? 'people' : 'mon'].fetch(id)
       region=sprite.src_rect
       raise "Invalid live surface #{id}" unless region.x==0 && region.y==0 && region.width>3 && region.height>3 &&
         region.width<=sprite.bitmap.width && region.height+2<sprite.bitmap.height && @mesh_density>0
-      metres=human ? Azure::Canvas::CAST_METRES.fetch(id,Azure::Canvas::TRAINER_METRES) : entry.fetch('rise')
+      metres=human ? Azure::Canvas::CAST_METRES.fetch(id,Azure::Canvas::TRAINER_METRES) : field_height(id,false,1.0)
       measured=sprite.zoom_y*@mesh_density/metres
       expected=map_metre*Azure::PIXELS
       unless human
@@ -88,10 +87,8 @@ if %w[field city world kanto].include?(RebornTask::JOB.fetch('task'))
         # Scripted pool and altar marks supply their own calibrated height.
         fit=@field_actor ? field_fit(id,@field_actor.x,@field_actor.y) : height/field_height(id)
         raise "Invalid fitted size #{id}: #{fit}" unless fit>0 && fit<=1.0001
-        expected*=Azure::Canvas::TRAINER_METRES/0.40*fit
+        expected*=fit
       end
-      pikachu_height=field_height('pikachu',false,1.0,at:[@g.hero.x,@g.hero.y])
-      raise 'Pikachu and the player must stand level' if (pikachu_height-Azure::Canvas::TRAINER_METRES).abs>0.0001
       raise "Field scale changed for #{id}/#{clip} in zone #{@g.zone}" if (measured-expected).abs>expected*0.001
       sprite
     end

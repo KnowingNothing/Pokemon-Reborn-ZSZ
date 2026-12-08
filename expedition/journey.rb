@@ -127,6 +127,7 @@ module Azure
     end
 
     def land(i)
+      pet.clear_expression
       pet.form=pet.aqua_until=nil; @form_used=false
       clear_actions
       hero.x,hero.y=world.places.fetch(i).map(&:to_f)

@@ -119,18 +119,7 @@ module Azure
     end
 
     def field_envelope(id)
-      @field_envelopes||={}
-      @field_envelopes[id] ||= begin
-        entry=@collection['mon'].fetch(id)
-        # Keep the same camera through a step, a turn or the apex of a move.
-        return @field_envelopes[id]=entry['envelope'].map { |v| v*@pokemon_scale } if entry['envelope']
-        wide=high=0.0
-        entry.fetch('frames').each_value do |poses|
-          poses.each { |_,_,w,h,unit| wide=[wide,w*unit].max; high=[high,h*unit].max }
-        end
-        high+=entry['rise']*0.105 if id=='arceus' || HOVER.include?(id)
-        [wide*@pokemon_scale,high*@pokemon_scale]
-      end
+      field_stature(id)[:envelope]
     end
   end
 end

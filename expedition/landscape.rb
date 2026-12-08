@@ -37,7 +37,7 @@ module Azure
       end
       @monsters=@g.near.select do |a|
         id=actor_art_id(a)
-        extent=@collection['mon'].fetch(id).fetch('reach')*@pokemon_scale*map_metre*field_fit(id,a.x,a.y)
+        extent=field_envelope(id).max*map_metre*field_fit(id,a.x,a.y)
         visible?(sx(a.x),sy(a.y),[extent,@cell*1.2].max)
       end
       @actors=[@g.hero,@g.pet]+@monsters.reject(&:down)

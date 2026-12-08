@@ -198,6 +198,7 @@ def stage_island(game):
     subprocess.run(['node',ROOT/'tools/field_mesh/build.cjs'], cwd=ROOT, check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/trainers.py'],cwd=ROOT,check=True)
     clone(LOCAL/'atelier/field-models', packed/'models')
+    subprocess.run(['python3',ROOT/'tools/field_mesh/fit_partners.py',packed/'models',packed],check=True)
     renderer = target / 'field_mesh.bundle'
     subprocess.run(['/usr/bin/clang','-fobjc-arc','-O3','-arch','arm64','-arch','x86_64','-mmacosx-version-min=10.13',
                     '-bundle','-undefined','dynamic_lookup','-framework','Foundation','-framework','Metal',

@@ -63,7 +63,7 @@ module Azure
   end
 
   class Canvas
-    MeshFigure=Struct.new(:motion,:bitmap,:last,:world_x,:world_y)
+    MeshFigure=Struct.new(:motion,:bitmap,:last,:world_x,:world_y,:wetness,:sample_time)
     def prepare_field_meshes
       require File.expand_path('field_mesh.bundle',__dir__)
       AzureFieldMesh.start(File.binread(File.join(__dir__,'field_mesh.metal')))
@@ -107,10 +107,22 @@ module Azure
         view.concat([turn,nod,1-@collection['people'][id]['head'],look ? look.eyes_x : 0.0,
                      look ? look.eyes_y : 0.0,look ? look.blink : 0.0])
       end
-      view<<(@clock || 0.0)
+      view<<(human || !@field_actor ? (@clock || 0.0) : @now)
       unless human
         left=@field_actor && @field_actor.aqua_until ? @field_actor.aqua_until-@now : 0
-        view<<left.clamp(0.0,1.0)
+        a=@field_actor
+        wet=a && (@g.world.wet?(a.x,a.y) || left>0 ||
+                  @g.ground.any? { |g| g[:type]==:water && a.at(g[:x],g[:y])<g[:rad] })
+        stamp=@now || 0.0
+        dt=figure.sample_time ? (stamp-figure.sample_time).clamp(0.0,0.12) : 0.0
+        figure.sample_time=stamp
+        target=wet ? 1.0 : 0.0
+        figure.wetness=figure.wetness.nil? ? target : target+(figure.wetness-target)*Math.exp(-dt*(wet ? 5.8 : 1.5))
+        dim=@g && @g.city? ? !@g.morning? : (sun.equal?(SUN[:woods]) || sun.equal?(SUN[:hall]))
+        view.concat([left.clamp(0.0,1.0),a ? a.expression(:joy,@now) : 0.0,
+                     a ? a.expression(:alarm,@now) : 0.0,a ? a.expression(:effort,@now) : 0.0,
+                     a ? a.stride_energy(@now) : 0.0,figure.wetness,dim ? 1.0 : 0.0,id.bytes.sum*0.073,a ? a.hp.to_f/a.max : 1.0])
+
       end
       data,w,h,res,l,t,bw,bh,sl,st,sw,sh=AzureFieldMesh.draw(LIBRARY+'models/'+key,poses,view)
       if !bitmap || bitmap.width!=w || bitmap.height!=h
@@ -151,6 +163,9 @@ module Azure
               (frame || 0).to_f/(Motion::COUNTS.fetch(clip)-1)
             end
       heading=@field_actor ? @field_actor.heading : (@mesh_heading || MeshMotion::YAW.fetch(dir))
+      if id=='quilava' && @field_actor && [:idle,:hurt].include?(clip)
+        heading+=Math::PI*@field_actor.expression(:alarm,@now)
+      end
       if human && !@field_actor && clip==:idle
         wx,wy=world_point(x,y); hero=@g.hero
         if hero.at(wx,wy).between?(0.15,3.1) && @g.world.sight?(wx,wy,hero)
