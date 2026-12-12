@@ -16,6 +16,7 @@ module Azure
       anchor=@g.city? ? (@scene.mode==:dialogue ? (@scene.script_id==:quay ? 0.34 : 0.52) : 0.59) : 0.52
       fit_field_camera(anchor)
       @now=@g.time
+      @clickable_home=@g.nearest_home if @scene.mode==:play && !@scene.entering_home
       set_field_light
       x,y=@g.view_x,@g.view_y
       @vx=x; @vy=y
@@ -66,7 +67,7 @@ module Azure
     ensure
       finish_attention
       @next_cast=@field_actor=nil
-      @actor_feet=nil
+      @actor_feet=@clickable_home=nil
       @on_ground=false
     end
 
@@ -79,9 +80,9 @@ module Azure
       if (home=City::ISLAND_HOMES[[x,y]])
         h=HEIGHTS[i]*@cell
         if visible?(u,v,h)
-          dist=@g.hero.at(*@g.door(home))
-          turn=((@g.hero.x-x)*0.004).clamp(-0.065,0.065)
-          structure(home.id,u,v+0.32*@cell,h,depth(y),turn,4*(1-Motion.ease((dist-0.68)/1.55)))
+          sill=v+0.32*@cell;z=depth(y+0.32)
+          @cover<<structure(home.id,u,sill,h,z,0,@scene.door_opening(home))
+          door_target(home,u,sill,h*GROVE[i][2]/GROVE[i][3],h,z) if home==@clickable_home
         end
         return
       end
@@ -91,25 +92,22 @@ module Azure
       h=HEIGHTS[i]*@cell
       h*=0.83+((x*13+y*17)%29)*0.011 if i<5
       w=h*rect[2]/rect[3]
-      covered=@actors.any? do |a|
-        a.y<y+0.02 && (a.x-x).abs*@cell<w*0.48+15 && (y-a.y)*@cell<h-8
-      end
-      alpha=covered ? 76 : (seen ? 153 : 255)
+      alpha=seen ? 153 : 255
       mark(:glow,u+0.17*w,v+0.01*h,w*1.26,0.47*w,0x103336,290,155)
       mark(:disc,u,v,w*0.68,0.29*w,0x16392f,300,65) if i>=8
       b=file("Expedition/art/grove")
-      put(b,u,v-h*0.5+0.32*@cell,w,h,depth(y),rect,seen ? 0x785838 : nil,alpha)
-      if i==10 && @g.bag.key?('mew') && !covered
+      @cover<<put(b,u,v-h*0.5+0.32*@cell,w,h,depth(y+0.32),rect,seen ? 0x785838 : nil,alpha)
+      if i==10 && @g.bag.key?('mew')
         vv=v-h*0.74
-        mark(:glow,u,vv,2.5*w,2.2*w,GOLD,depth(y)+1,85,0,true)
-        mark(:shine,u,vv,w,w,WHITE,depth(y)+4,152,@clock*24,true)
+        mark(:glow,u,vv,2.5*w,2.2*w,GOLD,depth(y+0.32)+1,85,0,true)
+        mark(:shine,u,vv,w,w,WHITE,depth(y+0.32)+4,152,@clock*24,true)
       end
-      if !covered && [6,9,10,14,15].include?(i) && !seen
+      if [6,9,10,14,15].include?(i) && !seen
         light=i==6 || i==15 ? AQUA : GOLD
         vv=v-h*(i==10 ? 0.72 : 0.40)
         pulse=0.6+0.35*Math.sin(@now*3.3+x)
-        mark(:glow,u,vv,w,w,light,depth(y)+2,100*pulse,0,true)
-        mark(:spark,u+w*0.19,vv-13,20,22,WHITE,depth(y)+3,255*pulse)
+        mark(:glow,u,vv,w,w,light,depth(y+0.32)+2,100*pulse,0,true)
+        mark(:spark,u+w*0.19,vv-13,20,22,WHITE,depth(y+0.32)+3,255*pulse)
       end
     end
 
@@ -122,10 +120,10 @@ module Azure
       id=actor_art_id(a)
       body=actor_height(a)
       clip,frame,dir,phase=a.atlas_pose(@now,@scene.mode==:dialogue ? @clock : @now)
-      dz=depth(a.y)+6
+      rest_u,rest_v=u,v
       selected=(a==@g.focus && !down)
       if @now<a.immune || @now<a.stun
-        mark(:field,u,v-body*0.38,body*1.24,body*1.24,AQUA,dz+2,176)
+        mark(:field,u,v-body*0.38,body*1.24,body*1.24,AQUA,depth(a.y)+8,176)
       end
       du,dv=a.forward
       if a.dash_vector
@@ -159,6 +157,17 @@ module Azure
         recoil=Math.sin(phase*Math::PI)*@cell*0.23
         u-=du*recoil;lift+=recoil*0.38
       end
+      # A pose may lean over cover, but its planted feet cannot lunge or
+      # interpolate a dodge through a wall. Sort at the displayed landing.
+      dx=(u-rest_u)/@cell; dy=(v-rest_v)/@cell
+      steps=(Math.hypot(dx,dy)*12).ceil
+      (1..steps).each do |i|
+        next if @g.world.walk?(a.x+dx*i/steps,a.y+dy*i/steps)
+        f=(i-1).to_f/steps
+        u=rest_u+dx*f*@cell;v=rest_v+dy*f*@cell
+        break
+      end
+      dz=depth(a.y+(v-rest_v)/@cell)+6
       @actor_feet=[u,v,lift]
       @field_actor=a; @mesh_phase=phase
       v-=lift

@@ -17,7 +17,7 @@ module Azure
         label(W/2,y+26,text,20,WHITE,:center)
       end
       if (home=@g.nearest_home)
-        pill(25,H-201,285,'O','进入'+home.title,:home_door,GOLD)
+        pill(25,H-201,285,'O','进入'+home.title,[:home_door,home.id],GOLD)
       end
       prompt=@g.station unless @g.battle?
       if prompt

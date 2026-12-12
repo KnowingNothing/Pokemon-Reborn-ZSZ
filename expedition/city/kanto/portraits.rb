@@ -30,8 +30,10 @@ module Azure
         if g.script.key=='1999' && g.n==2
           xx,yy=[[-6.2,0.5],[7.0,0.6],[-5.8,-5.4]][i]
         end
-        u=sx(x+xx);v=sy(y+yy)
-        dz=depth(y+yy)+i
+        spot=g.world.nearest(x+xx,y+yy)
+        next unless spot
+        u=sx(spot[0]);v=sy(spot[1])
+        dz=depth(spot[1])+i
         next unless visible?(u,v,@cell*5)
         if illustrated_person?(who)
           person(who,u,v,field_height(art_person(who),true),dz,xx<0 ? 2 : 1)
@@ -70,6 +72,11 @@ module Azure
       if human && v<h+94 && sy(g.hero.y)<320
         u+=@cell*(g.pair ? -3 : 3)
         v=[v+@cell*2,h+91].max
+      end
+      unless placement==:pool
+        spot=g.world.nearest(*world_point(u,v))
+        return unless spot
+        u,v=sx(spot[0]),sy(spot[1])
       end
       return unless visible?(u,v,h)
       dz=depth(world_point(u,v)[1])
@@ -111,7 +118,7 @@ module Azure
     end
     def story_hud
       if (home=@g.nearest_home)
-        pill(25,H-201,330,'O','进入'+home.title,:home_door,GOLD)
+        pill(25,H-201,330,'O','进入'+home.title,[:home_door,home.id],GOLD)
       end
       g=@g
       z=UI

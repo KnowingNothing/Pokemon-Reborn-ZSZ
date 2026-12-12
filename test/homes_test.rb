@@ -77,6 +77,58 @@ class HomesTest < Minitest::Test
     assert_empty base.visits
     r2.leave_house;assert_equal r2.door(h),[r2.hero.x,r2.hero.y]
   end
+  def test_door_opens_only_on_a_confirmed_target_and_closes_after_return
+    require_relative '../expedition/scene'
+    target=HOUSES.fetch('home-0-309-433')
+    neighbor=HOUSES.fetch('home-0-216-425')
+    scene=Azure::Scene.allocate
+    scene.instance_variable_set(:@game,@g)
+    scene.instance_variable_set(:@clock,1.0)
+    scene.define_singleton_method(:reel?) { false }
+    scene.define_singleton_method(:field_input) { |_| }
+    scene.define_singleton_method(:tap) { |key| @key==key }
+    scene.define_singleton_method(:persist) { @saved_inside=game.house }
+    @g.move_party(*@g.door(neighbor))
+    scene.play(1.0/30)
+    assert_equal 0,scene.door_opening(neighbor)
+    @g.move_party(*@g.door(target))
+    scene.instance_variable_set(:@click,[:home_door,neighbor.id])
+    scene.play(1.0/30)
+    assert_nil scene.entering_home
+    scene.instance_variable_set(:@click,[:home_door,target.id])
+    scene.play(1.0/30)
+    assert_equal target,scene.entering_home
+    scene.instance_variable_set(:@clock,1.17)
+    scene.play(1.0/30)
+    assert_in_delta 2,scene.door_opening(target),0.02
+    assert_equal 0,scene.door_opening(neighbor)
+    assert_nil @g.house
+    scene.instance_variable_set(:@clock,1.36)
+    scene.play(1.0/30)
+    assert_equal target,@g.house
+    assert_equal target,scene.instance_variable_get(:@saved_inside)
+    @g.leave_house
+    scene.instance_variable_set(:@click,nil)
+    scene.play(1.0/30)
+    assert_equal 0,scene.door_opening(target)
+  end
+
+  def test_lapis_flower_bench_and_wind_ridge_rail_have_walkable_sides
+    foot=lambda do |z,x,y|
+      ox,oy=Azure::City.origin(z);scale=Azure::City.scale(z).to_f
+      @world.walk?(ox+x/scale,oy+y/scale)
+    end
+    assert foot.call(6,202,246)
+    refute foot.call(6,202,257)
+    assert foot.call(6,202,268)
+    assert foot.call(16,475,273)
+    refute foot.call(16,475,285)
+    # A sagging rope is one ribbon plus its real uprights and caps.
+    _,ink=Scenery.rope([[430,272,286,4],[445,280,285,0],[460,275,284,3]])
+    assert_equal 5,ink.size
+    assert_equal [445,279.5],ink.first[1]
+  end
+
   def test_station_collision_boundaries
     ox,oy=Azure::City.origin(0)
     road=lambda { |px,py| @world.walk?(ox+px/10.0,oy+py/10.0) }

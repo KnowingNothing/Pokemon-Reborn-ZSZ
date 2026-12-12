@@ -7,6 +7,16 @@ class IslandTest < Minitest::Test
   WORLD=Azure::World.new(ARGV.shift)
   DT=1.0/60
 
+  def test_guild_walls_and_tent_match_their_visible_width
+    refute WORLD.walk?(161.45,109.8)
+    refute WORLD.walk?(151.95,109.9)
+    assert WORLD.walk?(160,110.85)
+    assert WORLD.walk?(151.5,110.65)
+    refute WORLD.walk_segment?(158.0,109.9,162.0,109.9)
+    assert_operator WORLD.reach(158.0,109.9,1,0,4),:<,1.0
+    assert_equal [160,111],WORLD.nearest(160,111)
+  end
+
   def test_field_scale_uses_the_current_trainers_head_and_one_transform_across_views
     require_relative '../expedition/illustration'
     require_relative '../expedition/field_framing'

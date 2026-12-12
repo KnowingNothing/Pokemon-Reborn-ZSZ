@@ -197,7 +197,7 @@ void ground_chunk(int cx,int cy){
         int u=cx*C*N+i,v=cy*C*N+j,a=u/N,b=v/N;
         float x=u/float(N)-.5,y=v/float(N)-.5;
         float grain=int(hashxy(u,v)%11)-5;
-        float grain2=noise(x*5,y*7)*9+grain;
+        float grain2=noise(x*.75f,y*.9f)*3;
         float s=sample(sea,x,y)+.065f*noise(x*3,y*3)+grain*.004;
         float r=sample(road,x,y)+.18f*noise(x*3,y*3)+.014f*grain;
         int z=zones[b][a]-'0';
@@ -214,7 +214,7 @@ void ground_chunk(int cx,int cy){
         if(s<0){
             c=blend({91,209,199},{28,111,158},clamp(-s*.44f,0.f,1.f));
             float wave=noise(x*2.6,y*15);
-            c=c+(wave>.7f?50:wave*10);
+            c=c+(wave>.67f?22.f:wave*.9f);
             if(s>-.10 || (s<-.32 && s>-.36) || (wave>0 && s<-.75&&s>-.8))c={198,245,221};
             grain2*=.45;
         } else {
@@ -225,10 +225,10 @@ void ground_chunk(int cx,int cy){
             c=(plank==0?RGB{112,71,55}:RGB{188,130,74})+(plank==1?33:0);
             if(plank==3 && (v%N==2||v%N==N-2))c={82,64,55};
         }
-        tex.dot(i,j,c+(grain2+7*noise(x*1.4,y*1.8)));
+        tex.dot(i,j,c+(grain2+3*noise(x*.65,y*.8)));
     }
     // Little clusters of blades, pebbles and individual blossoms. Leave trails readable.
-    for(int j=5;j<C*N-4;j+=6)for(int i=5;i<C*N-4;i+=6){
+    for(int j=5;j<C*N-4;j+=9)for(int i=5;i<C*N-4;i+=9){
         int u=cx*C*N+i,v=cy*C*N+j;
         auto h=hashxy(u,v);
         float x=u/float(N)-.5,y=v/float(N)-.5;
@@ -247,7 +247,7 @@ void ground_chunk(int cx,int cy){
         }
         RGB b=base(x,y,z);
         bool garden=noise(x*.71,y*.71)>.28 || (z==0 && x>154 && x<165 && abs(y-112)<3.7);
-        if(h%100>= (garden?86:46))continue;
+        if(h%100>= (garden?66:33))continue;
         for(int d:{-1,0,1}){
             int size=1+int((h>>(9+4*d))%3)+(garden?1:0);
             for(int l=0;l<size;l++){

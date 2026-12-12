@@ -3,7 +3,7 @@ module Azure
     def structure(key,x,y,unit,z,yaw=0,opening=0)
       @architecture ||= {}
       # Interior furnishings never change shape. Exterior leaves rotate about
-      # their hinges as the player approaches the threshold.
+      # their hinges during the confirmed entry animation.
       frame=opening.clamp(0.0,4.0)
       scale=(unit*PIXELS).round.clamp(1,2400)
       bucket=(yaw*100).round
@@ -23,16 +23,20 @@ module Azure
       end
       put(bmp,x+(l+bw/2)*factor,y+(t+bh/2)*factor,bw*factor,bh*factor,z,[0,0,bw,bh])
     end
+    def door_target(home,x,y,w,h,z)
+      # Match the hinged leaves' projection in build_structures.py.
+      half,tall=City.door_size(w,h)
+      button([:home_door,home.id],x-half,y-tall,2*half,tall,nil,z+7)
+    end
     def street_houses
-      z=@g.zone; scale=City.scale(z);ox,oy=City.origin(z)
-      @g.street_addresses.each do |house|
-        wx=ox+house.x.to_f/scale;wy=oy+house.y.to_f/scale
-        x=sx(wx);y=sy(wy);h=house.h*@cell/scale;w=house.w*@cell/scale
-        next if x+w/2<0 || x-w/2>W || y<0 || y-h>H
-        threshold=@g.door(house);dist=@g.hero.at(*threshold)
-        angle=((@g.hero.x-wx)*0.003).clamp(-0.035,0.035)
-        structure(house.id,x,y,h,depth(wy)+3,angle,4*(1-Motion.ease((dist-0.7)/2.1)))
-      end
+      house=@scene.entering_home || @clickable_home
+      return unless house && house.zone==@g.zone
+      scale=City.scale(house.zone);ox,oy=City.origin(house.zone)
+      wx=ox+house.x.to_f/scale;wy=oy+house.y.to_f/scale
+      opening=@scene.door_opening(house)
+      unit=house.h*@cell/scale;x=sx(wx);y=sy(wy);z=depth(wy)
+      door_target(house,x,y,house.w*@cell/scale,unit,z) if house==@clickable_home
+      structure(house.id,x,y,unit,z+7,0,opening) if opening>0
     end
     def room_floor
       w=@g.world;x,y=w.origin
@@ -41,7 +45,7 @@ module Azure
       box(0,0,W,H,0x17202a,0)
       structure('inside-room-'+w.interior.to_s,sx(x),sy(y),2*@cell,2)
       w.furniture.each do |kind,dx,dy,_,span|
-        structure("inside-#{kind}",sx(x+dx),sy(y+dy),2*@cell,depth(y+dy+span/2))
+        @cover<<structure("inside-#{kind}",sx(x+dx),sy(y+dy),2*@cell,depth(y+dy+span/2))
       end
     end
     def furnished_room

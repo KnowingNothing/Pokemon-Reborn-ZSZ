@@ -80,12 +80,19 @@ def exterior(name,x,y,w,h,image,cutout=False):
             uv=[(a,.99),(b,.99),(b,.01),(a,.01)]
         polygon(mesh,[(u/h,v/h,z/h) for u,v,z in pts],uv,hinge/h if hinge is not None else None)
     doorw=min(w*.14,h*.125);doorh=min(eave*.81,doorw*2.9)
-    for a,b,z0,z1 in [(-half,-doorw,0,eave),(doorw,half,0,eave),(-doorw,doorw,doorh,eave)]:
-        panel([(a,z0,0),(b,z0,0),(b,z1,0),(a,z1,0)])
+    if cutout:
+        for a,b,z0,z1 in [(-half,-doorw,0,eave),(doorw,half,0,eave),(-doorw,doorw,doorh,eave)]:
+            panel([(a,z0,0),(b,z0,0),(b,z1,0),(a,z1,0)])
     panel([(-doorw,0,-d*.32),(doorw,0,-d*.32),(doorw,doorh,-d*.32),(-doorw,doorh,-d*.32)],shade=True)
     # Separate leaves pivot about their respective jambs.
     for a,b,hinge in [(-doorw,0,-doorw),(0,doorw,doorw)]:
         panel([(a,0,.002),(b,0,.002),(b,doorh,.002),(a,doorh,.002)],hinge)
+    # Streets already carry the building and its exact silhouette. Draw just
+    # the moving door and recess there; an opaque roof crop would repaint
+    # neighbouring pavement and anything standing in it.
+    if not cutout:
+        mesh.save(name,tex,True,True)
+        return
     peak=(h-d*.5*S)/C
     panel([(-half,eave,0),(half,eave,0),(half*.75,peak,-d*.5),(-half*.75,peak,-d*.5)])
     panel([(-half*.75,peak,-d*.5),(half*.75,peak,-d*.5),(half,eave,-d),(-half,eave,-d)])
@@ -141,13 +148,14 @@ def furnishing(name,texture,width,span,high):
     mesh.save('inside-'+name,texture,unlit=True)
 
 
+field=OUT.parent
 images={}
 for line in (CITY/'addresses.txt').read_text().splitlines():
     if not line or line.startswith('#'):continue
-    fields=line.split('|');z,x,y,w,h,kind=fields[0].split();z,x,y,w,h=map(int,(z,x,y,w,h))
-    if z not in images:images[z]=Image.open(CITY/'atlas'/f'{z}.png')
-    exterior(f'home-{z}-{x}-{y}',x,y,w,h,images[z])
-island=Image.open(ROOT/'expedition/art/grove.png').convert('RGBA')
+    fields=line.split('|');z,x,y,w,h,kind,*stable_id=fields[0].split();z,x,y,w,h=map(int,(z,x,y,w,h))
+    if z not in images:images[z]=Image.open(field/'city/atlas'/f'{z}.png')
+    exterior(stable_id[0] if stable_id else f'home-{z}-{x}-{y}',x,y,w,h,images[z])
+island=Image.open(field/'art/grove.png').convert('RGBA')
 regions={8:(15,610,287,306),9:(330,627,284,280),10:(691,605,180,314),11:(952,636,296,267),12:(12,951,289,278)}
 for line in (CITY/'island_homes.txt').read_text().splitlines():
     if not line or line.startswith('#'):continue
@@ -155,10 +163,10 @@ for line in (CITY/'island_homes.txt').read_text().splitlines():
     l,t,w,h=regions[int(prop)]
     tex=island.crop((l,t,l+w,t+h))
     exterior('island-'+prop+'-'+x+'-'+y,0,0,w,h,tex,True)
-props=Image.open(CITY/'art/furnishings.png').convert('RGBA')
+props=Image.open(field/'city/art/furnishings.png').convert('RGBA')
 sheets=[('interiors',(.38,.40,.42,.41)),('workrooms',(.49,.49,.45,.44)),('coastal-rooms',(.43,.44,.46,.44))]
 for page,(name,splits) in enumerate(sheets):
-    rooms=Image.open(CITY/'art'/(name+'.png')).convert('RGB')
+    rooms=Image.open(field/'city/art'/(name+'.png')).convert('RGB')
     for i,split in enumerate(splits):
         x=i%2*rooms.width//2;y=i//2*rooms.height//2
         texture=rooms.crop((x,y,x+rooms.width//2,y+rooms.height//2))

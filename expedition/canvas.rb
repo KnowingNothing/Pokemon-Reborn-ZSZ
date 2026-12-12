@@ -41,6 +41,7 @@ module Azure
       @em=local ? 1.536 : 1.0
     end
     def dispose
+      @front_sheets&.each_value(&:dispose)
       @pool.each(&:dispose)
       [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
@@ -64,6 +65,8 @@ module Azure
       @next=0; @art_frame+=1
       @scene=scene; @g=scene.game; @clock=scene.clock
       @buttons.clear
+      @cover=[]
+      @hit_depth={}.compare_by_identity
       if scene.mode==:title
         city_title
       elsif scene.mode==:shelf
@@ -198,8 +201,10 @@ module Azure
       dx=align==:center ? 0 : (align==:right ? -1 : 1)*(b.width/2-5)
       put(b,x+dx*scale,y,b.width*scale,b.height*scale,z,nil,nil,alpha)
     end
-    def button(key,x,y,w,h,silhouette=nil)
-      @buttons << [key,x,y,w,h,silhouette]
+    def button(key,x,y,w,h,silhouette=nil,depth=nil)
+      entry=[key,x,y,w,h,silhouette]
+      @buttons<<entry
+      @hit_depth[entry]=depth if depth
       mx,my=@scene.mouse
       mx>=x && mx<x+w && my>=y && my<y+h
     end
@@ -210,24 +215,28 @@ module Azure
       [left,top,rect.width*sprite.zoom_x/PIXELS,rect.height*sprite.zoom_y/PIXELS]
     end
     def silhouette_button(key,sprite)
-      button(key,*sprite_bounds(sprite),sprite)
+      button(key,*sprite_bounds(sprite),sprite,sprite.z)
     end
     def mon_button(key,sprite,x,y,w,h)
       # Large cels can have empty sky between their wings. A small companion
       # still gets a comfortable click target around its visible body.
       return silhouette_button(key,sprite) if [w,h].max>@cell*3.5
       hit_w=[48,w+18].max; hit_h=[48,h+22].max
-      button(key,x+(w-hit_w)*0.5,y+(h-hit_h)*0.5,hit_w,hit_h)
+      button(key,x+(w-hit_w)*0.5,y+(h-hit_h)*0.5,hit_w,hit_h,nil,sprite.z)
+    end
+    def covers_pixel?(sprite,mx,my)
+      rect=sprite.src_rect
+      u=((mx*PIXELS-sprite.x)/sprite.zoom_x+sprite.ox).floor
+      v=((my*PIXELS-sprite.y)/sprite.zoom_y+sprite.oy).floor
+      u.between?(0,rect.width-1) && v.between?(0,rect.height-1) &&
+        sprite.bitmap.get_pixel(rect.x+u,rect.y+v).alpha>24
     end
     def click(mx,my)
-      p=@buttons.reverse_each.find do |_,x,y,w,h,sprite|
+      p=@buttons.reverse_each.find do |entry|
+        _,x,y,w,h,sprite=entry;z=@hit_depth[entry]
         next false unless mx>=x && mx<x+w && my>=y && my<y+h
-        next true unless sprite
-        rect=sprite.src_rect
-        u=((mx*PIXELS-sprite.x)/sprite.zoom_x+sprite.ox).floor
-        v=((my*PIXELS-sprite.y)/sprite.zoom_y+sprite.oy).floor
-        u.between?(0,rect.width-1) && v.between?(0,rect.height-1) &&
-          sprite.bitmap.get_pixel(rect.x+u,rect.y+v).alpha>24
+        next false if z && @cover.any? { |obj| obj.z>z && covers_pixel?(obj,mx,my) }
+        !sprite || covers_pixel?(sprite,mx,my)
       end
       p && p.first
     end

@@ -151,7 +151,10 @@ module Azure
       end
       def nearest_home
         return if house || event || battle? || battle_key
-        street_addresses.select { |h| hero.at(*door(h))<=1.55 }.min_by { |h| hero.at(*door(h)) }
+        street_addresses.select do |h|
+          xy=door(h)
+          hero.at(*xy)<=1.55 && @street_grid.walk_segment?(hero.x,hero.y,*xy)
+        end.min_by { |h| hero.at(*door(h)) }
       end
       def enter_house(home,position=nil)
         return false if house || event || battle? || battle_key || !street_addresses.include?(home)

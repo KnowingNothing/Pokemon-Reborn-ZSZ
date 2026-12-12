@@ -129,7 +129,8 @@ module Azure
       @training=s.fetch('training',new_training)
       @bag=s.fetch('bag')
       hero.hp=s.fetch('hp')
-      hero.x,hero.y=s.values_at('x','y') if world.walk?(s.fetch('x'),s.fetch('y'))
+      landing=world.nearest(s.fetch('x'),s.fetch('y'))
+      hero.x,hero.y=landing if landing
       pet.id=s.fetch('active')
       pet.max=max_hp(pet.id)
       pet.hp=bag.fetch(pet.id)
@@ -155,7 +156,7 @@ module Azure
       @post=nil; @manual=0
       pet.x,pet.y=hero.x,hero.y
       [[1,0],[-1,0],[0,1],[0,-1]].each do |dx,dy|
-        next unless world.walk?(hero.x+dx,hero.y+dy)
+        next unless world.walk_segment?(hero.x,hero.y,hero.x+dx,hero.y+dy)
         pet.x+=dx; pet.y+=dy
         break
       end

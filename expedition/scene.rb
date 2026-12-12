@@ -1,6 +1,6 @@
 module Azure
   class Scene
-    attr_reader :game,:clock,:mode,:started,:index,:mouse,:error,:outfit,:model_yaw,:subject
+    attr_reader :entering_home,:game,:clock,:mode,:started,:index,:mouse,:error,:outfit,:model_yaw,:subject
 
     def initialize
       @world=World.new('Expedition/land/island.json')
@@ -214,15 +214,32 @@ module Azure
       show_event if game.city? && game.event
       persist
     end
+    # Only the entrance chosen by the player owns a moving pair of leaves.
+    # Remain on its exterior until the threshold is open, then save inside.
+    DOOR_SECONDS=0.34
+    def door_opening(home)
+      @entering_home==home ? Motion.ease((clock-@door_start)/DOOR_SECONDS)*4 : 0.0
+    end
     def play(dt)
+      if @entering_home
+        if clock-@door_start>=DOOR_SECONDS
+          home=@entering_home
+          @entering_home=nil
+          persist if game.enter_house(home)
+        end
+        return
+      end
       if game.house
         return menu(:pause) if tap(:ESCAPE)
         field_input(dt)
         return menu(:resident) if game.room_text
         return
       end
-      if (tap(:O) || @click==:home_door || (tap(:F) && !game.station)) && (home=game.nearest_home)
-        game.enter_house(home);persist;return
+      home=game.nearest_home
+      if home && (tap(:O) || @click==[:home_door,home.id] || (tap(:F) && !game.station))
+        @entering_home=home
+        @door_start=clock
+        return
       end
       return chapter_play(dt) if reel?
       return shelf if game.city? && (tap(:C) || @click==:shelf)

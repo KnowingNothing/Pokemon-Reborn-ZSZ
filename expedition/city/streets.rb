@@ -133,15 +133,27 @@ module Azure
       hi=y+h-(H*(1-@anchor)-margin)/@cell
       @vy=@vy.clamp(lo,[hi,lo].max)
       box(0,0,W,H,0x111a2a,0)
-      put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
+      plate=put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
       street_houses
       @facades ||= JSON.parse(File.binread('Expedition/streets/front/index.json'))
+      atlas=@facades[z.to_s]
+      return unless atlas
+      kx,ky=atlas.fetch('scale')
       scale=City.scale(z).to_f
-      (@facades[z.to_s] || []).each do |id,base,l,t,pw,ph|
-        u=sx(x+(l+pw/2)/scale); v=sy(y+(t+ph/2)/scale)
-        sw=pw*@cell/scale; sh=ph*@cell/scale
-        next if u+sw/2<0 || u-sw/2>W || v+sh/2<0 || v-sh/2>H
-        put(file('Expedition/streets/front/'+id),u,v,sw,sh,depth(y+base/scale)+5)
+      dx=@cell/(scale*kx); dy=@cell/(scale*ky)
+      @front_sheets ||= {}
+      sheet=@front_sheets[z]=@front_sheets.delete(z) || Bitmap.new("Expedition/streets/front/#{z}.png")
+      @front_sheets.shift.last.dispose while @front_sheets.size>3
+      atlas.fetch('pieces').each do |base,left,top,px,py,pw,ph|
+        u=sx(x)+left*dx;v=sy(y)+top*dy;sw=pw*dx;sh=ph*dy
+        next if u>=W || u+sw<=0 || v>=H || v+sh<=0
+        patch=put(sheet,u+sw*0.5,v+sh*0.5,sw,sh,depth(y+base/scale),[px,py,pw,ph])
+        # Align to the original plate. Centring odd-width atlas strips would
+        # introduce half-pixel steps precisely where they cross an actor.
+        patch.ox=patch.oy=0
+        patch.x=(plate.x+(left-plate.ox)*plate.zoom_x).round
+        patch.y=(plate.y+(top-plate.oy)*plate.zoom_y).round
+        @cover<<patch
       end
     end
     def streets
@@ -325,8 +337,11 @@ module Azure
         return if @g.battle? && @g.hero.at(x,y)<6.4
         return if @people.any? { |l,m,_,_| (l-x)**2+(m-y)**2<4 }
         n=key.to_i
+        spot=@g.world.nearest(x,y)
+        return unless spot
+        x,y=spot
         near=@g.hero.at(x,y)<2.4
-        path=(!near && n.even? && @g.world.open?(x+1,y) && @g.world.open?(x-1,y))
+        path=(!near && n.even? && @g.world.walk_segment?(x-1,y,x+1,y) && @g.world.walk?(x-1,y))
         dir=path ? (Math.cos(t)>0 ? 2 : 1) : 0
         citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? ((t*0.75)%1.0*Motion::COUNTS[:walk]).floor : 0,path ? :walk : nil,[x,y])
         if near && @scene.mode==:play && !@g.battle?

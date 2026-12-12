@@ -88,7 +88,7 @@ def bake_island(name='island'):
     painter = ROOT / 'tools' / (name + '.cpp')
     sources = [painter, ROOT/'tools/paint.h']
     if name == 'city':
-        sources = [ROOT/'expedition/city/topology.rb', ROOT/'expedition/city/routes.txt', ROOT/'expedition/city/surfaces.rb', ROOT/'expedition/city/properties.rb', ROOT/'expedition/city/addresses.txt']
+        sources = [ROOT/'expedition/city/topology.rb', ROOT/'expedition/city/routes.txt', ROOT/'expedition/city/surfaces.rb', ROOT/'expedition/city/properties.rb', ROOT/'expedition/city/addresses.txt', ROOT/'expedition/city/architecture.txt', ROOT/'expedition/city/scenery.rb', ROOT/'expedition/city/scenery.txt']
     root = ROOT / 'build'
     key = hashlib.sha256(b"".join(p.read_bytes() for p in sources)).hexdigest()[:16]
     cached = root / (name + '-' + key)
@@ -215,8 +215,9 @@ def stage_island(game):
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')
     subprocess.run(['python3',ROOT/'tools/field_mesh/field_effects.py',target/'art/media'],check=True)
+    subprocess.run(['python3',ROOT/'tools/field_mesh/paint_scenery.py',target],check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/build_structures.py',target/'structures'],check=True)
-    subprocess.run(['node',ROOT/'tools/field_mesh/facades.cjs',target/'streets/front'],check=True)
+    subprocess.run(['python3',ROOT/'tools/field_mesh/facades.py',target],check=True)
     subprocess.run(['node',ROOT/'tools/artstudio/lightmaps.cjs',target],cwd=ROOT,check=True)
     art = game / 'Expedition/art'
     subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],
