@@ -20,7 +20,7 @@ module Azure
     end
     def menu(mode,index=0)
       @mode=mode; @index=index; @outfit=false
-      @model_yaw=0.32 if mode==:party
+      @model_yaw=0.32 if [:party,:evolution,:ceremony].include?(mode)
     end
     def main
       previous=[$ResizeFactorMul,$ResizeOffsetX,$ResizeOffsetY,Graphics.frame_rate,Graphics.show_cursor]
@@ -124,7 +124,7 @@ module Azure
         shelf_input(back,enter,dx,dy)
       when :dialogue
         dialogue_input(back,enter,dx,dy)
-      when :journal,:log
+      when :journal,:log,:ecology
         journal_input(back,enter,dx,dy)
       when :conch
         if back
@@ -139,6 +139,24 @@ module Azure
           end
         end
         resume unless game.notes
+      when :bag
+        bag_input(back,enter,dx,dy)
+      when :ceremony
+        if clock-ceremony[2]>=2.8 && !@cried
+          @cried=true
+          species=ceremony[1].upcase.to_sym
+          if game.music
+            data=$cache.pkmn[species,0] if $cache.pkmn.key?(species)
+            path=format('Audio/SE/%03dCry.ogg',data.dexnum) if data
+            if path && File.file?(path)
+              Audio.se_play(path,$Settings.sevolume,100)
+            else
+              pitch=88+ceremony[1].bytes.sum%37
+              Audio.se_play('Expedition/city/art/score/spark_small.wav',$Settings.sevolume,pitch)
+            end
+          end
+        end
+        resume if clock-ceremony[2]>=4.6
       when :party
         return resume if back || tap(:P)
         turn=axis(:Q,:E)*dt*2.5
@@ -155,8 +173,13 @@ module Azure
         page=tap(:PAGEDOWN) || @click==:page_next ? 1 : tap(:PAGEUP) || @click==:page_prev ? -1 : 0
         @index=((index/30+page)%((game.roster.size+29)/30))*30 if page!=0
         chosen=game.roster.keys[index]
+        if (tap(:H) || @click==:held) && game.campaign? && game.bag.key?(chosen)
+          available=[nil]+City::Satchel::WEAR.select { |key| game.count_item(key)>0 || game.partner_record(chosen)['held']==key }
+          next_held=available[((available.index(game.partner_record(chosen)['held'])||0)+1)%available.size]
+          game.equip_item(chosen,next_held);persist;return
+        end
         if (tap(:F) || @click==:develop) && game.bag.key?(chosen) && !game.evolution_options(chosen).empty?
-          @subject=chosen
+          @subject=chosen;@evolution_from=:party
           return menu(:evolution)
         end
         resume if (enter || @click==:equip) && (chosen==game.pet.id || game.swap(chosen))
@@ -171,13 +194,21 @@ module Azure
           resume
         end
       when :evolution
-        return menu(:party,game.roster.keys.index(subject)) if back
+        if back
+          return resume if @evolution_from==:play
+          return open_bag(2) if @evolution_from==:bag
+          return menu(:party,game.roster.keys.index(subject))
+        end
         options=game.evolution_options(subject)
         @index=(index+dy)%options.size
         @index=@click.last if @click.is_a?(Array) && @click.first==:method
         option=options.fetch(index)
         if (enter || @click==:confirm) && game.develop(subject,option)
           persist
+          if option[0]==:evolve && game.campaign?
+            @ceremony=[subject,option[1],clock];@cried=false
+            game.sound('evolve');return menu(:ceremony)
+          end
           return resume if option[0]==:evolve && game.pet.id==option[1]
           return menu(:party,game.roster.keys.index(option[0]==:evolve ? option[1] : subject))
         end
@@ -210,6 +241,9 @@ module Azure
       end
     end
     def resume
+      if !reel? && game.city? && (route=game.album['itinerary']) && %w[return_rift return_train].include?(route) && !game.endings.key?(route)
+        @game=City::Reel.new(game,route,@power)
+      end
       menu((game.city? && game.notes) ? :conch : :play)
       show_event if game.city? && game.event
       persist
@@ -228,6 +262,18 @@ module Azure
           persist if game.enter_house(home)
         end
         return
+      end
+      return show_event if game.city? && game.event
+      return open_bag if game.campaign? && tap(:B)
+      if game.campaign? && !game.battle? && !game.battle_key
+        id=game.pet.id
+        options=game.evolution_options(id)
+        ready=options.index { |o| o[0]==:evolve && o[3].is_a?(Integer) && game.evolution_rule(id,o)[0] }
+        if ready && !game.partner_record(id)['offered_level']
+          game.train(id)['offered_level']=true
+          @subject=id;@evolution_from=:play;persist
+          return menu(:evolution,ready)
+        end
       end
       if game.house
         return menu(:pause) if tap(:ESCAPE)
@@ -253,7 +299,7 @@ module Azure
         end
         return open_world(@click.last) if @click.is_a?(Array) && @click.first==:reach
         return open_world if tap(:M) || @click==:map
-        return open_atlas(false) if tap(:B)
+        return open_atlas(false) if tap(:B) && !game.campaign?
         return open_atlas(true) if tap(:X) || @click==:streetmap
       elsif tap(:M) || @click==:map
         return menu(:map,game.pin || game.zone)
@@ -269,7 +315,16 @@ module Azure
          run:held(:LSHIFT) || held(:RSHIFT), swap:tap(:TAB), dodge:tap(:SPACE),
          use:tap(:F), transform:tap(:U), greet:tap(:Y), auto:tap(:T), heal:tap(:Q), throw:tap(:E), recall:tap(:R),
          0=>held(:J),1=>held(:K),2=>held(:L)}
-      if Input.trigger?(Input::MOUSERIGHT) && mouse[0]>=0
+      if game.campaign?
+        if k[:run]
+          game.cycle_item(0) if k.delete(:heal)
+          game.cycle_item(1) if k.delete(:throw)
+        end
+        slot=(1..6).find { |n| tap(:"NUMBER_#{n}") }
+        k[:slot]=game.bag.keys[slot-1] if slot
+      end
+      if (Input.trigger?(Input::MOUSERIGHT) || (game.campaign? && tap(:R))) && mouse[0]>=0
+        k[:recall]=false
         k[:post]=@canvas.world_point(*mouse)
       end
       k[@click]=true if @click.is_a?(Symbol) || @click.is_a?(Integer)
@@ -304,7 +359,8 @@ module Azure
       end
       if track!=@track
         if track
-          Audio.bgm_play("Audio/BGM/#{track}.ogg",($Settings.volume*0.35).round,100)
+          source=track.start_with?('score/') ? "Expedition/city/art/#{track}.wav" : "Audio/BGM/#{track}.ogg"
+          Audio.bgm_play(source,($Settings.volume*0.35).round,100)
         else
           Audio.bgm_stop
         end
@@ -314,6 +370,7 @@ module Azure
         game.sounds.each do |n|
           pcm="Expedition/audio/#{n}.wav"
           source=File.file?(pcm) ? pcm : "Audio/SE/PRSFX- #{n}.ogg"
+          source="Expedition/city/art/score/#{n}.wav" if File.file?("Expedition/city/art/score/#{n}.wav")
           Audio.se_play(source,($Settings.sevolume*0.42).round,100)
         end
       end

@@ -54,7 +54,13 @@ module Azure
       w=a[:rad]*2*@cell
       color=0xfc4535
       move_animation(a,((t-0.54)/0.46).clamp(0.0,1.0)) if a[:caster] && t>0.54
-      if a[:slot]==1
+      if a[:style]==:cone
+        x,y=sx(a[:ox]),sy(a[:oy]);d=a[:len]*@cell
+        18.times do |i|
+          q=(i+0.5)/18.0
+          put(@white,x+a[:ux]*d*q,y+a[:uy]*d*q,d/18.0+1,w*q,891,nil,q<t ? 0xff792d : color,110,degrees(a[:ux],a[:uy]))
+        end
+      elsif a[:style]==:line || (!a[:style] && a[:slot]==1)
         x,y=sx(a[:ox]),sy(a[:oy]); d=a[:len]*@cell
         angle=degrees(a[:ux],a[:uy])
         put(@white,(u+x)/2,(v+y)/2,d,w,891,nil,color,102,angle)
@@ -102,7 +108,7 @@ module Azure
         dx,dy=e.values_at(:dx,:dy)
         mark(:streak,u+dx*30,v+dy*30-23,2*@cell,@cell*2,WHITE,44006,a*0.62,degrees(dx,dy),true)
       when :text
-        label(u+48,v-48-72*t,e[:text],27,e[:color],:center,45000,true,true,a*3)
+        label(u+48,v-48-72*t,e[:text],e.fetch(:size,27),e[:color],:center,45000,true,true,a*3)
       when :charge
         g=e[:area]; body=e[:source];x=sx(body.x);y=sy(body.y)-actor_height(body)*0.57
         z=depth(body.y)+88
@@ -135,6 +141,30 @@ module Azure
           f=t.clamp(0.0,1.0)
           x=hx+(sx(actor.x)-hx)*f;y=hy+(sy(actor.y)-actor_height(actor)*0.50-hy)*f
           mark(:spark,x,y-Math.sin(f*Math::PI)*23,20,31,0xa8ffbd,44009,a,0,true)
+        end
+      when :decoy
+        mark(:shade,u,v-26,80,60,0x705c99,44003,100)
+        icon(e[:id],u,v-34,69,44004)
+      when :capture
+        age=@now-e[:start];xx,yy=sx(e[:to][0]),sy(e[:to][1])
+        f=(age/0.44).clamp(0.0,1.0);size=(1-((age-0.38)/0.28).clamp(0.0,1.0))
+        h=field_height(e[:id],at:e[:to])
+        if size>0.02
+          sp=field_art(e[:id],false,e[:dir],2,xx,yy,h*size,depth(e[:to][1])+9,255,:hurt)
+          sp.color.set(252,76,66,(1-size)*235) if sp
+        end
+        drop=((age-0.42)/0.30).clamp(0.0,1.0)
+        yy0=yy-h*0.38
+        px=u+(xx-u)*f;py=v-56+(yy0-v+56)*f-61*Math.sin(f*Math::PI)+(yy-yy0-9)*drop
+        shake=0.0
+        [0.9,1.38,1.86].each { |s| shake+=Math.sin((age-s)*22)*4*(1-(age-s)/0.30) if (age-s).between?(0,0.30) }
+        pixel_ball(px+shake,py,19,44023,{'ball'=>0xb8433f,'great'=>0x3974b9,'ultra'=>0xb99c45,'dusk'=>0x408365}.fetch(e[:ball]),shake*0.4)
+        mark(:arc,xx,yy-26,56,29,0xff4947,44024,210*(1-size),0,true) if age.between?(0.38,0.66)
+        if age>=2.26
+          7.times do |i|
+            radius=(age-2.26)*130;a=i*0.9
+            mark(:spark,xx+Math.cos(a)*radius,yy-14+Math.sin(a)*radius,10,15,e[:success] ? GOLD : WHITE,44025,220)
+          end
         end
       when :ball
         x,y=sx(e[:to][0]),sy(e[:to][1])

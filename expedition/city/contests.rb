@@ -1,14 +1,19 @@
 module Azure
   module City
     class Run
-      attr_reader :surge,:squad
+      attr_reader :surge,:squad,:gym_moves
+      def gym_lights; step==:volt || done?(:volt) ? 5 : [(@gym_moves||0)/3,5].min; end
       def contest(key)
         supply
         @battle_key=key
+        @gym_moves=0 if key==:gym
         @task=(key==:short ? 2 : 0) unless EXTRA_BEATS.key?(key)
         clear_marker
         @surge=nil; @squad=[]
         x,y=location(key)
+        if [:cain,:factory].include?(key) && hero.at(x,y)>4.8
+          move_party(*world.nearest(x,y+1.5))
+        end
         # Open courtyards. Opponents enter the player's current map; each
         # keeps its own windup, position, targeting and cooldown.
         WAVES.fetch(key).each_with_index do |(id,hp),i|
@@ -21,7 +26,7 @@ module Azure
         if SUPPORT[key]
           u,v=world.nearest(x,y+3)
           @ally=Performer.new(SUPPORT[key].to_s,u,v,155,:ally)
-          @ally.ready=time+1.6
+          @ally.ready=time+(key==:factory ? 8.0 : 1.6)
         end
         @wild.concat(@squad)
         @next_surge=time+2.7; @season=0
@@ -40,13 +45,27 @@ module Azure
         n=(n*0.76).ceil if a.side!=:wild && battle_key && @squad.length>1
         super(a,n,advantage)
       end
+      def rescue_party
+        return super unless battle_key==:cain
+        settle(false)
+      end
       def battle_tick(dt)
         return settle(false) if @squad.any? { |a| a.down && a.hp>0 }
         if @won_at
           settle(true) if time-@won_at>=0.55
           return
         end
-        if ally
+        if ally && battle_key==:factory
+          if time>=ally.ready
+            @squad.reject(&:down).each do |a|
+              a.stun=time+1.45; a.cast=nil
+              emit(:switch,a.x,a.y,0.55,color:0xffdd63)
+            end
+            ally.pose!(:burst,time,0.5)
+            sound('Thunder Wave')
+            ally.ready+=8.0
+          end
+        elsif ally
           other=@squad.reject(&:down).min_by { |a| a.distance(ally) }
           if other
             steer_to(ally,other.x,other.y,dt*3.45,2.5)
@@ -84,6 +103,18 @@ module Azure
         @ground.clear
         @saving=true
         refresh
+        if key==:cain
+          supply
+          @potions+=3 if won
+          @record['cain']=won ? 0 : 1
+          set_step(:cain_after,true)
+          say(won ? '教学战胜出 · 伤药 ×3' : '凯恩收回了尼多力诺。',3)
+          if won
+            award(@squad.first)
+            train(pet.id)['xp']-=24
+          end
+          return
+        end
         unless won
           say('已脱离交战。回到原地按 F，就能重新挑战。')
           return

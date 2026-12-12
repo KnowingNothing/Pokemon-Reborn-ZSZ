@@ -113,10 +113,13 @@ module Azure
     TRAINER_METRES=1.70
     CAST_METRES=JSON.parse(File.read(File.join(__dir__,'cast_heights.json'))).freeze
     def field_stature(id)
+      return {unit:0.72,side:0.70,standing:[0.70,0.72],envelope:[0.78,0.77]} if id=='voltorb'
       reference=@size_reference || actor_art_id(@g.hero)
       @field_sizes||={}
-      @field_sizes[[id,reference]] ||= begin
+      @field_sizes[[id,reference,@g && @g.respond_to?(:campaign?) && @g.campaign?]] ||= begin
         row=@statures.fetch(id); fit=row.fetch('head_fit').fetch(reference,1.0)
+        target={'pikachu'=>0.75,'eevee'=>0.72,'zorua'=>0.77,'arceus'=>2.25}[id]
+        fit=TRAINER_METRES*target/row['standing'][1] if target && @g && @g.respond_to?(:campaign?) && @g.campaign? && row['standing'][1]>0
         unit=row['unit']*fit
         lift=(hover_rest(id)+0.023)*unit if HOVER.include?(id) || id=='arceus'
         {unit:unit,side:row['side']*fit,standing:[row['standing'][0]*fit,row['standing'][1]*fit+lift.to_f],

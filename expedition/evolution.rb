@@ -42,11 +42,18 @@ module Azure
       (Evolution::BATTLE[id]||[]).each { |to,name| out<<[:equip_form,to,name,nil] }
       out<<[:claw,'sneasel','携带锐利之爪',nil] if id=='sneasel'
       out<<[:fairy,'eevee','学习／忘记圆瞳',nil] if id=='eevee'
+      if campaign? && id=='pikachu' && !partner_record(id)['refused']
+        out << [:stay,id,'摇头，保留皮卡丘',nil]
+      end
       out
     end
     def evolution_rule(id,option)
       kind,to,_,rule=option
       p=partner_record(id); bond=p.fetch('bond',0); credits=training['credits']
+      return [count_item('thunder')>0,'保留雷之石，获得可以携带的电气球'] if kind==:stay
+      if kind==:evolve && campaign? && (stone=City::Satchel::STONES[rule]) && !bag.key?(to)
+        return [count_item(stone)>0 || credits>=2,"#{rule} ×#{count_item(stone)}　或用 2 训练点兑换"]
+      end
       return [!p['claw'] && credits>=2,p['claw'] ? '已携带，等夜间升级' : "兑换锐利之爪 2 点（现有 #{credits}）"] if kind==:claw
       return [true,p['fairy'] ? '已学会圆瞳 · J 使用' : '传授妖精招式 · J 使用'] if kind==:fairy
       if kind==:equip_form
@@ -73,11 +80,14 @@ module Azure
       end
     end
     def develop(id,option)
-      return false if !bag.key?(id) || battle? || (respond_to?(:owner) && owner)
+      return false if !bag.key?(id) || battle? || (respond_to?(:owner) && owner && !campaign?)
       return false unless evolution_options(id).include?(option) && evolution_rule(id,option)[0]
       kind,to,_,rule=option
       p=train(id)
       case kind
+      when :stay
+        p['refused']=true;pack['stock']['lightball']=count_item('lightball')+1
+        equip_item(id,'lightball');say('皮卡丘摇了摇头，把电气球抱进怀里。')
       when :claw then p['claw']=true;training['credits']-=2
       when :fairy then p['fairy']=!p['fairy']
       when :equip_form
@@ -86,12 +96,16 @@ module Azure
         end
         p['attuned']=to
       when :evolve
-        training['credits']-=2 if rule.is_a?(String) && !%w[dayfriend nightfriend fairyfriend walklevel nightclaw].include?(rule)
+        stone=City::Satchel::STONES[rule] if campaign?
+        paid=stone && spend_item(stone)
+        training['credits']-=2 if !paid && rule.is_a?(String) && !%w[dayfriend nightfriend fairyfriend walklevel nightclaw].include?(rule)
         hp=heart(id); @bag.delete(id); @bag[to]=hp
         @clocks[to]=@clocks.delete(id) || [time]*3
         training['evolved']|=[id]
         training['partners'][to]=training['partners'].delete(id)
         train(to).delete('attuned')
+        train(to).delete('offered_level')
+        train(to)['stages']=train(to).fetch('stages',0)+1 if campaign?
         if pet.id==id
           clear_actions;pet.clear_expression;pet.id=to;pet.max=max_hp(to);pet.hp=[hp,pet.max].min
           settle_contacts
@@ -132,6 +146,11 @@ module Azure
       return [:AQUARING,'水流环'] if slot==2 && %w[vaporeon manaphy popplio].include?(id)
       return [:WATERSHURIKEN,'飞水手里剑'] if id=='greninja' && slot==0
       return [:BABYDOLLEYES,'圆瞳'] if id=='eevee' && slot==0 && partner_record(id)['fairy'] && (a.is_a?(String) || a==pet)
+      if campaign?
+        return (slot==1 ? [:POISONSTING,'毒针'] : [:TACKLE,'撞击']) if id=='nidorino'
+        return [:FLAMEWHEEL,'火焰轮'] if id=='quilava' && slot==0
+        return kit(id)[slot].first(2) if kit(id)
+      end
       MOVES.fetch(type).fetch(slot)
     end
   end

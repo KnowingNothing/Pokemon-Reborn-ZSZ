@@ -70,6 +70,31 @@ module Azure
 
   class Canvas
     # Keep the walking view clear. Full controls expand when enemies engage.
+    def exploration_hud
+      x=24;y=24
+      panel(x,y,390,105,INK,EDGE,UI,235,9)
+      label(x+16,y+28,@g.objective_text,20,PAPER,:left,UI+5,true)
+      button(:journal,x,y,390,47)
+      ids=([@g.pet.id]+@g.bag.keys).uniq.first(6)
+      6.times do |i|
+        u=x+34+i*55
+        mark(:disc,u,y+75,39,39,0x344751,UI+2)
+        icon(ids[i],u,y+74,46,UI+3) if ids[i]
+      end
+      button(:party,x,y+48,390,57)
+      x=W-218;w=194;h=114
+      panel(x,y,w+2,h+34,INK,EDGE,UI,237,8)
+      b=paper(@g.zone);put(b,x+w/2+1,y+h/2+3,w-6,h-4,UI+1)
+      ox,oy=City.origin(@g.zone); mw,mh=City.size(@g.zone)
+      pixel=lambda { |wx,wy| [x+4+(wx-ox)/mw.to_f*(w-6),y+5+(wy-oy)/mh.to_f*(h-4)] }
+      if (g=@g.waypoint) && City.area(*g)==@g.zone
+        px,py=pixel.call(*g);mark(:gem,px,py,12,12,GOLD,UI+5)
+      end
+      px,py=pixel.call(@g.hero.x,@g.hero.y)
+      mark(:disc,px,py,11,11,INK,UI+6);mark(:disc,px,py,7,7,AQUA,UI+7)
+      label(x+w/2,y+h+18,@g.region,16,PAPER,:center,UI+6,true)
+      button(:map,x,y,w+2,h+34)
+    end
     def city_tracker
       hx=sx(@g.hero.x);hy=sy(@g.hero.y)
       left=hy<307 && hx<384 ? 347 : 24
@@ -126,7 +151,7 @@ module Azure
       y=@g.battle? ? 137 : H-106
       panel(x,y,298,82,INK,button(:party,x,y,298,82) ? WHITE : EDGE,UI,241)
       icon(p.id,x+44,y+33,79,UI+4)
-      label(x+83,y+21,"#{p.name}    Lv.#{@g.level}",17,WHITE,:left,UI+5,true)
+      label(x+83,y+21,"#{p.name}    Lv.#{@g.training_level(p.id)}",17,WHITE,:left,UI+5,true)
       tag(x+274,y+22,'P',UI+6,GOLD,26)
       bar(x+83,y+42,147,8,p.hp.to_f/p.max,p.hp<p.max*0.4 ? RED : AQUA)
       label(x+244,y+45,p.hp,15,AQUA)

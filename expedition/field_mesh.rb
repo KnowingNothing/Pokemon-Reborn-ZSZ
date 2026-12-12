@@ -15,7 +15,7 @@ module Azure
     def initialize(human=false)
       @counts,@start=human ? TRAINER : CREATURE
     end
-    LOOP=[:idle,:walk,:run].freeze
+    LOOP=[:idle,:walk,:run,:sit,:kneel].freeze
     YAW=[0.0,-Math::PI/2,Math::PI/2,Math::PI].freeze
     attr_reader :yaw,:bank
 
@@ -196,7 +196,9 @@ module Azure
       put(bitmap,ax+(sl+sw/2)*shade+@sun.dx*lift,ay+(st+sh/2)*shade+@sun.dy*lift,
           sw*shade,sh*shade,755,[0,bh+2,sw,sh],nil,contact*(1-gap*0.55)*(1+(luma-120)*0.0012))
       floor_reflection(bitmap,body,false,cx,-t,ay,unit,unit,lift,alpha)
-      put(bitmap,cx+0.5,cy+0.8,bw*unit,bh*unit,z-1,body,0x122435,alpha*0.60) if @g.contours
+      if @g.contours
+        [[-1,0],[1,0],[0,-1],[0,1]].each { |dx,dy| put(bitmap,cx+dx,cy+dy,bw*unit,bh*unit,z-1,body,0x1a1c2c,alpha) }
+      end
       sprite=put(bitmap,cx,cy,bw*unit,bh*unit,z,body,nil,alpha)
       sprite.tone.set(*tone,0)
       sprite

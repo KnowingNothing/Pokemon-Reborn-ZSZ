@@ -123,13 +123,19 @@ module Azure
         where=parent ? SPECIES[parent[0]][0]+'进化' : (@g.city? ? city_origin(id) : place ? PLACES[place] : '野外')
         label(946,461,"寻找地点    #{where}",20,GOLD,:left,MENU+5)
       end
-      label(946,505,TYPES[type][3],17,col,:left,MENU+6)
+      passive=@g.campaign? && PASSIVES[KIN.fetch(id,id)]
+      label(946,505,passive ? "特性　#{passive}" : TYPES[type][3],17,col,:left,MENU+6)
+      if known && @g.campaign?
+        held=@g.partner_record(id)['held']
+        label(948,680,"H　携带物　#{held ? City::Satchel::ITEMS[held][1] : '未装备'}",18,GOLD,:left,MENU+7)
+        button(:held,942,657,377,43)
+      end
       3.times do |i|
         move=@g.move_for(id,i)[1]
         v=556+i*47
         tag(959,v,%w[J K L][i],MENU+6,col)
         label(991,v,move,19,WHITE,:left,MENU+6)
-        label(1312,v,"#{%w[点攻 直线 范围][i]}   #{CD[i]} 秒",17,MUTE,:right,MENU+6)
+        label(1312,v,"#{%w[点攻 直线 范围][i]}   #{@g.move_cd(id,i)} 秒",17,MUTE,:right,MENU+6)
       end
       if known && !@g.evolution_options(id).empty?
         choice(:develop,945,758,374,42,'F    进化与形态',false)
@@ -184,7 +190,7 @@ module Azure
       label(490,741,"G    切换全屏",18,hot ? GOLD : AQUA,:center,MENU+6)
       if @g.city?
         label(223,242,@g.chapter,25,GOLD,:left,MENU+5,true)
-        label(223,293,"M 地区总图，X 查看本区街道。",20,WHITE,:left,MENU+6)
+        label(223,293,"M 世界地图，X 街区，B 背包。",20,WHITE,:left,MENU+6)
         label(223,327,"H 开关指路，N 追踪任务或回看。",20,WHITE,:left,MENU+6)
         label(223,361,"靠近门口或发现物后按 F。",20,WHITE,:left,MENU+6)
       else

@@ -8,7 +8,7 @@ module Azure
     end
 
     # Same collision, independently controlled actors, item and move clocks
-    # as the main game. No story loot, HP, timers or geography cross the frame.
+    # as the main game. The continuing itinerary carries the city party and its equipment.
     class Reel < Run
       attr_reader :owner,:script,:n,:pick,:known,:kind,:pair,:pattern,:count,:lit,:wave,:finished
       def initialize(parent,key,power={})
@@ -22,10 +22,16 @@ module Azure
         Game.instance_method(:initialize).bind(self).call(parent.world,power)
         @music,@contours,@avatar=parent.music,parent.contours,parent.avatar
         @pin=nil
-        @xp=160
+        @xp=itinerary? ? parent.xp : 160
+        if itinerary?
+          hero.hp=parent.hero.hp
+          @training=parent.training
+          @bag=parent.bag.merge(parent.pet.id=>parent.pet.hp)
+          @potions,@balls=parent.potions,parent.balls
+        end
         pending=parent.pending[key]
         @n,@pick,@known=pending ? pending.values_at('act','pick','known') : [0,0,parent.testimony]
-        @entry_pet=(pending && pending['pet']) || parent.pet.id
+        @entry_pet=itinerary? ? parent.pet.id : (pending && pending['pet']) || parent.pet.id
         enter(pending)
         if pending && pending['inside']
           data=pending['inside']
@@ -52,8 +58,27 @@ module Azure
           room
         end
       end
-      def role; cue.role; end
+      def itinerary?; %w[return_rift return_train].include?(script.key); end
+      def dual_plane?; script.key=='return_train' && (kind=='planes' || kind=='fight'); end
+      def plane; @plane||0; end
+      def role; dual_plane? ? [:lin,:zhou][plane] : cue.role; end
+      def turn_plane
+        return false unless dual_plane? && !event
+        @plane_pos[plane]=[hero.x,hero.y]
+        @plane=1-plane
+        move_party(*@plane_pos[@plane])
+        hero.immune=time+0.30
+        sound('Healing Pulse');@saving=true
+        true
+      end
+      def campaign?; itinerary?; end
+      def count_item(key)
+        return 1 if key=='sketch' && script.key=='return_rift' && n>2
+        return owner.count_item(key) if itinerary? && (Satchel::ITEMS.fetch(key)[0]==3 || key=='scarf')
+        super
+      end
       def guest
+        return @carried || @entry_pet if itinerary?
         case cue.pet
         when 'starter'
           return 'lapras' if script.key!='red' && !known.key?('red')
@@ -83,17 +108,31 @@ module Azure
         @wild.clear; @near.clear; @ground.clear
         @auto=false if !@pet.is_a?(Guest)
         if fresh || guest!=pet.id
+          bag[pet.id]=pet.hp if itinerary? && pet.is_a?(Guest)
           @pet=Guest.new(guest,*here,156,:party)
-          @bag={guest=>pet.hp}
+          if itinerary?
+            pet.max=max_hp(guest)
+            pet.hp=bag.fetch(guest,pet.max)
+          else
+            @bag={guest=>pet.hp}
+          end
           @fx.clear
           move_party(*here)
           @entered=time
         end
         @manual=0
-        hero.hp=hero.max; pet.hp=pet.max
-        @potions=4
+        unless itinerary?
+          hero.hp=hero.max;pet.hp=pet.max
+        end
+        @potions=4 unless itinerary?
         @clocks.clear; @item_at=@dodge_at=0
         @kind,@pattern=cue.action.split(':',2)
+        if dual_plane?
+          @plane=save ? save.fetch('plane',0) : 0
+          @plane_pos=save && save['plane_pos'] || [[hero.x,hero.y],[hero.x,hero.y]]
+          @runes=save && save['runes'] || []
+          @pair=pair_cell if kind=='planes'
+        end
         @pair=pair_cell if kind=='duo'
         if waypoint && fresh
           hero.face(waypoint[0]-hero.x,waypoint[1]-hero.y)
@@ -115,10 +154,14 @@ module Azure
       end
       def snapshot
         owner.contours=contours
+        owner.receive_journey_party(self) if itinerary?
         owner.pending[script.key]={
           'act'=>n,'pick'=>pick,'known'=>known,'page'=>page,'xy'=>[hero.x,hero.y],
           'spoken'=>!event.nil?,'fighting'=>!!battle_key,'pet'=>@entry_pet
         } unless finished
+        if !finished && dual_plane?
+          owner.pending[script.key].merge!('plane'=>plane,'plane_pos'=>@plane_pos,'runes'=>@runes)
+        end
         if !finished && house
           owner.pending[script.key]['xy']=@threshold
           owner.pending[script.key]['inside']={'id'=>house.id,'xy'=>[hero.x,hero.y]}
@@ -140,6 +183,9 @@ module Azure
           raise '无效的选项' unless choice.between?(0,cue.options.length-1)
           @pick=choice
         end
+        if itinerary? && %w[fight planes].include?(kind)
+          train_battle
+        end
         if n+1==script.cues.size
           # Freeze actual words, not just unlock flags. Later edits, replays
           # and other witnesses cannot retroactively rewrite this testimony.
@@ -149,6 +195,7 @@ module Azure
             body<<['-', '当时选择了「'+beat.options[pick]+'」'] unless beat.options.empty?
             [beat.place,body]
           end
+          owner.receive_journey_party(self) if itinerary?
           owner.endings[key] ||= {'pick'=>pick,'known'=>known,'words'=>archive}
           owner.pending.delete(key)
           @event=nil; @finished=true
@@ -158,17 +205,31 @@ module Azure
           enter
         end
       end
-      def station; return super if house; !event && !battle_key && waypoint && hero.at(*waypoint)<=1.62; end
+      def station
+        return super if house
+        target=kind=='planes' && plane==1 ? pair : waypoint
+        !event && !battle_key && target && hero.at(*target)<=1.62
+      end
       def discover; end
       def capture; end
       def recruitable?(_a); false; end
-      def swap(_id=nil); false; end
+      def swap(id=nil)
+        return false unless itinerary?
+        changed=Game.instance_method(:swap).bind(self).call(id)
+        @carried=pet.id if changed
+        changed
+      end
       def travel(_i); false; end
       def land(_i); @fallen=true; end
       def interact
         return if lit || battle_key
-        return walk_to(*waypoint) unless station
+        return walk_to(*(kind=='planes' && plane==1 ? pair : waypoint)) unless station
         case kind
+        when 'planes'
+          return if @runes.include?(plane)
+          @runes<<plane
+          sound('Heal Bell');@saving=true
+          @runes.size==2 ? illuminate : say('这面的桥已架好。按 C 换到另一面，再到光纹前按 F。',4)
         when 'meet' then speak
         when 'fight' then fight
         when 'duo'
@@ -250,6 +311,8 @@ module Azure
         return if event
         if @fallen || (battle_key && wild.any? { |w| (w.down && w.hp>0) || w.distance(hero)>19 })
           @fallen=false
+          hero.hp=hero.max;pet.hp=pet.max
+          bag[pet.id]=pet.hp if itinerary?
           move_party(*waypoint)
           enter
           say('时间倒回了交战前。体力已恢复，靠近光圈按 F 重试。',3.2)

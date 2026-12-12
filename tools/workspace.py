@@ -212,11 +212,13 @@ def stage_island(game):
         shutil.copy2(face, packed / 'people' / face.name)
     bake_field_audio(game)
     write_knocks(game / 'Expedition/city/art')
+    subprocess.run(['python3',ROOT/'tools/night_score.py',target/'city/art/score'],check=True)
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')
     subprocess.run(['python3',ROOT/'tools/field_mesh/field_effects.py',target/'art/media'],check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/paint_scenery.py',target],check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/build_structures.py',target/'structures'],check=True)
+    subprocess.run(['python3',ROOT/'tools/hd_districts.py',target],check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/facades.py',target],check=True)
     subprocess.run(['node',ROOT/'tools/artstudio/lightmaps.cjs',target],cwd=ROOT,check=True)
     art = game / 'Expedition/art'

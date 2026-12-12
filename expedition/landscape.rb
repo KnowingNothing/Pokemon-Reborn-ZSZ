@@ -20,6 +20,10 @@ module Azure
       set_field_light
       x,y=@g.view_x,@g.view_y
       @vx=x; @vy=y
+      if @g.campaign? && @g.impact_time && @now-@g.impact_time<0.10
+        shake=3*(1-(@now-@g.impact_time)/0.1)
+        @vx+=Math.sin(@now*127)*shake/@cell;@vy+=Math.cos(@now*97)*shake/@cell
+      end
       if @g.house
         room_floor
       elsif @g.city?
@@ -112,6 +116,7 @@ module Azure
     end
 
     def creature(a)
+      return if @g.fx.any? { |e| e[:kind]==:capture && e[:target].equal?(a) && @now-e[:start]<2.26 }
       friendly=a.side!=:wild
       down=a.down
       return if down && (@g.time>down+12 || !@g.recruitable(a))
@@ -183,7 +188,7 @@ module Azure
         color=friendly ? (trainer ? WHITE : AQUA) : RED
         mark(selected ? :target : :ring,u,v+lift,span*1.52,span*0.78,color,959,250)
       end
-      sprite.color.set(255,230,210,200) if @now-a.hit<0.15
+      sprite.color.set(255,255,255,255) if @now-a.hit<2.0/60
       sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
       at=(trainer ? v-body : top)-9
       if !friendly
@@ -191,15 +196,17 @@ module Azure
           mon_button([:lock,a],sprite,left,top,width,tall)
         end
         if @g.recruitable(a)
-          icon("item267",u,at-12,31,43995)
+          icon("item267",u,at-12,31,43995) if (@clock*4).to_i.even?
           label(u+20,at-15,down ? "#{(down+12-@now).ceil}" : "E",17,GOLD,:left,44000,true,true)
         elsif selected || a.aggro
-          label(u,at-17,a.name,18,a.trial ? GOLD : WHITE,:center,43991,true,true)
+          level=City::FOE_LEVEL[a.id] if @g.campaign? && a.trial
+          label(u,at-17,level ? "#{a.name} Lv.#{level}" : a.name,18,a.trial ? GOLD : WHITE,:center,43991,true,true)
         end
         if !down && (a.aggro || selected)
           length=a.trial ? 104 : 67
           box(u-length/2-2,at-1,length+4,9,INK,43995)
           bar(u-length/2,at+1,length,5,a.hp.to_f/a.max,RED,43996)
+          mark(a.type,u-length/2-11,at+3,16,16,TYPES[a.type][1],43997)
         end
       elsif !trainer && @now<@g.manual
         mark(:arrow,u,at,23,25,AQUA,43999,255,-90)

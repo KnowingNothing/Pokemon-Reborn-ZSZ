@@ -13,16 +13,16 @@
     "pawmi":["布拨","electric"], "pawmo":["布土拨","electric"], "pawmot":["巴布土拨","electric"]
   },
   "routes": {
-    "pikachu":[["raichu","雷之石"]], "bulbasaur":[["ivysaur",16]], "ivysaur":[["venusaur",32]],
-    "cyndaquil":[["quilava",14]], "quilava":[["typhlosion",36]], "mudkip":[["marshtomp",16]], "marshtomp":[["swampert",36]],
+    "pikachu":[["raichu","雷之石"]], "bulbasaur":[["ivysaur",12]], "ivysaur":[["venusaur",20]],
+    "cyndaquil":[["quilava",12]], "quilava":[["typhlosion",20]], "mudkip":[["marshtomp",12]], "marshtomp":[["swampert",20]],
     "eevee":[["vaporeon","水之石"],["jolteon","雷之石"],["flareon","火之石"],["leafeon","叶之石"],["glaceon","冰之石"],["espeon","dayfriend"],["umbreon","nightfriend"],["sylveon","fairyfriend"]],
     "shinx":[["luxio",15]], "luxio":[["luxray",30]], "mareep":[["flaaffy",15]], "flaaffy":[["ampharos",30]],
-    "ralts":[["kirlia",20]], "kirlia":[["gardevoir",30],["gallade","觉醒之石"]],
-    "vulpix":[["ninetales","火之石"]], "growlithe":[["arcanine","火之石"]], "houndour":[["houndoom",24]],
-    "geodude":[["graveler",25]], "graveler":[["golem","联系绳"]], "cubchoo":[["beartic",37]],
-    "sneasel":[["weavile","nightclaw"]], "joltik":[["galvantula",36]], "abra":[["kadabra",16]], "kadabra":[["alakazam","联系绳"]],
-    "lotad":[["lombre",14]], "lombre":[["ludicolo","水之石"]], "zorua":[["zoroark",30]],
-    "froakie":[["frogadier",16]], "frogadier":[["greninja",36]], "pawmi":[["pawmo",18]], "pawmo":[["pawmot","walklevel"]]
+    "ralts":[["kirlia",16]], "kirlia":[["gardevoir",30],["gallade","觉醒之石"]],
+    "vulpix":[["ninetales","火之石"]], "growlithe":[["arcanine","火之石"]], "houndour":[["houndoom",16]],
+    "geodude":[["graveler",16]], "graveler":[["golem","联系绳"]], "cubchoo":[["beartic",16]],
+    "sneasel":[["weavile","nightclaw"]], "joltik":[["galvantula",16]], "abra":[["kadabra",16]], "kadabra":[["alakazam","联系绳"]],
+    "lotad":[["lombre",14]], "lombre":[["ludicolo","水之石"]], "zorua":[["zoroark",16]],
+    "froakie":[["frogadier",12]], "frogadier":[["greninja",20]], "pawmi":[["pawmo",16]], "pawmo":[["pawmot","walklevel"]]
   },
   "battle": {
     "raichu":[["raichu_x","超级雷丘 X"],["raichu_y","超级雷丘 Y"]],

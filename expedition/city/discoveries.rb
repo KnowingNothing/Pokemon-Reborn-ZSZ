@@ -114,6 +114,13 @@ module Azure
       end
       def resolve(source,area)
         super
+        if battle_key==:gym && source.equal?(pet)
+          @gym_moves+=1
+          if @gym_moves%3==0 && @gym_moves<=15
+            sound('lids')
+            emit(:text,hero.x,hero.y-1,1.1,text:"应急灯 #{gym_lights} 排",color:0xffdc8c)
+          end
+        end
         key=area[:fixture]
         return unless key && !event && !activated?(key)
         marker=Actor.new('marker',*POINT.fetch(key),1,:trainer)

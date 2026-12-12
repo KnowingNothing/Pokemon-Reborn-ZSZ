@@ -5,7 +5,7 @@ module Azure
     include Motion
     include BodyLanguage
     attr_reader :dir
-    attr_accessor :aqua_until,:form,:weakened_until,:x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
+    attr_accessor :ailment,:aqua_until,:form,:weakened_until,:x,:y,:id,:walk,:hp,:max,:immune,:hit,:lunge,:stun,:cast,
                   :ready,:aggro,:home,:trial,:down,:side,:path,:reroute,:serial
     def initialize(id,x,y,hp,side)
       @id,@x,@y,@max,@hp,@side=id,x.to_f,y.to_f,hp,hp,side
@@ -48,6 +48,7 @@ module Azure
     attr_reader :world,:hero,:pet,:time,:fx,:ground,:wild,:near,:sounds,:flags,:beacons,
                 :opened,:bag,:potions,:balls,:xp,:item_at,:swap_at,:dodge_at,:note,
                 :note_until,:manual,:view_x,:view_y,:zoom,:focus,:saving,:locked,:post
+    attr_reader :impact_time
     attr_accessor :auto,:avatar,:pin,:music,:contours
 
     def initialize(world, power={}, state=nil)
@@ -81,9 +82,14 @@ module Azure
     def roster; ISLAND_ROSTER; end
     def required_ids; SPECIES.keys.first(4); end
     def city?; false; end
+    def campaign?; false; end
     def pool(z); POOLS[z]; end
     def level; [1+xp/80,20].min; end
-    def max_hp(id); 104+4*(level-1)+(LEGENDS.value?(id)||%w[mew celebi latias].include?(id) ? 42 : 0); end
+    def max_hp(id)
+      base=104+4*(level-1)+(LEGENDS.value?(id)||%w[mew celebi latias].include?(id) ? 42 : 0)
+      stages=campaign? && training ? partner_record(id).fetch('stages',0).to_i.clamp(0,2) : 0
+      (base*1.25**stages).round
+    end
     def zone; world.zone(hero.x,hero.y); end
     def cooldown(slot); [@clocks[pet.id][slot]-time,0.0].max; end
     def heart(id); id==pet.id ? pet.hp : @bag.fetch(id); end
@@ -115,7 +121,7 @@ module Azure
         %w[xp bond steps].all? { |k| v=p.fetch(k,0); v.is_a?(Numeric) && v.finite? && v>=0 } &&
         (!p['attuned'] || (Evolution::BATTLE[id]||[]).any? { |to,_| to==p['attuned'] }) }
       return false unless required_ids.all? { |id| Evolution.starter_present?(id,bag,tr['evolved']) }
-      return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,222) }
+      return false unless bag.values.all? { |hp| hp.is_a?(Integer) && hp.between?(1,campaign? ? 348 : 222) }
       (s['beacons']-ids).empty? && s['beacons'].include?(0) &&
         s['flags'].all? { |i| LEGENDS.key?(i) && bag.key?(LEGENDS[i]) } &&
         s['opened'].all? { |k| k.is_a?(Integer) && k.between?(0,world.width*world.height-1) }
@@ -184,7 +190,8 @@ module Azure
       pet.stun=pet.lunge=pet.hit=-1
       clear_actions
       @swap_at=time+0.62
-      emit(:switch,pet.x,pet.y,0.52,color:TYPES[pet.type][1])
+      pet.immune=time+0.30 if campaign?
+      emit(:switch,pet.x,pet.y,0.52,color:campaign? ? 0xf05651 : TYPES[pet.type][1])
       sound("Healing Pulse")
       @saving=true
     end
@@ -232,9 +239,22 @@ module Azure
       @time+=dt
       @tick_seconds=dt
       refresh if time>=@refresh
+      @fx.each do |e|
+        next unless e[:kind]==:capture
+        age=time-e[:start]
+        count=[0.90,1.38,1.86].count { |at| age>=at }
+        sound('catch_tick') if count>e.fetch(:ticks,0)
+        e[:ticks]=count
+        if age>=2.28 && !e[:result]
+          e[:result]=true
+          say(e[:success] ? "收服成功！#{e[:target].name}加入了队伍。" : "#{e[:target].name}挣脱了精灵球。")
+          sound('badge') if e[:success]
+        end
+      end
       @fx.reject! { |f| f[:start]+f[:life]<time }
       dx,dy=k[:walk] || [0,0]
       u,v=k[:steer] || [0,0]
+      swap(k[:slot]) if k[:slot]
       swap if k[:swap]
       @auto=!auto if k[:auto]
       order(*k[:post]) if k[:post]
@@ -256,7 +276,7 @@ module Azure
         dash(hero,dx,dy)
         dash(pet,u==0 && v==0 ? dx : u,u==0 && v==0 ? dy : v)
         sound("Quick Attack")
-        @dodge_at=time+(scarf? ? 1.25 : 1.75)
+        @dodge_at=time+(scarf? ? (campaign? ? 1.2 : 1.25) : 1.75)
       end
       old_pet=[pet.x,pet.y] if pet.id=='pawmo'
       advance_trainer(dt,dx,dy,k[:run])
@@ -310,12 +330,15 @@ module Azure
       end
       pulse
       if hero.hp<=0 || pet.hp<=0
-        land(0)
-        say("营地救援队把你们送回来了。体力已恢复，收集进度保留。",4.2)
+        rescue_party
       end
       camera(dt)
     end
 
+    def rescue_party
+      land(0)
+      say("营地救援队把你们送回来了。体力已恢复，收集进度保留。",4.2)
+    end
     def advance_trainer(dt,dx,dy,run)
       # A short weight shift when changing direction also rounds diagonal
       # corners. Collision and input still run on every simulation tick.

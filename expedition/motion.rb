@@ -150,7 +150,8 @@ module Azure
           @in_sync=pet.id
           emit(:bond,(hero.x+pet.x)/2,(hero.y+pet.y)/2,0.85,color:TYPES[pet.type][1])
           sound('Heal Bell')
-          say("#{pet.name}回应了你。下一招起手更快。",2)
+          hint=campaign? && {wreck:'它把耳朵贴在铁轨上，望向东边。',breaker:'它看了看青板，又望向你脚边的金板。',depot:'右边的磁带机还有一点嗡鸣。'}[step]
+          say(hint || "#{pet.name}回应了你。下一招起手更快。",2.5)
         end
       elsif @greeting[:place] && pet.at(*@greeting[:place])>0.15
         steer_to(pet,*@greeting[:place],dt*5.4*speed(pet),0.09)
@@ -166,7 +167,7 @@ module Azure
 
     def accept_move(slot)
       return false if cooldown(slot)>0 || pet.stun>time || @windups.size>=2
-      @clocks[pet.id][slot]=time+CD.fetch(slot)
+      @clocks[pet.id][slot]=time+move_cd(pet.id,slot)
       @windups<<{slot:slot,id:pet.id,target:focus}
       start_move(@windups.first) if @windups.length==1
       true

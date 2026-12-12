@@ -188,7 +188,25 @@ module Azure
           glyph.call(:rock,xx,yy-(impact ? 0 : 1-fall)*@cell*2.4,24+i%3*6,27,col,i*49+fall*76)
           ring.call(xx,yy,7+t*17,col) if impact
         end
-      when :BABYDOLLEYES
+      when :VINEWHIP
+        2.times do |i|
+          bend=(i==0 ? -1 : 1)*Math.sin(t*Math::PI)*26
+          line.call(:streak,x,y,px+nx*bend,py+ny*bend,7,0x82aa56)
+          line.call(:streak,px+nx*bend,py+ny*bend,u,v,4,0x447f47)
+        end
+      when :LEECHSEED
+        impact ? burst.call(:grass,5,13,0.13,60) : fly.call(:gem,0,1,8,50,11,14,0,0xc19c63)
+      when :MUDSHOT,:POISONSTING
+        5.times { |i| fly.call(:gem,i,5,(i-2)*19,move==:MUDSHOT ? 21 : 2,move==:MUDSHOT ? 13 : 6,16,i*40,move==:MUDSHOT ? 0x95694c : 0xb088d6) }
+      when :SMOKESCREEN
+        6.times { |i| medium('steam',px+Math.sin(i*3+t)*r*0.6,py-i*5,r*0.8,r*0.66,z+4,t+i*0.17,165) }
+      when :SUBSTITUTE
+        5.times { |i| glyph.call(:dark,x+(i-2)*10,y-4-i%2*8,12,22,col,t*77) }
+      when :NIGHTDAZE
+        12.times { |i| a=i*Math::PI/6;glyph.call(:gem,px+Math.cos(a)*r*t,py+Math.sin(a)*r*t*0.65,11,27,col,-a*58) }
+      when :FLAMEWHEEL
+        9.times { |i| a=i*0.7+t*8;glyph.call(:fire,px+Math.cos(a)*23,py+Math.sin(a)*23,16,23,col,-a*57) }
+      when :BABYDOLLEYES,:CHARM
         glyph.call(:heart,px,py-12*Math.sin(Math::PI*t),22,25,0xffa2ce)
         2.times { |i| glyph.call(:shine,px+(i==0 ? -16 : 16),py-16,13,17,WHITE,24+t*72) }
       when :FAIRYWIND

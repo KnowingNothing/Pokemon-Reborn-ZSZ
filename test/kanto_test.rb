@@ -38,6 +38,11 @@ class KantoTest < Minitest::Test
               r.tick(DT,0=>true,follow_gap:4.6)
               break if r.lit
             end
+          when 'planes'
+            r.tick(DT,use:true)
+            assert r.turn_plane
+            r.move_party(*r.pair)
+            r.tick(DT,use:true)
           when 'hold','meet','duo'
             r.tick(DT,use:true)
           when 'fight'
@@ -72,13 +77,19 @@ class KantoTest < Minitest::Test
     end
     assert @g.endings.key?(id)
     refute @g.pending.key?(id)
-    assert_equal before,@g.snapshot.reject { |k,_| k==:stories }
+    after=@g.snapshot.reject { |k,_| k==:stories }
+    if r.itinerary?
+      assert_equal before.values_at(:x,:y,:beacons,:story),after.values_at(:x,:y,:beacons,:story)
+      assert_operator @g.training['credits'],:>,0
+    else
+      assert_equal before,after
+    end
   end
   def after_supper
     TIDE_ORDER.each { |k| @g.record[k.to_s]=0 }
   end
   def test_index_people_and_locks
-    assert_equal [6,24,13],Stories::TABS.map(&:length)
+    assert_equal [6,24,15],Stories::TABS.map(&:length)
     assert_equal (1998..2020).to_a,Stories::TABS[1].map { |r| r.year.to_i }.uniq
     assert_equal Stories::ALL.size,Stories::TABS.flatten.size
     assert_empty Stories::ALL.keys & SCRIPT.keys.map(&:to_s)
@@ -110,6 +121,7 @@ class KantoTest < Minitest::Test
   end
   def test_all_walks_abilities_and_transcript
     after_supper
+    @g.record['home']=0
     first=%w[call twin]
     (first+Stories::ALL.keys).uniq.each { |id| play(id,1,true) }
     Stories::THREADS.each_value do |refs|

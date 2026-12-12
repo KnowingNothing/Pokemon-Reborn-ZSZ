@@ -111,7 +111,8 @@ module RebornTask::BookDriver
     raise 'No shelf' unless mode==:shelf && book.key=='call'
     plate('invitation')
     # Inspect every scene, including formats that use local battler sheets.
-    order=%w[call twin]+C::Stories::ALL.keys-%w[SKIP]
+    # ReturnDriver follows the two continuing main-story chapters through the iron gate.
+    order=(%w[call twin]+C::Stories::ALL.keys)-%w[return_rift return_train]
     order.uniq.each { |id| enact(C::Stories::ALL.fetch(id)) }
     shelf(3,game.endings.keys.reverse.index('twin'))
     press(:F)
@@ -123,6 +124,6 @@ module RebornTask::BookDriver
     raise 'No saved record' unless data.endings==game.endings
     raise 'Missing television close-up' unless @faces.size==5
     RebornTask.finish(profile:RTP.getSaveFolder,chapters:data.endings.size,
-                      cues:C::Stories::ALL.values.sum { |s| s.cues.size },isolated:true)
+                      cues:data.endings.keys.sum { |id| C::Stories::ALL.fetch(id).cues.size },isolated:true)
   end
 end

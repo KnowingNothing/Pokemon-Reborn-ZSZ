@@ -30,6 +30,9 @@ module Azure
     end
     def story_field
       g=@g
+      if g.dual_plane? && @scene.mode==:play
+        box(0,0,W,H,g.plane==0 ? 0x174274 : 0x825d34,44300,28)
+      end
       return if g.battle_key
       pos=g.waypoint || [g.hero.x,g.hero.y]
       x,y=pos
@@ -119,7 +122,10 @@ module Azure
       bar(x+95,202,141,8,g.pet.hp.to_f/g.pet.max,AQUA)
       label(x+285,184,g.hero.hp,16,GOLD,:right)
       label(x+285,205,g.pet.hp,16,AQUA,:right)
-      pill(W-237,24,211,'C / ESC','暂存并离开',:pause,GOLD)
+      pill(W-237,24,211,g.dual_plane? ? 'Esc' : 'C / Esc','暂存并离开',:pause,GOLD)
+      if g.dual_plane?
+        pill(W-310,72,284,'C',g.plane==0 ? '月面 · 林渡　交接' : '日面 · 林舟　交接',:plane,GOLD)
+      end
       if g.battle_key
         pill(24,H-76,157,'空格','闪避',:dodge)
         pill(190,H-76,169,'Q',"伤药 × #{g.potions}",:heal)
@@ -143,6 +149,7 @@ module Azure
         else
           {'meet'=>'F   继续', 'fight'=>'F   开始交战     ·     J K L 出招',
            'cast'=>'J   伙伴出招     ·     R 召回', 'duo'=>'F   各守一环     ·     方向键也可移动伙伴',
+           'planes'=>'F　点亮这面的光桥　　C　交接视角',
            'hold'=>"站进金环挡三次      #{g.count} / 3     ·     Q 伤药"}[g.kind]
         end
         w=[228,text.length*18+80].max

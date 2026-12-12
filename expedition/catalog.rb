@@ -1,6 +1,7 @@
 # The public overlay contains only identifiers and real-time balancing. Battle
 # power and character, trainer, item and audio assets come from the local game.
 require_relative 'evolution'
+require_relative 'field_moves'
 module Azure
   PLACES = %w[蔚蓝营地 花信林海 炽叶峡谷 霜晶山 雷鸣遗迹 潮汐海岸]
   LEGENDS = {2=>"moltres", 3=>"articuno", 4=>"zapdos"}
@@ -20,7 +21,7 @@ module Azure
     "zapdos"=>["闪电鸟", :electric], "mew"=>["梦幻", :psychic]
   }
   CITY_SPECIES={
-    "zorua"=>["索罗亚",:dark],"lapras"=>["拉普拉斯",:water],"absol"=>["阿勃梭鲁",:dark],
+    "magnemite"=>["小磁怪",:electric],"zorua"=>["索罗亚",:dark],"lapras"=>["拉普拉斯",:water],"absol"=>["阿勃梭鲁",:dark],
     "lucario"=>["路卡利欧",:normal],"celebi"=>["时拉比",:grass],"latias"=>["拉帝亚斯",:psychic]
   }
   ISLAND_ROSTER=ISLAND_SPECIES.merge(Evolution::SPECIES.reject { |id,_| %w[froakie frogadier greninja pawmi pawmo pawmot zoroark].include?(id) }).freeze
@@ -56,7 +57,7 @@ module Azure
     ice:[[:ICESHARD,"冰砾"],[:ICEBEAM,"冰冻光束"],[:BLIZZARD,"暴风雪"]],
     rock:[[:ROCKTHROW,"落石"],[:ROCKBLAST,"岩石爆击"],[:ROCKSLIDE,"岩崩"]]
   }
-  MOVE_NAMES=MOVES.values.flatten(1).to_h.merge(AQUARING:'水流环',WATERSHURIKEN:'飞水手里剑',BABYDOLLEYES:'圆瞳').freeze
+  MOVE_NAMES=MOVES.values.flatten(1).to_h.merge(KIT.values.flatten(1).map { |id,name,*_| [id,name] }.to_h).merge(POISONSTING:'毒针',FLAMEWHEEL:'火焰轮',AQUARING:'水流环',WATERSHURIKEN:'飞水手里剑',BABYDOLLEYES:'圆瞳').freeze
   SOUNDS = {
     fairy:["Heal Bell","Healing Pulse","Heal Bell"],
     electric:%w[Thundershock Thunderbolt1 Thunderbolt2], grass:["Magical Leaf1","Razor Leaf1","Petal Blizzard1"],

@@ -62,7 +62,7 @@ module RebornTask::GlobeDriver
     setup_slot(:probe,C::Run,C::Grid.new("Expedition/streets/city.json"),"WorldProbe.json")
     choose_slot(:probe)
     @playing=true
-    3.times { game.complete }
+    game.complete while game.event
     game.begin_event(:bell)
     game.complete
     game.land(6)

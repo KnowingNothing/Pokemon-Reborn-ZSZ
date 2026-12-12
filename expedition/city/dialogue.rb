@@ -26,6 +26,8 @@ module Azure
     def line_cue
       play_note('horn') if script_id==:melody && page==2
       play_note('note2') if script_id==:ice_on && page==0
+      shot=current_shot
+      play_note('score/'+shot['sound']) if shot && shot['sound']
       cue=lines.fetch(page)[4]
       if [:ask,:answer].include?(cue) && game.music && $Settings.sevolume>0
         Audio.se_play("Expedition/city/art/#{cue}.wav",($Settings.sevolume*0.85).ceil,100)
@@ -52,6 +54,9 @@ module Azure
       menu(:dialogue)
       line_cue
     end
+    def current_shot
+      mode==:dialogue && lines && lines[page] && lines[page][5]
+    end
     def previous
       @page=[page-1,0].max unless choice_open
       game.page=page unless replay
@@ -61,6 +66,9 @@ module Azure
     end
     def dialogue_input(back,enter,dx,dy)
       if back || (reel? && (tap(:C) || @click==:pause))
+        if reel? && game.itinerary? && !choice_open
+          persist; @game=game.owner; game.album.delete('itinerary'); return resume
+        end
         return shelf if reel? && !choice_open
         return menu(:log,@log_index) if replay
         return previous if choice_open
@@ -68,9 +76,23 @@ module Azure
         return menu(:pause)
       end
       advance=enter || tap(:F) || @click==:advance
+      shot=current_shot
+      if shot && !choice_open && dx>=0 && @click!=:previous
+        age=clock-changed_at
+        if shot['kind']=='knob'
+          return unless tap(:F) || @click==:knob
+          advance=true
+        elsif shot['kind'] && !%w[instruction insert].include?(shot['kind'])
+          return if age<shot.fetch('seconds',1)
+          advance=true
+        elsif age<shot.fetch('seconds',0)
+          return
+        end
+      end
       if choice_open
-        @index=(index+dy)%opts.size
-        return previous if dx<0 || @click==:previous
+        horizontal=City::CUTS.dig(script_id,"choice_ui")=="adoption" ? dx : 0
+        @index=(index+dy+horizontal)%opts.size
+        return previous if (dx<0 && horizontal==0) || @click==:previous
         if @click.is_a?(Array) && @click.first==:vote
           @index=@click.last
           advance=true
@@ -103,7 +125,7 @@ module Azure
       return chapter_commit(pick) if reel?
       if script_id==:brake
         @impact_at=clock
-        game.sound('Explosion')
+
       elsif script_id==:bridge && pick==0
         friends=slots[:island][:game].bag.keys-game.bag.keys
         friends.each { |id| game.recruit(id) }
@@ -122,6 +144,21 @@ module Azure
     end
     def history; game.record.keys.reverse.map(&:to_sym); end
     def journal_input(back,enter,dx,dy)
+      if mode==:ecology
+        return menu(:journal) if back || tap(:E)
+        @index=(index+dy)%City::Satchel::ECOLOGY.size
+        if @click.is_a?(Array) && @click.first==:eco
+          @index=@click.last;enter=true
+        end
+        if (enter || tap(:F)) && (key=game.ecology_goal(index))
+          game.track(1) if index==1
+          xy=game.location(key)
+          game.mark_destination(game.world.zone(*xy),xy)
+          return resume
+        end
+        return
+      end
+      return menu(:ecology) if tap(:E) || @click==:ecology
       return shelf(3) if tap(:C) || @click==:witnesses
       if back || tap(:N)
         @replay=nil
@@ -158,6 +195,12 @@ module Azure
       if reel?
         return 'Battle- Rival' if game.battle_key
         return 'Atmosphere- '+%w[Pine Copper Waves Triumph Reconnect Mirage Crystal Smoke Pine].fetch(game.zone-19) if game.zone>=19
+      end
+      if cut=City::CUTS[(mode==:dialogue ? script_id : (game.battle_key || game.step))]
+        if mode==:dialogue && script_id==:brake
+          return nil if lines.take(page+1).any? { |line| line[5] && line[5]['bgm']=='STOP' }
+        end
+        return 'score/'+City::CUT_MAPS.fetch(cut['map']).fetch('bgm')
       end
       b=game.battle_key
       return 'Battle- Rival' if b==:cain

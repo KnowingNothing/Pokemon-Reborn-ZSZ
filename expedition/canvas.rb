@@ -77,6 +77,12 @@ module Azure
         first_testimony
       elsif scene.mode==:globe
         planet
+      elsif scene.mode==:ecology
+        ecology_book
+      elsif scene.mode==:bag
+        bag_panel
+      elsif scene.mode==:ceremony
+        evolution_film
       elsif scene.mode==:dialogue
         dialogue
       else

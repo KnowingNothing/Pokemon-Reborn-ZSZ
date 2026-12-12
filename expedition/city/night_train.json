@@ -1,0 +1,764 @@
+{
+  "maps": {
+    "train_interior_night": {
+      "name": "跨海夜车",
+      "set": "车厢内部，窗外是暴雨中的跨海高架桥与远处霓虹雾气",
+      "bgm": "bgm_night_train_rain",
+      "filter": "cold_rain_blue"
+    },
+    "peridot_station_wreck": {
+      "name": "景观车站残骸",
+      "set": "暴雨中的车站残骸，脱轨车头冒着黑烟，路灯歪斜",
+      "bgm": "bgm_rain_ruins",
+      "filter": "cold_rain_blue"
+    },
+    "league_hall": {
+      "name": "联盟大厅",
+      "set": "联盟大厅，墙上贴满手写寻人启事，灯光偏暖",
+      "bgm": "bgm_rain_ruins",
+      "filter": "warm_amber"
+    },
+    "north_depot": {
+      "name": "北货场",
+      "set": "阴暗潮湿的旧货场，两台老式磁带机并排运转",
+      "bgm": "bgm_investigation_tension",
+      "filter": "tape_green"
+    },
+    "moss_factory_exterior": {
+      "name": "苔水工厂外",
+      "set": "苔水工厂外，铁门紧闭",
+      "bgm": "bgm_investigation_tension",
+      "filter": "rain_iron"
+    },
+    "moss_factory_interior": {
+      "name": "苔水工厂值班室",
+      "set": "工厂内部，有野生小磁怪与电电虫巡逻，可触发 2~3 场自由遭遇战/收服",
+      "bgm": "bgm_investigation_tension",
+      "filter": "factory_copper"
+    },
+    "electric_gym_shelter": {
+      "name": "电系道馆避难点",
+      "set": "电系道馆。不再是空荡荡的竞技场，而是挤满了避难市民的临时集合点，长凳排到屋檐下，灯光昏暗",
+      "bgm": "bgm_gym_warm_build",
+      "filter": "shelter_lamps"
+    }
+  },
+  "scenes": {
+    "night_message": {
+      "map": "train_interior_night",
+      "shots": [
+        {
+          "cue": "window_push",
+          "kind": "action",
+          "text": "镜头从窗外暴雨缓慢推入车厢。主角【林渡】靠窗坐着，【皮卡丘】蜷在膝盖上打盹。",
+          "seconds": 2.8
+        },
+        {
+          "cue": "phone",
+          "kind": "action",
+          "text": "屏幕右侧弹出手机聊天框【林舟（弟弟）】。",
+          "seconds": 0.65,
+          "sound": "phone_vibrate"
+        },
+        {
+          "cue": "voice",
+          "kind": "action",
+          "text": "隐约的泉州南音琵琶声 + 碗筷轻碰声 + 背景里妈妈喊“快趁热吃”",
+          "seconds": 3.7,
+          "sound": "home_voice"
+        },
+        {
+          "cue": "msg_food",
+          "who": "zhou",
+          "text": "哥/姐，妈把你的面单独捞起来拌了油，放凉了可别怪我。",
+          "direction": "文字"
+        },
+        {
+          "cue": "msg_photo",
+          "who": "zhou",
+          "text": "到重生市拿到第一枚徽章记得拍张照，别光拍皮卡丘屁股。",
+          "direction": "文字"
+        },
+        {
+          "cue": "wake",
+          "kind": "action",
+          "text": "林渡嘴角上扬，刚准备打字。皮卡丘耳朵一抖，被手机冷光晃醒，冒出【💢】气泡。",
+          "seconds": 1.35,
+          "sound": "pikachu_grumpy"
+        },
+        {
+          "cue": "tail_phone",
+          "kind": "action",
+          "text": "皮卡丘伸出尾巴尖，“啪”地精准按灭手机屏幕，顺手叼走桌上半块泉州蒜蓉枝啃了起来。",
+          "seconds": 2.15,
+          "sound": "tail_snap"
+        },
+        {
+          "cue": "announcement",
+          "who": "radio",
+          "text": "「归航」领航系统提示您，本次跨海夜车预计准点率 100%。前方即将抵达——景观车站。",
+          "sound": "pa_chime",
+          "seconds": 0.5,
+          "direction": "归航"
+        },
+        {
+          "cue": "ame_walk",
+          "kind": "action",
+          "text": "过道尽头，身穿湿透外套的【艾米】扶着椅背走来，手里攥着一沓浸水的登记表。",
+          "seconds": 2.0
+        },
+        {
+          "cue": "crumbs",
+          "who": "ame",
+          "text": "又是一个带皮卡丘的？这周第三个了。"
+        },
+        {
+          "cue": "badges",
+          "who": "ame",
+          "text": "前两个在车上都发誓要拿满十八枚徽章，结果下车不到两小时，一个在巷口迷了路，一个被野生臭泥吓掉了精灵球。"
+        }
+      ],
+      "choices": [
+        {
+          "text": "我可不是来观光的，我是来查事的。",
+          "set": {
+            "intro_tone": "serious"
+          }
+        },
+        {
+          "text": "皮卡丘，听见没？人家说你前辈丢人了。",
+          "set": {
+            "intro_tone": "playful"
+          }
+        }
+      ]
+    },
+    "train": {
+      "map": "train_interior_night",
+      "shots": [
+        {
+          "cue": "serious",
+          "who": "ame",
+          "text": "查事？那你挑错了天气，也挑错了城市。",
+          "seconds": 0.45,
+          "if": {
+            "intro_tone": "serious"
+          },
+          "direction": "挑眉，收起玩笑表情"
+        },
+        {
+          "cue": "cheeks",
+          "kind": "action",
+          "text": "皮卡丘鼓起腮帮子，脸颊滋出一小簇黄白像素电火花【sfx_spark_small】。",
+          "seconds": 1.2,
+          "sound": "spark_small",
+          "if": {
+            "intro_tone": "playful"
+          }
+        },
+        {
+          "cue": "laugh",
+          "who": "ame",
+          "text": "行，至少这只不怕生。",
+          "seconds": 0.35,
+          "if": {
+            "intro_tone": "playful"
+          },
+          "direction": "轻笑"
+        },
+        {
+          "cue": "alliance",
+          "who": "ame",
+          "text": "我叫艾米，管着重生联盟。下车来联盟大厅找我——重生市不缺天才，缺的是天黑以后还敢睁着眼走路的人。"
+        },
+        {
+          "cue": "falling_ticket",
+          "kind": "action",
+          "text": "行李架上的帆布包滑落，一张泛黄的硬纸车票打着旋落在林渡脚边。",
+          "seconds": 1.75,
+          "sound": "metal_groan"
+        },
+        {
+          "cue": "lean_seat",
+          "kind": "action",
+          "text": "前排座位上，瘦小男孩【阿满】探出半个身子，冲斜后方穿铁路制服的姐姐【沈禾】抱怨。",
+          "seconds": 1.15
+        },
+        {
+          "cue": "ticket_protest",
+          "who": "kid",
+          "text": "姐！你又把你的名字写在我票上了！检票员每次看我都像看逃票的！"
+        },
+        {
+          "cue": "punch",
+          "who": "he",
+          "text": "阿满，你要是捡到一张写着别人名字的票，会怎么做？",
+          "sound": "punch",
+          "seconds": 1.1,
+          "direction": "拿出打孔钳把两张票对齐，“咔嗒”在接缝处咬出半月缺口"
+        },
+        {
+          "cue": "of_course",
+          "who": "kid",
+          "text": "还给他呗！",
+          "direction": "理直气壮"
+        },
+        {
+          "cue": "ticket_hand",
+          "who": "he",
+          "text": "嗯。所以要是走散了，谁捡到你，就会把你还给我。",
+          "seconds": 0.8,
+          "direction": "把半张票塞进他手心，目光扫过林渡脚边"
+        },
+        {
+          "cue": "wink",
+          "kind": "action",
+          "text": "阿满转过身冲林渡眨眨眼，把那半张带着体温的票递过来。",
+          "seconds": 0.95
+        },
+        {
+          "cue": "watch_this",
+          "who": "kid",
+          "text": "大哥哥/大姐姐，帮我拿一下！我给你看个好玩的！"
+        },
+        {
+          "cue": "glass",
+          "kind": "action",
+          "text": "阿满竖起食指，在起雾的车窗玻璃上轻轻敲了两下【sfx_knock_glass_2】。",
+          "seconds": 0.8,
+          "sound": "knock_glass_2"
+        },
+        {
+          "cue": "heel",
+          "kind": "action",
+          "text": "隔着三排座位，沈禾的鞋跟在铁皮地板上极轻地回敲了三下【sfx_knock_floor_3】。",
+          "seconds": 1.3,
+          "sound": "knock_floor_3"
+        }
+      ],
+      "choices": [
+        {
+          "text": "翻过手里的半张车票看看背面",
+          "set": {
+            "ticket_clue": "flipped"
+          }
+        },
+        {
+          "text": "学阿满的样子，在玻璃上敲两下",
+          "set": {
+            "ticket_clue": "knocked"
+          }
+        }
+      ]
+    },
+    "brake": {
+      "map": "train_interior_night",
+      "shots": [
+        {
+          "cue": "ticket_back",
+          "kind": "insert",
+          "text": "弹出车票背面特写。印着“铁路家属”，姓名栏反复擦毛，最后用力写着“沈禾”。",
+          "seconds": 1.35,
+          "if": {
+            "ticket_clue": "flipped"
+          }
+        },
+        {
+          "cue": "crease",
+          "who": "-",
+          "text": "那道折痕折得很深，像一条把车票劈成两半的河。",
+          "if": {
+            "ticket_clue": "flipped"
+          }
+        },
+        {
+          "cue": "echo_glass",
+          "kind": "action",
+          "text": "阿满得意地笑着，又跟着敲了两下。",
+          "seconds": 1.25,
+          "sound": "echo_glass",
+          "if": {
+            "ticket_clue": "knocked"
+          }
+        },
+        {
+          "cue": "hull",
+          "kind": "action",
+          "text": "车厢正下方的铁轨深处，先传来三声沉重、湿冷、贴着底板响起的撞击声！",
+          "seconds": 1.6,
+          "sound": "knock_hull_3"
+        },
+        {
+          "cue": "derail",
+          "kind": "action",
+          "text": "刹车声撕过车厢。",
+          "seconds": 0.9,
+          "sound": "train_brake_crash",
+          "bgm": "STOP"
+        },
+        {
+          "cue": "black",
+          "kind": "action",
+          "text": "屏幕瞬间切黑。",
+          "seconds": 0.25
+        },
+        {
+          "cue": "shout",
+          "who": "he",
+          "text": "阿满！把手给我——！",
+          "direction": "撕裂般的喊声"
+        },
+        {
+          "cue": "jump",
+          "who": "ame",
+          "text": "车还在加速！抱紧你的宝可梦，跟我跳！",
+          "direction": "急促"
+        },
+        {
+          "cue": "silence",
+          "kind": "wait",
+          "text": "1.5s",
+          "seconds": 1.5,
+          "sound": "explosion_distant"
+        },
+        {
+          "cue": "zero",
+          "who": "radio",
+          "text": "景观车站已完成疏散。站内滞留人数——零。",
+          "sound": "pa_chime_rain",
+          "seconds": 0.52,
+          "direction": "归航"
+        }
+      ]
+    },
+    "crash": {
+      "map": "peridot_station_wreck",
+      "shots": [
+        {
+          "cue": "wet_ears",
+          "kind": "action",
+          "text": "画面渐亮。林渡半跪在碎石地上，皮卡丘用湿耳朵蹭林渡脸颊【♥】。",
+          "seconds": 2.0,
+          "sound": "rain_wake"
+        },
+        {
+          "cue": "pull_up",
+          "kind": "action",
+          "text": "身穿明黄色工装的【朱莉娅】冲过来拉起林渡。",
+          "seconds": 1.15
+        },
+        {
+          "cue": "wake_call",
+          "who": "julia",
+          "text": "哎，醒了！我刚才喊了你们三遍，你俩跟睡着了一样！"
+        },
+        {
+          "cue": "interrogate",
+          "who": "ame",
+          "text": "朱莉娅，告诉我爆炸发生时你在哪儿。",
+          "seconds": 0.6,
+          "direction": "快步走来，声音发冷"
+        },
+        {
+          "cue": "hands_up",
+          "who": "julia",
+          "text": "在道馆！我喜欢炸东西也有分寸好不好？车上还有活人呢！",
+          "seconds": 0.6,
+          "direction": "举起双手"
+        },
+        {
+          "cue": "bad_speaker",
+          "who": "radio",
+          "text": "景观车站已完成疏散。站内滞留人数——零。",
+          "sound": "pa_static",
+          "seconds": 0.4,
+          "direction": "残破喇叭"
+        },
+        {
+          "cue": "liar",
+          "who": "kid",
+          "text": "胡说！！",
+          "direction": "画外音，怒吼"
+        },
+        {
+          "cue": "pipe",
+          "kind": "action",
+          "text": "镜头移向歪斜信号灯下。阿满光着冻红的手，死命往露出地面的铁管上敲击【sfx_knock_pipe_2】。",
+          "seconds": 1.6,
+          "sound": "knock_pipe_2"
+        },
+        {
+          "cue": "free",
+          "kind": "release",
+          "text": "玩家自由移动至阿满身旁按 F 交互。",
+          "seconds": 0.45
+        }
+      ]
+    },
+    "wreck": {
+      "map": "peridot_station_wreck",
+      "shots": [
+        {
+          "cue": "bare_hands",
+          "who": "kid",
+          "text": "我用衣服包住手再敲，声音就闷了……所以我脱了。",
+          "direction": "指节磨破，声音发抖"
+        },
+        {
+          "cue": "listening",
+          "who": "kid",
+          "text": "她刚才还在回我！你们一喊，我就听不见了！"
+        },
+        {
+          "cue": "wrist",
+          "kind": "action",
+          "text": "林渡摊开手露出皱巴巴的半张车票，阿满扑过来按住林渡手腕。",
+          "seconds": 1.25
+        },
+        {
+          "cue": "the_river",
+          "who": "kid",
+          "text": "别把它压平！那道折痕，姐姐说是条河，我们一人住一岸。"
+        },
+        {
+          "cue": "track_ear",
+          "kind": "action",
+          "text": "皮卡丘伏低身子，耳朵贴在铁轨上听了三秒，慢慢转头望向东边低呜【!】。",
+          "seconds": 4.15,
+          "sound": "track_ear"
+        },
+        {
+          "cue": "yellow_coat",
+          "who": "julia",
+          "text": "小鬼，我陪你在这儿等。你——新来的，把这张票拿去联盟大厅给艾米，别交给那个只会数‘零’的破喇叭。",
+          "seconds": 1.3,
+          "direction": "把黄色外套裹在阿满身上"
+        }
+      ]
+    },
+    "hall": {
+      "map": "league_hall",
+      "shots": [
+        {
+          "cue": "roster",
+          "kind": "action",
+          "text": "艾米把乘客名单拍在桌上，眉头死锁。",
+          "seconds": 0.9,
+          "sound": "paper"
+        },
+        {
+          "cue": "not_listed",
+          "who": "ame",
+          "text": "没有。整列车的电子签收记录里，没有沈禾，也没有阿满。"
+        },
+        {
+          "cue": "erase",
+          "kind": "action",
+          "text": "艾米在名单末尾画线添上两个名字，顿了两秒又擦掉。",
+          "seconds": 3.45,
+          "sound": "pencil"
+        },
+        {
+          "cue": "warrant",
+          "who": "ame",
+          "text": "这说明不止他们两个被系统漏掉了。你肯帮我查下去吗？我签发临时调查员证给你。"
+        },
+        {
+          "cue": "shelter_pets",
+          "who": "ame",
+          "text": "联盟仓库里还有三只受惊的幼崽，你挑一只带在身边照应——单靠皮卡丘，应付不了黑夜里的硬仗。"
+        }
+      ],
+      "choice_ui": "adoption",
+      "choices": [
+        {
+          "text": "妙蛙种子 Lv.6",
+          "set": {
+            "adoption": "bulbasaur"
+          }
+        },
+        {
+          "text": "火球鼠 Lv.6",
+          "set": {
+            "adoption": "cyndaquil"
+          }
+        },
+        {
+          "text": "水跃鱼 Lv.6",
+          "set": {
+            "adoption": "mudkip"
+          }
+        },
+        {
+          "text": "暂不领养，只带皮卡丘",
+          "set": {
+            "adoption": "pikachu"
+          }
+        }
+      ]
+    },
+    "cain": {
+      "map": "league_hall",
+      "shots": [
+        {
+          "cue": "door_kick",
+          "kind": "action",
+          "text": "刚选完伙伴，大厅门被踹开，紫发少年【凯恩】晃了进来，肩上蹲着尼多力诺。",
+          "seconds": 1.55,
+          "sound": "door_kick"
+        },
+        {
+          "cue": "hero",
+          "who": "cain",
+          "text": "哟，从火车上跳下来的大英雄？我是凯恩，姑且算第一个来妨碍公务的。"
+        },
+        {
+          "cue": "temple",
+          "who": "ame",
+          "text": "凯恩，他刚捡回一条命。",
+          "direction": "揉太阳穴"
+        },
+        {
+          "cue": "lesson",
+          "who": "cain",
+          "text": "正因为刚捡回一条命，才得赶紧学会怎么在重生市保住它。去北货场查广播底带之前，先跟我过两招！",
+          "direction": "扬下巴"
+        }
+      ],
+      "battle": {
+        "title": "教学战【凯恩】",
+        "notes": [
+          "敌方：尼多力诺 Lv.6（撞击[直线红条]、毒针[扇形预警]）",
+          "奖励：胜出额外获得伤药 x3"
+        ]
+      }
+    },
+    "cain_after": {
+      "map": "league_hall",
+      "shots": [
+        {
+          "cue": "whistle",
+          "who": "cain",
+          "text": "行啊，比上周那两个强多了。走吧，去北货场，我倒要听听是谁在装神弄鬼。",
+          "sound": "whistle",
+          "seconds": 0.45
+        }
+      ]
+    },
+    "depot": {
+      "map": "north_depot",
+      "shots": [
+        {
+          "cue": "hush",
+          "kind": "action",
+          "text": "凯恩蹲在两台磁带机前做了个“嘘”的手势。",
+          "seconds": 1
+        },
+        {
+          "cue": "left_tape",
+          "who": "radio",
+          "text": "景观车站已完成疏散。滞留人数，零……（极轻的一声喷嚏）",
+          "sound": "tape_breath",
+          "seconds": 0.65,
+          "direction": "左盘磁带"
+        },
+        {
+          "cue": "listen_right",
+          "who": "cain",
+          "text": "连喷嚏都是上个月演习录的。看右边——电平指针在跳，音量被拧死在 0。",
+          "direction": "冷笑"
+        },
+        {
+          "cue": "knob",
+          "kind": "knob",
+          "text": "玩家按 F 顺时针拧开旋钮。",
+          "seconds": 0
+        },
+        {
+          "cue": "knob_turn",
+          "kind": "action",
+          "text": "噪声里清晰传出两短三长敲击声！",
+          "seconds": 2.6,
+          "sound": "tape_rescue"
+        },
+        {
+          "cue": "alive",
+          "who": "cain",
+          "text": "好，那我没疯。有人还活着，就在铁轨底下。磁带盒背贴着【苔水工厂】的维修单。",
+          "direction": "脸色沉下"
+        },
+        {
+          "cue": "three_balls",
+          "who": "cain",
+          "text": "我留在这儿守着音轨，万一底下有人说话，得让他们知道上面有人在听。拿着这三个精灵球，去工厂跟朱莉娅汇合！"
+        }
+      ],
+      "reward": "精灵球 x3"
+    },
+    "fern": {
+      "map": "moss_factory_exterior",
+      "shots": [
+        {
+          "cue": "factory_party",
+          "kind": "action",
+          "text": "朱莉娅、草系馆主【弗洛琳娜】与抱着霹雳电球的【阿满】在门口汇合。",
+          "seconds": 1.65
+        },
+        {
+          "cue": "kid_here",
+          "who": "kid",
+          "text": "我姐的东西在里面！而且朱莉娅姐姐说抱着这只球我就没法乱钻废墟了……"
+        },
+        {
+          "cue": "split",
+          "who": "julia",
+          "text": "我和弗洛琳娜去切厂内广播，你带这小鬼走西边检修道，去值班室抢回值班簿！"
+        }
+      ]
+    },
+    "breaker": {
+      "map": "moss_factory_interior",
+      "shots": [
+        {
+          "cue": "plates",
+          "kind": "instruction",
+          "text": "右键指派伙伴驻守青色电路板，主角站上金色板保持 1 秒，打开值班室铁门。",
+          "seconds": 0.7
+        }
+      ],
+      "puzzle": "【人宠双踏板开门】"
+    },
+    "factory": {
+      "map": "moss_factory_interior",
+      "shots": [
+        {
+          "cue": "rear_exit",
+          "kind": "action",
+          "text": "推开门，流星队干部【天狼星】撤离，手下【阿斯特】与【伊克莉普丝】留下拦截。",
+          "seconds": 1.25
+        }
+      ],
+      "battle": {
+        "title": "双打战【阿斯特 & 伊克莉普丝】",
+        "notes": [
+          "敌方：太阳岩 Lv.8、月石 Lv.8",
+          "友方支援：阿满怀里的霹雳电球每 8 秒释放麻痹电波辅助。"
+        ]
+      }
+    },
+    "ledger": {
+      "map": "moss_factory_interior",
+      "shots": [
+        {
+          "cue": "loose_pages",
+          "kind": "action",
+          "text": "战后阿斯特捡起散落纸页，盯着“沈禾”的名字停住。",
+          "seconds": 1.65
+        },
+        {
+          "cue": "addresses",
+          "who": "aster",
+          "text": "沈禾……昨晚她找我借打孔钳，领了十二张临时站台票。簿子里全是露宿街坊的住址。工厂要塌了，你撕走她那一页，把原簿还给我——我认识他们，我能去报信。"
+        }
+      ],
+      "choices": [
+        {
+          "text": "拒绝，带走整本值班簿交给艾米封存",
+          "set": {
+            "ledger_choice": "league"
+          }
+        },
+        {
+          "text": "只拓印沈禾那页，把原簿还给阿斯特",
+          "set": {
+            "ledger_choice": "aster"
+          }
+        }
+      ]
+    },
+    "gym": {
+      "map": "electric_gym_shelter",
+      "shots": [
+        {
+          "cue": "hot_water",
+          "kind": "action",
+          "text": "市民们挤在屋檐与长凳上，阿满蹲在前排用铅笔涂抹值班簿拓片。",
+          "seconds": 1.8,
+          "sound": "lids"
+        },
+        {
+          "cue": "queue",
+          "who": "julia",
+          "text": "我本来准备好把那座破工厂炸上天的。结果出门看见外头排了一整条街的人，都在等家里的消息。",
+          "direction": "站在接满临时电线的舞台中央"
+        },
+        {
+          "cue": "emergency",
+          "who": "julia",
+          "text": "我拆了一夜的灯把道馆改成了集合点。要是整晚都听广播说‘零’，大家真以为这座城死透了。"
+        },
+        {
+          "cue": "throw_ball",
+          "who": "julia",
+          "text": "来吧，调查员！第一枚徽章——用你的电系招式给这群活人点个灯，让他们听见点活人的声音！！",
+          "sound": "throw",
+          "seconds": 1.1,
+          "direction": "抛出精灵球"
+        }
+      ],
+      "battle": {
+        "title": "第一道馆 Boss 战【朱莉娅】",
+        "notes": [
+          "敌方：电飞鼠 Lv.9、顽皮雷弹 Lv.10",
+          "专属演出：玩家每释放 3 次技能，背景应急灯带点亮一排，全场亮度提升，市民敲锅盖欢呼。"
+        ]
+      }
+    },
+    "volt": {
+      "map": "electric_gym_shelter",
+      "shots": [
+        {
+          "cue": "lights_on",
+          "kind": "action",
+          "text": "顽皮雷弹倒下，全场应急灯轰然全亮！",
+          "seconds": 1.5,
+          "sound": "lights_on"
+        },
+        {
+          "cue": "badge",
+          "who": "julia",
+          "text": "拿好，【伏特徽章】！摸摸，还热着呢！",
+          "sound": "badge",
+          "seconds": 1
+        },
+        {
+          "cue": "number_zero",
+          "who": "kid",
+          "text": "大哥哥/大姐姐！这不是洞……这是个数字【0】！",
+          "direction": "阿满举起涂满铅笔灰的拓片"
+        },
+        {
+          "cue": "old_line",
+          "who": "flo",
+          "text": "数字零。三十年前废弃的零号旧线，正好绕过【黑曜石公园】，直通【珊瑚码头】。",
+          "direction": "推眼镜"
+        },
+        {
+          "cue": "dry_coat",
+          "who": "julia",
+          "text": "走吧，调查员。天亮之前，把这群没被写进名单的人，一个不落地找回来。",
+          "seconds": 1.1,
+          "direction": "把外套披在冻得发紫的弗洛琳娜肩上"
+        },
+        {
+          "cue": "act_title",
+          "kind": "title",
+          "text": "【第一幕 · 零号夜车 完】",
+          "seconds": 2.8
+        }
+      ],
+      "reward": "伏特徽章",
+      "next_act": "第二幕《根下的十三人》"
+    }
+  }
+}

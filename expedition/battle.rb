@@ -17,6 +17,7 @@ module Azure
     end
     def speed(a)
       return 0.0 if a.stun>time
+      return 0.52 if a.ailment && a.ailment[0]==:mud && a.ailment[1]>time
       slow=world.wet?(a.x,a.y) ? 0.77 : 1.0
       ground.each do |g|
         next unless hostile?(a,g[:team]) && a.at(g[:x],g[:y])<g[:rad]
@@ -53,15 +54,27 @@ module Azure
       radius+=0.36 if a.trial
       move=move_for(a,slot)[0]
       reach=0 if move==:AQUARING
-      type=move==:BABYDOLLEYES ? :fairy : a.type
+      type=move==:BABYDOLLEYES ? :fairy : move_element(a,slot)
+      style=case move
+      when :VINEWHIP,:FLAMETHROWER,:POISONSTING then :cone
+      when :THUNDERBOLT,:QUICKATTACK,:WATERGUN then :line
+      when :TACKLE then :line if a.trial
+      end if campaign?
+      if style
+        reach=world.reach(x,y,u,v,style==:cone ? 4.3 : RANGE[1])
+        radius=style==:cone ? 2.15 : 0.81
+      end
       {x:x+u*reach,y:y+v*reach,ox:x,oy:y,ux:u,uy:v,len:reach,rad:radius,
-        slot:slot,move:move,type:type,team:a.side,caster:a.field_species}
+        slot:slot,style:style,move:move,type:type,team:a.side,caster:a.field_species}
     end
     def contains?(g,a)
-      return a.at(g[:x],g[:y])<=g[:rad] && world.sight?(g[:x],g[:y],a) if g[:slot]!=1
+      line=g[:style]==:line || (!g[:style] && g[:slot]==1)
+      unless line || g[:style]==:cone
+        return a.at(g[:x],g[:y])<=g[:rad] && world.sight?(g[:x],g[:y],a)
+      end
       dx=a.x-g[:ox]; dy=a.y-g[:oy]
       t=dx*g[:ux]+dy*g[:uy]
-      t>=-0.01 && t<=g[:len]+0.01 && (dx*g[:uy]-dy*g[:ux]).abs<=g[:rad] && world.sight?(g[:ox],g[:oy],a)
+      t>=-0.01 && t<=g[:len]+0.01 && (dx*g[:uy]-dy*g[:ux]).abs<=(g[:style]==:cone ? 0.18+t*g[:rad]/[g[:len],0.01].max : g[:rad]) && world.sight?(g[:ox],g[:oy],a)
     end
 
     def skill(slot)
@@ -81,26 +94,49 @@ module Azure
         deposit(:water,source.side,source.x,source.y,g[:rad],3.2)
         return
       end
+      if campaign? && move==:SUBSTITUTE
+        @decoy=Actor.new(source.id,source.x,source.y,1,:party)
+        @decoy_until=time+4
+        emit(:decoy,source.x,source.y,4.0,id:source.id)
+        return
+      end
+      if campaign? && move==:QUICKATTACK
+        move(source,g[:ux],g[:uy],[g[:len],1.5].min)
+      end
       base=@power.fetch(move,55)
       amount=if source.side==:party
         [10,22,27][slot]+base*0.095+(level-1)*1.55+(source.max>=146 ? 5 : 0)
       else
         [10,13,16][slot]+(source.trial ? 9 : 0)
       end
+      if campaign? && source.side==:party
+        amount*=item_bonus(source)*1.25**partner_record(source.id).fetch('stages',0)
+        family=KIN.fetch(source.id,source.id)
+        amount*=1.35 if %w[bulbasaur cyndaquil mudkip].include?(family) && source.hp*3<=source.max && type==source.type
+        amount*=1.18 if family=='eevee' && type==:normal
+        amount*=1.5 if move==:NIGHTSLASH && rand<0.33
+      end
       amount*=1.32 if source.form
       amount*=0.68 if source.weakened_until && source.weakened_until>time
       victims=opponents(g[:team])
       victims.each do |a|
+        next if source.ailment && source.ailment[0]==:blind && source.ailment[1]>time && rand<0.48
         next unless contains?(g,a)
+        apply_move_status(source,a,move,g) if campaign? && a.immune<=time
+        next if [:CHARM,:SMOKESCREEN,:LEECHSEED].include?(move)
         if move==:BABYDOLLEYES
           a.weakened_until=time+6
           emit(:text,a.x,a.y-0.8,0.72,text:'攻击下降',color:0xffbadf)
           next
         end
         advantage=TYPES[type][4].include?(a.type)
-        scale=advantage ? 1.45 : a.type==type ? 0.8 : 1
+        resisted=campaign? && RESISTS.fetch(type,[]).include?(a.type)
+        scale=campaign? ? (advantage ? 1.5 : resisted ? 0.5 : 1) : (advantage ? 1.45 : a.type==type ? 0.8 : 1)
         alive=a.hp>0
-        damage(a,(amount*scale).round,advantage)
+        damage(a,(amount*scale).round,resisted ? :resist : advantage)
+        if campaign? && a.side!=:wild && pet.id=='pikachu' && pet.distance(source)<1.8 && rand<0.2
+          source.stun=time+0.65
+        end
         change_form(true) if alive && a.hp==0 && a.side==:wild && source.equal?(pet)
       end
       # K draws three touching patches along the beam. A reaction applies
@@ -128,8 +164,10 @@ module Azure
         a.express(:alarm,time)
       end
       a.pose!(:hurt,time,0.28) unless a.animating?(time) && [:toss,:mend].include?(a.motion.clip)
-      color=a.side==:wild ? (advantage ? 0xffe087 : 0xffffff) : 0xff9b8e
-      emit(:text,a.x,a.y-0.87,0.73,text:"#{advantage ? '克制 ' : ''}#{n}",color:color)
+      color=a.side==:wild ? (advantage==:resist ? 0xaeb4bc : advantage ? 0xffd04e : 0xffffff) : 0xff9b8e
+      @impact_time=time if campaign?
+      prefix=advantage==:resist ? '收效甚微… ' : advantage ? '效果绝佳! ' : ''
+      emit(:text,a.x,a.y-0.87,0.73,text:"#{prefix}#{n}",color:color,size:advantage==:resist ? 18 : advantage ? 34 : 25)
       if a.side==:wild
         a.aggro=true
         finish(a) if a.hp==0
@@ -176,6 +214,16 @@ module Azure
       # Multiple overlapping patches cannot stack healing or burn ticks.
       ([hero,pet]+near).each do |a|
         next if a.down || a.hp<=0
+        if a.ailment
+          key,expires,source=a.ailment
+          if time>=expires
+            a.ailment=nil
+          elsif [:burn,:poison,:seed].include?(key)
+            damage(a,4)
+            source.hp=[source.max,source.hp+4].min if key==:seed && source && !source.down && source.hp>0
+          end
+        end
+        next if a.down || a.hp<=0
         burn=false;heal=a.aqua_until && a.aqua_until>time
         ground.each do |g|
           next if a.at(g[:x],g[:y])>g[:rad]
@@ -210,6 +258,7 @@ module Azure
           next
         end
         prey=w.distance(hero)<w.distance(pet) ? hero : pet
+        prey=@decoy if @decoy && time<@decoy_until && w.distance(@decoy)<6
         d=w.distance(prey)
         next if w.stun>time
         if w.aggro

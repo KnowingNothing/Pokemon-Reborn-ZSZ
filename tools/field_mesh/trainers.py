@@ -241,6 +241,16 @@ def poses(name,rest,base_normals,parts,head):
             greet=action if clip=='greet' else 0;mend=action if clip=='mend' else 0
             dodge=action if clip=='dodge' else 0;hurt=action if clip=='hurt' else 0
             p=rest.copy();n=base_normals.copy()
+            if clip in ("sit","kneel"):
+                # Flex knees before bringing thighs forward. Shoes remain below
+                # the seat, shoulders drop towards the lap/ground partner.
+                base=1.0 if clip=="sit" else .81
+                rotate(p,n,knee,0,1.35*base,(0,.176,0))
+                rotate(p,n,leg,0,-1.43*base,(0,.31,0))
+                rotate(p,n,elbow,0,-.80,(0,.405,0))
+                rotate(p,n,arm,0,-.40,(0,.52,0))
+                rotate(p,n,core,0,.13 if clip=="sit" else .33,(0,.30,0))
+                p[:,1]-=.15 if clip=="sit" else .21
             # Distal joints first, so their parent's rotation carries them.
             rotate(p,n,foot,0,sign*step*.26,(0,.066,0))
             rotate(p,n,knee,0,-np.maximum(0,sign*step)*(.79 if run else .55)-dodge*.65,(0,.176,0))

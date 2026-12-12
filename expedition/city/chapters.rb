@@ -1,3 +1,4 @@
+require 'json'
 require_relative 'discoveries'
 require_relative 'tides'
 module Azure
@@ -6,16 +7,18 @@ module Azure
               '四   黑曜石之根','五   旧线地图','六   十三个人','尾声   早班车','街坊委托','街谈','沿途发现','间章   门外的人']
     # chapter, location key, speaker on map, title / objective, next beat
     BEATS={
-      train:[0,:wreck,:ame,"抵达景观车站",:brake],
-      brake:[0,:wreck,:ame,"听艾米介绍重生市",:crash],
-      crash:[0,:wreck,:julia,"列车进站",:wreck],
+      night_message:[0,:wreck,:zhou,"读林舟从泉州发来的消息",:train],
+      train:[0,:wreck,:ame,"留意阿满和姐姐的车票",:brake],
+      brake:[0,:wreck,:ame,"听车底的回声",:crash],
+      crash:[0,:wreck,:julia,"从车站废墟醒来",:wreck],
       wreck:[1,:wreck,:kid,"询问敲铁管的男孩",:hall],
       hall:[1,:hall,:ame,"把半张票交给艾米",:cain],
-      cain:[1,:hallcourt,:cain,"和凯恩打个招呼",:case],
+      cain:[1,:hallcourt,:cain,"和凯恩进行教学战",:cain_after],
+      cain_after:[1,:hallcourt,:cain,"听凯恩说完",:depot],
       case:[1,:desk,:vic,"决定调查方向"],
       clinic:[1,:clinic,:vic,"寻找发抖的播音员",:fern],
       depot:[1,:depot,:cain,"检查北货场的底带",:fern],
-      fern:[2,:fern,:fern,"与工厂外的三人会合",:breaker],
+      fern:[2,:fern,:julia,"与工厂外的三人会合",:breaker],
       breaker:[2,:breaker,:fern,"打开值班室的门",:factory],
       factory:[2,:factory,:sirius,"截住流星队",:ledger],
       ledger:[2,:factory,:aster,"决定值班簿的去向",:gym],
@@ -43,6 +46,8 @@ module Azure
       home:[7,:return,:kid,"把票还给阿满"],
       after0:[7,:bench,:he,"拜访新候车室"],
       after1:[7,:shelter,:he,"探望夜间候车室"],
+      iron_gate:[7,:tide_gate,:kid,"去旧拱门推开回潮铁门"],
+      last_platform:[7,:return,:zhou,"回到站台，随林舟返乡"],
       bell:[8,:railman,:elder,"老师傅的旧车铃"],
       trade:[8,:market,:clerk,"去广场寻找车铃"],
       bell_done:[8,:railman,:elder,"把车铃交给老师傅"],
@@ -69,8 +74,8 @@ module Azure
       radio:["车站广播"],you:["你"],:-=>[""]
     }.freeze
     COCAST={
-      crash:%i[ame kid],wreck:[:julia],hall:[:vic],case:%i[cain ame],clinic:[:guard],
-      fern:%i[flo julia],factory:%i[aster eclipse fern],ledger:%i[eclipse julia flo],
+      crash:%i[ame kid],wreck:[:julia],hall:[:cain],case:%i[cain ame],clinic:[:guard],
+      fern:%i[flo kid],factory:%i[aster eclipse fern],ledger:%i[eclipse julia flo],
       gym:[:kid],volt:%i[kid flo],gate:[:vic],slum:[:vic],quay:[:cain],
       park:%i[vic flo amaria],school:[:fern],arch:%i[ame julia],shelter:[:elder],
       broadcast:%i[he guard luo],east:%i[meteor guard],west:%i[meteor he],
@@ -78,11 +83,12 @@ module Azure
     }
     # Scripted opponents stay separate from the island's collectible roster.
     FOES={
-      nidorino:['尼多力诺',:normal],solrock:['太阳岩',:rock],lunatone:['月石',:psychic],
+      voltorb:['霹雳电球',:electric],nidorino:['尼多力诺',:normal],solrock:['太阳岩',:rock],lunatone:['月石',:psychic],
       emolga:['电飞鼠',:electric],electrode:['顽皮雷弹',:electric],tangrowth:['巨蔓藤 · PULSE',:grass],
       cradily:['摇篮百合',:grass],magneton:['三合一磁怪',:electric],
       garbodor:['灰尘山',:dark],budew:['含羞苞',:grass],popplio:['球球海狮',:water]
     }.freeze
+    FOE_LEVEL={'nidorino'=>6,'solrock'=>8,'lunatone'=>8,'emolga'=>9,'electrode'=>10}.freeze
     WAVES={
       cain:[[:nidorino,104]],
       factory:[[:solrock,150],[:lunatone,140]],gym:[[:emolga,100],[:electrode,218]],
@@ -91,7 +97,7 @@ module Azure
       years:[[:celebi,500]],flight:[[:latias,445]],
       short:[[:joltik,63],[:joltik,68]]
     }
-    SUPPORT={factory: :budew,east: :emolga,west: :popplio}
+    SUPPORT={factory: :voltorb,east: :emolga,west: :popplio}
     EVIDENCE={
       wreck:"半张铁路家属票",clinic:"播音员的证词",depot:"演习底带",
       ledger:["值班簿原件","值班簿拓片"],volt:"伏特徽章",answer:"沈禾的回音",
@@ -127,9 +133,26 @@ module Azure
       end
       scenes
     end
-    SCRIPT=parse('story.txt').merge(parse('trails.txt')).merge(parse('tides.txt')).freeze
+    NIGHT_TRAIN=JSON.parse(File.read(File.join(__dir__,'night_train.json')))
+    CUTS=NIGHT_TRAIN.fetch('scenes').transform_keys(&:to_sym).freeze
+    CUT_MAPS=NIGHT_TRAIN.fetch('maps').freeze
+    SCRIPT=parse('story.txt').merge(parse('trails.txt')).merge(parse('tides.txt')).merge(
+      CUTS.transform_values do |cut|
+        {lines:cut.fetch('shots').map { |shot| [(shot['who']||'-').to_sym,shot.fetch('text'),nil,nil,nil,shot] },
+         options:cut.fetch('choices',[]).map { |c| c.fetch('text') }}
+      end
+    ).freeze
+    def self.story_flags(record)
+      record.each_with_object({}) do |(key,index),out|
+        choices=CUTS.dig(key.to_sym,'choices')
+        out.merge!(choices.fetch(index).fetch('set')) if choices
+      end
+    end
     def self.lines(key,record)
-      SCRIPT.fetch(key)[:lines].select { |_,_,tag,value| !tag || record[tag]==value }
+      flags=story_flags(record)
+      SCRIPT.fetch(key)[:lines].select do |_,_,tag,value,_,shot|
+        (!tag || record[tag]==value) && (!shot || (shot['if']||{}).all? { |k,v| flags[k]==v })
+      end
     end
   end
 end

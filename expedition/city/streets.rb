@@ -149,11 +149,23 @@ module Azure
     def streets
       return story_field if @scene.reel?
       z=@g.zone
+      shelter_strips if z==11
+      @g.city_parcels.each do |key|
+        xy=@g.parcel_location(key)
+        next unless xy
+        x,y=xy;next unless visible?(sx(x),sy(y),40)
+        pixel_ball(sx(x),sy(y)-11,20,depth(y)+3)
+        cut_bubble(sx(x),sy(y)-56,'?',NIGHT_INK) if @g.hero.at(x,y)<2.3
+      end
       city_population
       tide_scene if @g.abroad?
       draw_people
       if @g.ally
-        creature(@g.ally)
+        if @g.ally.id=='voltorb'
+          voltorb_sprite(sx(@g.ally.x),sy(@g.ally.y),map_metre*0.72,depth(@g.ally.y))
+        else
+          creature(@g.ally)
+        end
         mark(:gem,sx(@g.ally.x),sy(@g.ally.y)-89*@g.zoom,15,15,AQUA,44990)
       end
       warning(@g.surge) if @g.surge

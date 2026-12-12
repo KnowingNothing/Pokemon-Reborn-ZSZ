@@ -1,3 +1,5 @@
+require_relative 'night_stage'
+require_relative 'bag_ui'
 module Azure
   class Canvas
     NIGHT=0x101e2e
@@ -29,6 +31,7 @@ module Azure
 
     def city_origin(id)
       return '联盟大厅' if SPECIES.keys.first(4).include?(id)
+      return '苔水工厂检修道' if id=='magnemite'
       if CITY_SPECIES.key?(id)
         k=City::LOOT.key(id)
         return City::DISTRICTS[City.outer(@g.world.zone(*@g.location(k)))]
@@ -64,10 +67,13 @@ module Azure
     end
 
     def portrait(who)
-      if illustrated_person?(who)
-        photo_person(who)
-      elsif who==:aspect || @collection['mon'].key?(who.to_s) || who==:copy
-        mon_art(who==:aspect ? 'arceus' : who,219,681,229,MENU+6)
+      faces={you:(AVATARS[@g.avatar].start_with?('girl') ? 1 : 0),zhou:2,kid:3,he:4,ame:5,julia:6,cain:7}
+      faces[:lin]=faces[:you]
+      if (i=faces[who])
+        put(file(CITY_ART+'travelers'),216,684,231,231,MENU+6,[(i%4)*400,(i/4)*400,400,400])
+      elsif illustrated_person?(who) || who==:aspect || who==:copy || @collection['mon'].key?(who.to_s)
+        id=who==:aspect ? 'arceus' : who==:copy ? 'meowth' : art_person(who)
+        fitted(art_file('portraits/'+id),216,684,282,231,MENU+6)
       else
         mark(:compass,219,688,135,135,GOLD,MENU+6,184)
         mark(:ring,219,688,172,172,WINDOWS[5],MENU+5,66)
@@ -77,57 +83,74 @@ module Azure
       text.scan(/.{1,#{n}}[，。！？、」”……]?/)
     end
     def dialogue
-      s=@scene
-      key=s.script_id
-      cinematic(key)
-      who,text,_,_,cue=s.lines[s.page]
-      clue(cue) unless s.choice_open
-      name=City::Stories.who(who)
-      if s.choice_open
-        box(0,70,W,H-70,0x071725,MENU,123)
-        y=529-s.opts.length*79
-        s.opts.each_with_index do |v,i|
-          choice([:vote,i],809,y+i*79,546,68,v,i==s.index)
-        end
-      end
-      panel(58,550,1324,265,NIGHT,0x8ca5a8,MENU+2,251,18)
-      # A ticket stub with a distinct portrait on its left edge.
-      panel(69,561,301,243,GLASS,GLASS,MENU+3,255,13)
-      mark(:glow,219,685,298,246,0x43ac9d,MENU+4,88)
-      portrait(who)
-      speaker=name.empty? ? (City::TIDE_BEATS.key?(key) ? '旅 途' : '行 车 记 录') : name
-      mark(:gem,414,595,15,15,GOLD,MENU+5)
-      label(434,594,speaker,26,GOLD,:left,MENU+7,true)
-      label(1343,594,format('%02d  /  %02d',s.page+1,s.lines.length),19,MUTE,:right,MENU+7)
-      box(414,621,929,1,EDGE,MENU+5)
-      n=[255,145+(@clock-s.changed_at)*1200].min
-      rows(text,34).each_with_index do |str,k|
-        label(414,659+k*40,str,26,WHITE,:left,MENU+7,false,false,n)
-      end
-      button(:advance,89,554,1260,258) unless s.choice_open
-      if s.choice_open
-        button(:previous,411,757,145,44)
-        label(414,779,"←  返回",18,MUTE,:left,MENU+6)
-        label(1333,779,"↑ ↓  选择     ·     回车或 F 确认",19,GOLD,:right,MENU+6,true)
+      s=@scene; key=s.script_id; who,words,_,_,cue,shot=s.lines[s.page]
+      cut=City::CUTS[key] unless s.reel?
+      if cut && shot
+        night_stage(cut,shot)
       else
-        if s.page>0
-          button(:previous,404,757,139,46)
-          label(414,779,"←  上一句",18,MUTE,:left,MENU+6)
+        cinematic(key)
+        clue(cue) unless s.choice_open
+      end
+      if shot && shot['kind'] && !s.choice_open
+        kind=shot['kind']
+        return if kind=='title'
+        if %w[instruction knob insert release].include?(kind)
+          copy={'knob'=>'F　顺时针拧开右盘音量','release'=>'走到歪斜信号灯旁，按 F 与阿满交谈。',
+                'instruction'=>'右键或 R 指派伙伴守青板。站上金板，保持一秒。',
+                'insert'=>'铁路家属　·　沈禾'}.fetch(kind)
+          panel(279,673,882,83,PAPER,NIGHT_INK,MENU,255,9)
+          label(W/2,715,copy,25,NIGHT_INK,:center,MENU+3,true)
+          button(kind=='knob' ? :knob : :advance,279,673,882,83)
+        elsif !%w[black silence derail].include?(shot['cue'])
+          desc=words.gsub(/【sfx_.*?】/,'').gsub(/【([!?♥💢])】/,'').gsub(/【([^】]+)】/,'\\1')
+          desc=desc.sub(/\A屏幕右侧弹出手机聊天框/,'收到消息　').sub(/\A镜头从/,'从')
+          panel(85,685,1270,78,0x1b2936,0x78878e,MENU,227,7)
+          rows(desc,53).each_with_index { |line,i| label(W/2,desc.size>53 ? 707+i*26 : 724,line,22,PAPER,:center,MENU+3) }
         end
-        action="继续"
-        if s.page+1==s.lines.length
-          action=s.replay ? "返回" : (s.opts.empty? ? "继续" : "作出选择")
-          if s.replay && !s.opts.empty?
-            txt=s.opts[@g.record[key.to_s]]
-            label(588,777,"当时选择了「#{txt}」",18,AQUA,:left,MENU+6)
+        return
+      end
+      panel(52,548,1336,272,NIGHT_INK,NIGHT_INK,MENU+1,255,12)
+      panel(58,554,1324,260,PAPER,0xb7a889,MENU+2,255,10)
+      panel(70,566,292,235,0xd3d2be,0x5f6267,MENU+3,255,7)
+      portrait(who)
+      name=City::Stories.who(who)
+      name='林渡' if who==:you
+      name='行车记事' if name.empty?
+      label(401,592,name,28,0x315660,:left,MENU+7,true)
+      label(1331,593,format('%02d / %02d',s.page+1,s.lines.size),17,0x716b68,:right,MENU+7)
+      box(401,613,925,2,0xc7bca8,MENU+6)
+      if shot && (shot['direction']=='文字' || shot['direction']=='归航')
+        label(532,593,shot['direction'],17,0x6e6863,:left,MENU+7)
+      end
+      female=AVATARS[@g.avatar].start_with?('girl')
+      shown=words.gsub('大哥哥/大姐姐',female ? '大姐姐' : '大哥哥').gsub('哥/姐',female ? '姐' : '哥')
+      rows(shown,35).each_with_index { |line,i| label(401,652+i*39,line,25,NIGHT_INK,:left,MENU+7) }
+      if s.choice_open
+        if cut && cut['choice_ui']=='adoption'
+          %w[bulbasaur cyndaquil mudkip pikachu].each_with_index do |id,i|
+            x=90+i*323; active=i==s.index
+            panel(x,316,300,180,active ? 0xfff2cb : PAPER,active ? SEAL : NIGHT_INK,MENU+11,254,8)
+            icon(id,x+150,374,84,MENU+13)
+            label(x+150,456,s.opts[i],20,NIGHT_INK,:center,MENU+14,true)
+            button([:vote,i],x,316,300,180)
+          end
+        else
+          s.opts.each_with_index do |opt,i|
+            y=523-(s.opts.size-i)*63
+            panel(599,y,765,56,i==s.index ? 0xffe3aa : PAPER,i==s.index ? SEAL : NIGHT_INK,MENU+12,255,6)
+            label(625,y+28,opt,22,NIGHT_INK,:left,MENU+14,i==s.index)
+            button([:vote,i],599,y,765,56)
           end
         end
-        label(1299,779,"回车 / F   #{action}",19,WHITE,:right,MENU+6,true)
-        mark(:arrow,1329+3*Math.sin(@clock*4.2),778,26,24,GOLD,MENU+6)
+        label(1321,780,'选择后按 F 或回车',17,SEAL,:right,MENU+8,true)
+      else
+        button(:advance,60,553,1320,259)
+        label(1293,779,'F　继续',17,0x645b59,:right,MENU+8)
+        mark(:arrow,1321,779+3*Math.sin(@clock*5),18,18,SEAL,MENU+9,255,-90)
       end
-      if key==:crash && s.impact_at
-        t=@clock-s.impact_at
-        box(0,0,W,H,0xffebbe,MENU+14,185*(1-t/0.82)) if t<0.82
+      if s.page>0 || s.choice_open
+        button(:previous,391,756,130,43)
+        label(403,778,'←　上一句',17,0x6b6665,:left,MENU+8)
       end
     end
 
@@ -165,6 +188,19 @@ module Azure
       end
       label(170,742,'Tab  可回看对话和选择',18,GOLD,:left,z+2)
     end
+    def ecology_book
+      panel(128,77,1184,709,PAPER,NIGHT_INK,MENU,255,10)
+      label(169,130,'沿途的五个约定',34,NIGHT_INK,:left,MENU+5,true)
+      City::Satchel::ECOLOGY.each_with_index do |(code,name,steps),i|
+        y=201+i*89; key=@g.ecology_goal(i)
+        panel(166,y,1106,71,i==@scene.index ? 0xead5a9 : 0xeee4cd,NIGHT_INK,MENU+2,255,5)
+        label(189,y+35,code,18,0x5c645c,:left,MENU+4)
+        label(268,y+35,name,24,NIGHT_INK,:left,MENU+4,true)
+        label(1235,y+35,key ? City::BEATS[key][3] : '已完成',20,0x465c5c,:right,MENU+4)
+        button([:eco,i],166,y,1106,71)
+      end
+      label(172,724,'F　标在地图上　　 E / Esc　回到案件簿',19,NIGHT_INK,:left,MENU+5)
+    end
     def journal
       z=MENU
       idx=@scene.index
@@ -177,9 +213,11 @@ module Azure
         label(x+91,179,txt,22,sel ? GOLD : MUTE,:center,z+6,true)
         box(x,205,185,3,sel ? GOLD : EDGE,z+4)
       end
+      button(:ecology,755,154,230,52)
+      label(848,179,'E　生态手记',20,GOLD,:center,z+6,true)
       button(:witnesses,555,154,195,52)
       label(651,179,'C   旅人证词',21,AQUA,:center,z+6,true)
-      label(1280,180,'← →  切换     ↑ ↓  选择     回车  确认',18,MUTE,:right,z+5)
+      label(1280,180,'↑ ↓　选择　　回车　确认',18,MUTE,:right,z+5)
       if history
         h=@scene.history
         page=idx/8

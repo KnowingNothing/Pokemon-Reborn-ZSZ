@@ -43,7 +43,10 @@ class CityTest < Minitest::Test
         other=@g.near.find { |w| w.aggro && !w.down }
         tick(post:[other.x,other.y]) if other && other.distance(@g.hero)<5.2
       end
-      tick(0=>true,1=>true,2=>true,heal:[@g.hero.hp,@g.pet.hp].min<=71)
+      keys={0=>true,1=>true,2=>true,heal:[@g.hero.hp,@g.pet.hp].min<=71}
+      reserve=@g.bag.reject { |id,_| id==@g.pet.id }.max_by(&:last)
+      keys[:slot]=reserve[0] if reserve && @g.pet.hp<@g.pet.max*0.55 && reserve[1]>@g.pet.hp+20
+      tick(keys)
       peak=[peak,@g.zoom].max
       break if key ? !@g.battle_key : !@g.battle?
     end
@@ -64,7 +67,7 @@ class CityTest < Minitest::Test
       assert scene[:lines].all? { |who,text| CAST[who] && text.size.between?(1,98) },k.to_s
       scene[:lines].each do |_,_,tag,option|
         next unless tag
-        assert_includes 0...[1,SCRIPT.fetch(tag.to_sym)[:options].size].max,option
+        assert_includes 0...[tag=='cain' ? 2 : 1,SCRIPT.fetch(tag.to_sym)[:options].size].max,option
       end
     end
     LOC.each_index do |origin|
@@ -88,10 +91,11 @@ class CityTest < Minitest::Test
     end
   end
 
-  def walk_route(dest)
+  def walk_route(dest,interaction=nil)
     # Follow the on-screen trail. Encounters and pedestrians can change
     # which side is free between two consecutive dots.
     12.times do
+      return if interaction && @g.station==interaction && @g.hero.at(*dest)<2.2
       path=@g.guide_route(dest,600)
       refute_empty path,"No route to #{@g.current}"
       endpoint=path.last
@@ -158,7 +162,7 @@ class CityTest < Minitest::Test
   end
   def play(route,walk)
     assert_equal %w[pikachu],@g.required_ids
-    opts={train:route,hall:route==0 ? 0 : 2,cain:route,case:route,ledger:route,uplink:route,broadcast:route}
+    opts={night_message:route,train:route,hall:route==0 ? 0 : 2,case:route,ledger:route,uplink:route,broadcast:route}
     refute @w.open?(*Grid::ROOTS[1])
     110.times do
       if @g.battle_key
@@ -193,15 +197,18 @@ class CityTest < Minitest::Test
     assert_equal 2,@g.badge_count
     assert_equal route==1,@g.done?(:retry)
     assert @g.morning? && @g.barrier(0,8).nil?
-    assert_includes @g.evidence,route==0 ? '播音员的证词' : '演习底带'
+    assert_includes @g.evidence,'演习底带'
     assert_includes @g.evidence,route==0 ? '值班簿原件' : '值班簿拓片'
     visit(@g.step,walk)
     assert_equal(route==0 ? :after0 : :after1,@g.event)
     @g.complete
     assert @g.travel(0)
-    visit(:bridge,walk)
+    assert_equal :iron_gate,@g.current
+    @g.move_party(*@g.location(:bridge))
+    @g.interact
+    assert_equal :bridge,@g.event
     @g.complete
-    assert @g.free?
+    refute @g.free?
     @g.pin=6
     refute @g.free?
   end
@@ -210,7 +217,7 @@ class CityTest < Minitest::Test
     play(0,true)
   end
   def test_west_route_wrong_signal_and_side_cases
-    3.times { @g.complete(0) }
+    @g.complete(0) while @g.event
     %i[bell trade bell_done light short].each do |id|
       @g.track(%i[light short].include?(id) ? 2 : 1)
       visit(id,true)
@@ -229,26 +236,21 @@ class CityTest < Minitest::Test
   end
 
   def test_restart_loss_and_retreat
-    3.times { @g.complete }
-    %i[wreck hall cain].each { |id| visit(id);@g.complete }
+    @g.complete while @g.event
+    %i[wreck hall].each { |id| visit(id); @g.complete }
+    assert_equal :cain,@g.event
+    @g.complete
     assert_equal :cain,@g.battle_key
     reload_game
     assert_nil @g.battle_key
-    assert_equal '重新挑战',@g.instruction(@g.station)
-    tick(use:true)
+    visit(:cain)
     @g.hero.hp=0
     tick
-    assert_equal 0,@g.zone
     assert_equal @g.hero.max,@g.hero.hp
-    assert_equal :cain,@g.step
-    visit(:cain)
-    @g.move_party(*POINT[:blanket])
-    tick
-    assert_nil @g.battle_key
-    assert_equal :cain,@g.step
-    visit(:cain)
-    fight
-    assert_equal :case,@g.event
+    assert_equal :cain_after,@g.event
+    assert_equal 1,@g.record['cain']
+    @g.complete
+    assert_equal :depot,@g.step
   end
   def test_saves_do_not_replace_island_or_unknown_chapters
     Dir.mktmpdir do |folder|
@@ -267,7 +269,7 @@ class CityTest < Minitest::Test
     end
   end
   def test_legacy_progress_and_map
-    3.times { @g.complete(0) }
+    @g.complete(0) while @g.event
     @g.begin_event(:bell);@g.complete
     old=JSON.parse(JSON.generate(@g.snapshot))
     old.delete('chart')
@@ -294,12 +296,12 @@ class CityTest < Minitest::Test
     12.times do
       break unless @g.portal?
       dest=@g.next_exit
-      walk_route(@g.waypoint)
+      walk_route(@g.waypoint,dest)
       assert_equal dest,@g.station
       tick(use:true)
       assert_equal dest,@g.zone
     end
-    walk_route(POINT[id])
+    walk_route(POINT[id],@g.landmark_id(id))
     assert_equal @g.landmark_id(id),@g.station,id.to_s
     tick(use:true)
     assert @g.event
@@ -317,7 +319,11 @@ class CityTest < Minitest::Test
     assert_nil @g.barrier(0,4)
     assert @g.bag.key?('lapras')
     refute_nil @g.barrier(9,15)
-    {prism:'mudkip',coil:'pikachu',root:'bulbasaur',ice:'cyndaquil'}.each do |key,id|
+    # Water from the song encounter and a wild fire partner open the same
+    # fixtures for a trainer who adopted only Bulbasaur at the hall.
+    fire=@g.wild.find { |w| w.type==:fire && !w.trial }
+    @g.move_party(*fire.home); @g.damage(fire,fire.hp); assert @g.capture
+    {prism:'lapras',coil:'pikachu',root:'bulbasaur',ice:fire.id}.each do |key,id|
       explore(key)
       50.times { tick }
       @g.swap(id)
@@ -342,12 +348,14 @@ class CityTest < Minitest::Test
     reload_game
     assert old_sites.all? { |k| @g.inspected?(k) && @g.seen?(@w.zone(*POINT[k]),POINT[k]) }
     assert_equal 17,@g.beacons.size
+    magnet=@g.wild.find { |a| a.id=='magnemite' }
+    @g.move_party(*magnet.home);@g.damage(magnet,magnet.hp);assert @g.capture
     assert_empty Azure::CITY_SPECIES.keys-@g.bag.keys
     assert @g.done?(:home)
     assert_equal 2,@g.badge_count
   end
   def test_click_npc_and_cross_gate
-    3.times { @g.complete }
+    @g.complete while @g.event
     @g.approach(:wreck,POINT[:wreck])
     145.times { tick }
     assert_equal :wreck,@g.event
@@ -359,7 +367,7 @@ class CityTest < Minitest::Test
     assert_nil @g.walking
   end
   def test_mouse_and_keyboard_keep_a_moving_partner_in_step
-    3.times { @g.complete }
+    @g.complete while @g.event
     @g.land(16)
     [:mouse,:keyboard].each do |controls|
       @g.move_party(*Azure::City.position(16,430,280))
@@ -373,7 +381,7 @@ class CityTest < Minitest::Test
   end
 
   def test_mouse_routes_to_all_exits
-    3.times { @g.complete }
+    @g.complete while @g.event
     # Keep a quiet map to isolate navigation from combat interruption.
     @g.wild.clear
     GATES.each_with_index do |exits,z|
@@ -399,7 +407,7 @@ class CityTest
   def test_atlas_projection_and_visibility
     assert_equal [32,10],LAYERS.values.map(&:length)
     refute @g.sail(:homeport)
-    3.times { @g.complete }
+    @g.complete while @g.event
     home=PORTS[:homeport]
     assert_equal :open,@g.visibility(home)
     assert_in_delta 4845,home.km(PORTS[:reborn]),5
@@ -431,7 +439,7 @@ class CityTest
 
   def interlude(answer)
     # A pre-world saved case with the bell errand active.
-    3.times { @g.complete }
+    @g.complete while @g.event
     @g.begin_event(:bell);@g.complete
     @g.land(6)
     prev=JSON.parse(JSON.generate(@g.snapshot))
@@ -500,3 +508,5 @@ require_relative 'kanto_test'
 
 require_relative 'homes_test'
 require_relative 'contacts_test'
+
+require_relative 'night_train_test'

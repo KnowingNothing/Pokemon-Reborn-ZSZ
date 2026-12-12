@@ -2,8 +2,12 @@ module Azure
   class Canvas
     def hud
       if @g.city?
-        city_tracker
-        @g.battle? ? commands : city_bar
+        if @g.battle?
+          city_tracker
+          commands
+        else
+          exploration_hud
+        end
       else
         companion
         minimap
@@ -16,13 +20,14 @@ module Azure
         panel((W-width)/2,y,width,52,INK,EDGE)
         label(W/2,y+26,text,20,WHITE,:center)
       end
+      return if @g.city? && !@g.battle? && !@g.station && !@g.nearest_home
       if (home=@g.nearest_home)
-        pill(25,H-201,285,'O','进入'+home.title,[:home_door,home.id],GOLD)
+        pill(25,H-201,285,'F','进入'+home.title,[:home_door,home.id],GOLD)
       end
       prompt=@g.station unless @g.battle?
       if prompt
         box_prompt(:use,"F",@g.instruction(prompt))
-      elsif @g.capture_target && @g.balls>0
+      elsif @g.capture_target && (@g.campaign? ? @g.count_item(@g.quick_item(1)) : @g.balls)>0
         box_prompt(:throw,"E","收服#{@g.capture_target.name}")
       elsif !@g.battle? && !@g.greeting && @g.hero.distance(@g.pet)<[3.0,companion_spacing(@g).to_f+0.45].max
         box_prompt(:greet,"Y","招呼#{@g.pet.name}")
@@ -130,10 +135,19 @@ module Azure
       pill(24,H-157,134,'空格',dash>0 ? format("%.1f 秒",dash) : "闪避",:dodge,dash>0 ? MUTE : (@g.scarf? ? GOLD : WHITE))
       pill(166,H-157,138,"ESC",'操作指南',:pause)
       [["item217","伤药",:heal,@g.potions],["item267","精灵球",:throw,@g.balls]].each_with_index do |(id,name,action,n),idx|
+        if @g.campaign?
+          bound=@g.quick_item(idx)
+          name=City::Satchel::ITEMS.fetch(bound)[1]
+          n=@g.count_item(bound)
+        end
         x=24+idx*144; y=H-111
         hot=button(action,x,y,136,86)
         panel(x,y,136,86,INK,hot ? GOLD : EDGE)
-        icon(id,x+33,y+43,54,UI+4)
+        if @g.campaign? && idx==1
+          pixel_ball(x+33,y+43,41,UI+4,{'ball'=>0xd85049,'great'=>0x4579b6,'ultra'=>0xb59742,'dusk'=>0x49856c}.fetch(bound))
+        else
+          icon(id,x+33,y+43,54,UI+4)
+        end
         label(x+65,y+24,name,16,MUTE)
         label(x+65,y+58,n,22,WHITE,:left,UI+6,true)
         tag(x+113,y+58,idx==0 ? "Q" : "E",UI+6,MUTE,26)
@@ -141,7 +155,7 @@ module Azure
       end
       pill(W-424,H-170,142,"TAB","换伙伴",:swap)
       pill(W-275,H-170,139,"T",@g.auto ? "自动出招" : "手动出招",:auto,@g.auto ? AQUA : WHITE)
-      pill(W-129,H-170,105,"R","召回",:recall)
+      pill(W-129,H-170,105,@g.campaign? ? "↩" : "R","召回",:recall)
       if @g.attuned
         bond=@g.attuned=='greninja_ash'
         text=@g.pet.form ? @g.pet.name : bond ? '牵绊待命' : '超级进化'
@@ -164,7 +178,7 @@ module Azure
         mark(:ring,x+44,y+33,51,51,col,UI+3,195) if slot==2 && cd==0
         if cd>0
           label(x+43,y+32,format('%.1f',cd),22,WHITE,:center,UI+6,true)
-          bar(x+12,y+90,104,3,1-cd/CD[slot],col)
+          bar(x+12,y+90,104,3,1-cd/@g.move_cd(@g.pet.id,slot),col)
         end
         tag(x+99,y+28,["J","K","L"][slot],UI+5,line,28)
         label(x+64,y+72,@g.move_for(@g.pet,slot)[1],19,WHITE,:center,UI+8,true)

@@ -124,6 +124,10 @@ if RebornTask::JOB.fetch('task') == 'compile'
   RebornTask.finish(groups:tasks)
 elsif RebornTask::JOB.fetch('task').start_with?('close-')
   module RebornTask::Close
+    def elapsed
+      return 2.9 if RebornTask::JOB['task']=='close-dialogue' && @count==6
+      super
+    end
     def poll
       super
       @click=nil
@@ -173,6 +177,14 @@ elsif RebornTask::JOB.fetch('task') == 'kanto'
 elsif RebornTask::JOB.fetch('task') == 'world'
   load File.join(RebornTask::STAGING, 'world_probe.rb')
   Azure::Scene.prepend(RebornTask::GlobeDriver)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
+elsif RebornTask::JOB.fetch('task') == 'return'
+  load File.join(RebornTask::STAGING,'return_probe.rb')
+  Azure::Scene.prepend(RebornTask::ReturnDriver)
+  PokemonOptions.prepend(RebornTask::QuietProfile)
+elsif RebornTask::JOB.fetch('task') == 'night'
+  load File.join(RebornTask::STAGING,'night_probe.rb')
+  Azure::Scene.prepend(RebornTask::NightDriver)
   PokemonOptions.prepend(RebornTask::QuietProfile)
 elsif RebornTask::JOB.fetch('task') == 'city'
   load File.join(RebornTask::STAGING, 'city_probe.rb')

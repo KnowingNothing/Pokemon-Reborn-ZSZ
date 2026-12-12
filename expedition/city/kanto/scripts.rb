@@ -87,6 +87,7 @@ module Azure
         out
       end
       TABS=%w[people seasons inquiries].each_with_index.map { |f,i| parse(f,i) }
+      TABS[2].concat(parse('return_line',2))
       ALL=TABS.flatten.map { |s| [s.key,s] }.to_h
       def self.match?(gate,context)
         return true unless gate
@@ -100,6 +101,7 @@ module Azure
       def self.need_label(token)
         token.split('/').map do |k|
           next '剧场 24 篇' if k=='films'
+          next '零号站台 · 送还车票' if k=='home'
           next '泉州 · 回家吃面' if k=='supper'
           s=ALL.fetch(k)
           s.year || (s.tab==0 ? who(s.cues.first.role) : s.title)

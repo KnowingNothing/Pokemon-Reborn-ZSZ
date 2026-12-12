@@ -16,7 +16,7 @@ module RebornTask::CityDriver
     STDOUT.flush
     exit! 1
   end
-  def elapsed; 1.0/30; end
+  def elapsed; mode==:dialogue && current_shot ? 0.10 : 1.0/30; end
   def tap(key)
     super if @frames<100
     @press==key
@@ -33,11 +33,15 @@ module RebornTask::CityDriver
     super
     @mouse=[-1,-1]; @click=@press=nil; @down=[]
     @frames+=1
-    raise "Stalled #{@phase.inspect}" if @frames>4200
-    phase=[mode,game.current,game.battle_key,game.battle?,game.event,choice_open,city_slot]
+    raise "Stalled #{@phase.inspect}" if @frames>9600
+    phase=[mode,game.current,game.battle_key,game.battle?,game.event,choice_open,city_slot,(mode==:dialogue ? page : nil)]
     @t=phase==@phase ? @t+1 : 0
     @phase=phase
-    raise "Stalled #{phase.inspect}" if @t>200
+    if @last_location!=[city_slot,game.current]
+      @last_location=[city_slot,game.current]
+      STDERR.puts "City #{@frames} #{city_slot} #{game.current}"
+    end
+    raise "Stalled #{phase.inspect}" if @t>400
     if @actions && !@actions.empty?
       expect,key,shot=@actions.shift
       raise "Expected #{expect} got #{mode}" unless mode==expect
@@ -59,6 +63,7 @@ module RebornTask::CityDriver
       next_page
     when :play
       next_goal
+    when :evolution then @press=:ESCAPE
     when :conch
       photo('conch') if @t==2
       @press=[:J,:L,:K,:J][@t]
@@ -70,18 +75,22 @@ module RebornTask::CityDriver
     if choice_open
       return if clock-changed_at<0.25
       photo("choice-#{script_id}") if [:case,:broadcast,:hall].include?(script_id)
-      selected={train:1-@run,hall:2,cain:@run,case:@run,ledger:@run,uplink:@run,broadcast:@run}
+      selected={night_message:@run,train:1-@run,hall:2,case:@run,ledger:@run,uplink:@run,broadcast:@run}
       @click=[:vote,selected.fetch(script_id,0)]
     else
-      snap={train:1,crash:2,wreck:0,gym:0,quay:6,factory:0,ledger:2,park:0,account:0,home:2}
+      snap={night_message:3,train:1,crash:2,wreck:0,gym:0,quay:6,factory:0,ledger:2,park:0,account:0,home:2}
       if @run==0 && snap[script_id]==page
-        return if clock-changed_at<0.15 || (script_id==:crash && clock-impact_at<0.96)
+        return if clock-changed_at<0.15 || (script_id==:crash && impact_at && clock-impact_at<0.96)
         photo("dialog-#{script_id}")
       end
       cue=lines[page][4]
       if cue && !@pictures[cue]
         return if clock-changed_at<(cue==:answer ? 1.88 : 0.25)
         photo(cue)
+      end
+      sc=current_shot
+      if sc && %w[knob ticket_back act_title track_ear].include?(sc['cue']) && clock-changed_at>0.12
+        photo(sc['cue'])
       end
       @press=:F
     end
@@ -98,7 +107,10 @@ module RebornTask::CityDriver
       end
       9.times do
         break unless game.battle_key || game.battle?
-        game.tick(1.0/30,0=>true,1=>true,2=>true,heal:[game.hero.hp,game.pet.hp].min<=70)
+        keys={0=>true,1=>true,2=>true,heal:[game.hero.hp,game.pet.hp].min<=70}
+        reserve=game.bag.reject { |id,_| id==game.pet.id }.max_by(&:last)
+        keys[:slot]=reserve[0] if reserve && game.pet.hp<game.pet.max*0.55 && reserve[1]>game.pet.hp+20
+        game.tick(1.0/30,keys)
       end
     elsif id==:wreck
       photo('station') if @t==3
@@ -154,7 +166,7 @@ module RebornTask::CityDriver
               :fox,:boxer,:ice_on,:wings,:coil_on,:root_on,:prism_on,:ages]
     id=sequence.find { |k| !game.done?(k) }
     unless id
-      raise 'Missing local partners' unless (Azure::CITY_SPECIES.keys-game.bag.keys).empty?
+      raise 'Missing local partners' unless ((Azure::CITY_SPECIES.keys-['magnemite'])-game.bag.keys).empty?
       return finish_route
     end
     k=Azure::City::FINDINGS.fetch(id,id)

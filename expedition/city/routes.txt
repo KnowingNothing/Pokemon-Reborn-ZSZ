@@ -33,6 +33,7 @@ point wreck 430,210
 point return 413,204
 point ticket 360,178
 point arch 82,278
+point tide_gate 120,240
 point railman 313,214
 point spool 223,441
 point post 568,441
@@ -497,6 +498,8 @@ point switch 75,210
 point breaker 135,210
 point factory 352,183
 point reel 629,104
+wild joltik 601,350
+wild magnemite 540,274
 exit 2 349,453
 draw reactor 640,48
 draw wheel 290,56 430,56

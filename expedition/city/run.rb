@@ -116,19 +116,30 @@ module Azure
       attr_accessor :page
       def initialize(world,power={},state=nil)
         @record={}
-        @step=@event=:train
+        @step=@event=:night_message
         @task=@page=0
         @charge=0.0
         if state
           c=state.fetch('story')
-          @record=c.fetch('record')
+          @record=c.fetch('record').dup
+          legacy=!c.key?('script_version')
+          raise '城市存档中的章节无效' unless @record.is_a?(Hash)
+          if legacy && @record.key?('hall')
+            previous=@record['hall']
+            raise '城市存档中的领养选择无效' unless previous.is_a?(Integer) && previous.between?(0,3)
+            @record['hall']=[3,0,1,2][previous]
+          end
           @step=c.fetch('step').to_sym
           @event=c['event'] && c['event'].to_sym
           @page=c.fetch('page',0)
+          if legacy && @event && CUTS.key?(@event)
+            @page=0
+            @event=@step=:night_message if @event==:train && @record.empty?
+          end
           @task=c.fetch('task',0)
           valid=@record.is_a?(Hash) && @record.all? do |k,v|
             node=SCRIPT[k.to_sym]
-            node && v.is_a?(Integer) && v.between?(0,[0,node[:options].length-1].max)
+            node && v.is_a?(Integer) && v.between?(0,[k=='cain' ? 1 : 0,node[:options].length-1].max)
           end
           raise '城市存档中的章节无效' unless valid && BEATS.key?(@step) && (!@event || SCRIPT.key?(@event)) &&
             @page.is_a?(Integer) && @page>=0 && [0,1,2].include?(@task)
@@ -146,6 +157,7 @@ module Azure
         survey
         say("旧档已接续，当前位置为#{STOPS[zone]}。按 M 查看新地图。",4.8) if @migrated
         @pin=nil unless state
+        train('pikachu')['xp']=120 unless state
         if state && state['story']['battle']
           supply
           say('未完成的交战可以重新挑战。体力和道具已补给。')
@@ -154,10 +166,12 @@ module Azure
       end
       def snapshot
         super.merge(stories:album,chart:{v:1,paths:paths.transform_values(&:dup),guided:guided,marker:marker,mooring:@mooring},
-                    story:{step:step.to_s,event:event && event.to_s,page:page,
+                    story:{script_version:2,flags:City.story_flags(record),step:step.to_s,event:event && event.to_s,page:page,
                            task:task,record:record.dup,battle:!!battle_key})
       end
-      def required_ids; done?(:hall) ? super : ["pikachu"]; end
+      def required_ids
+        ['pikachu',City.story_flags(record)['adoption']].compact.uniq
+      end
       def city?; true; end
       def roster; SPECIES; end
       def region; DISTRICTS[zone]; end
@@ -180,7 +194,20 @@ module Azure
         return unless i==0 || side(i)
         clear_marker; @task=i; @saving=true
       end
+      def receive_journey_party(trip)
+        hero.hp=[trip.hero.hp,1].max
+        @bag=trip.bag.merge(trip.pet.id=>[trip.pet.hp,1].max)
+        @xp,@potions,@balls=trip.xp,trip.potions,trip.balls
+        pet.id=trip.pet.id;pet.max=max_hp(pet.id);pet.hp=@bag.fetch(pet.id)
+        @saving=true
+      end
+      def next_journey
+        return unless done?(:home) && done?(step)
+        return :iron_gate unless endings.key?('return_rift')
+        :last_platform unless endings.key?('return_train')
+      end
       def story_goal
+        return next_journey if next_journey
         if done?(:home) && done?(step) && !done?(:bridge)
           :bridge
         else
@@ -188,15 +215,19 @@ module Azure
         end
       end
       def current; battle_key || (abroad? && tide_visit) || side(task) || story_goal; end
-      def free?; !abroad? && task==0 && !pin && done?(:home) && done?(step) && done?(:bridge) && !battle_key; end
-      def chapter; abroad? ? tide_header : CHAPTERS[BEATS[step][0]]; end
+      def free?; !next_journey && !abroad? && task==0 && !pin && done?(:home) && done?(step) && done?(:bridge) && !battle_key; end
+      def chapter
+        return tide_header if abroad?
+        return '第一幕 · 零号夜车' if CUTS.key?(step)
+        BEATS[step][0].between?(3,7) ? '第二幕 · 根下的十三人' : CHAPTERS[BEATS[step][0]]
+      end
       def objective; BEATS[current][3]; end
       def evidence
         EVIDENCE.map { |k,v| (v.is_a?(Array) ? v[record[k.to_s]] : v) if done?(k) }.compact
       end
       def targets
         return [tide_visit] if abroad?
-        list=[step,side(1),side(2),:doctor,done?(:uplink) ? :flowers1 : :flowers0]
+        list=[next_journey,step,side(1),side(2),:doctor,done?(:uplink) ? :flowers1 : :flowers0]
         list<< (done?(:home) ? (record['broadcast']==0 ? :report0 : :report1) : :porter)
         list<<:bridge if done?(:home)
         list<<:local unless side(2)==:short
@@ -249,14 +280,21 @@ module Azure
         next_id=BEATS[id][4]
         auto=false
         case id
-        when :train,:brake,:shelter then auto=true
-        when :crash then say('收到一封来自泉州的家书。M 打开世界，B 回到重生市地图。',5.5)
+        when :night_message,:train,:brake,:shelter then auto=true
+        when :crash then say('歪斜信号灯旁传来了敲击声。',3)
+        when :iron_gate,:last_platform
+          album['itinerary']=id==:iron_gate ? 'return_rift' : 'return_train'
         when :case then next_id=pick==0 ? :clinic : :depot
         when :clinic then @potions+=3
-        when :depot then @balls+=3
+        when :depot then @balls+=3 if fresh
         when :hall
           required_ids.each { |id| @bag[id]=max_hp(id) unless Evolution.starter_present?(id,@bag,training['evolved']) }
-          @swap_at=0; swap(SPECIES.keys[pick]); supply
+          id=City.story_flags(record).fetch('adoption')
+          train(id)['xp']=[train(id).fetch('xp',0),120].max
+          @swap_at=0; swap(id); supply
+          auto=true
+        when :volt
+          pack['stock']['thunder']=count_item('thunder')+1 if fresh
         when :breaker,:relay
           track(0)
           say('伙伴踩青色，训练家踩金色。请同时站定一秒。')
@@ -292,7 +330,7 @@ module Azure
         if charge>=1.0
           @record[step.to_s]=0
           say(step==:breaker ? '值班室的门打开了。快去正门！' : '灯亮了。轨道尽头站着一个人。')
-          set_step(BEATS[step][4])
+          set_step(BEATS[step][4],step==:breaker)
           @charge=0; @post=nil; @manual=0
           sound('Heal Bell')
           emit(:switch,hero.x,hero.y,0.8,color:0x86ffe0)
@@ -313,7 +351,7 @@ module Azure
           interact
         end
         @wanted=nil unless @walking
-        if @was_fighting && battle_key.nil?
+        if @was_fighting && battle_key.nil? && !event
           say('救援队把你们送回车站。进度保留，可以回到原地再试。',4)
         elsif @note && @note.start_with?('营地救援队')
           say('已回到景观车站，队伍体力已恢复。',3.5)
@@ -337,3 +375,5 @@ require_relative 'kanto/play'
 
 require_relative 'houses'
 require_relative 'population'
+
+require_relative 'satchel'

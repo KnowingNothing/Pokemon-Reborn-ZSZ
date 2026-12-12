@@ -120,6 +120,7 @@ def engine_task(app, task, groups=None, debug=False):
         raise ValueError('临时测试文件与已有文件重名。')
     shutil.copyfile(TOOLS / 'dev_task_guard.rb', guard)
     shutil.copyfile(TOOLS / 'native_task.rb', hook)
+    deadline = 300 if task in ('city','kanto') else 90
     log = BUILD / (task + '.log')
     cmd = [str(app / 'Contents/MacOS/Z-universal')] + (['debug'] if debug else [])
     try:
@@ -136,7 +137,7 @@ def engine_task(app, task, groups=None, debug=False):
                     # close request, independently of startup.
                     if task.startswith('close-') and result.is_file() and time.time()-result.stat().st_mtime>4:
                         raise ValueError('发出关闭请求后引擎未退出，请查看 ' + str(log))
-                    if time.monotonic()-started > 90:
+                    if time.monotonic()-started > deadline:
                         raise ValueError('引擎测试超时，请查看 ' + str(log))
                     time.sleep(0.2)
                 if proc.returncode != 0 or not result.is_file():
@@ -231,14 +232,25 @@ def build(command, all_data=False, debug=False, probe=False):
                 print(f'Mac 关闭窗口 {mode}，{elapsed:.2f} 秒退出。',flush=True)
             if command == 'close-test':
                 return
-        for task, title in (('field', '蔚蓝岛'), ('city', '零号站台'), ('world', '门外的人'), ('kanto','旅人列传')):
+        for task, title in (('field', '蔚蓝岛'), ('night','零号夜车'), ('return','归航终站'), ('city', '零号站台'), ('world', '门外的人'), ('kanto','旅人列传')):
             if command != task + '-test' and not probe:
                 continue
             hook = task + '_probe.rb'
             shutil.copyfile(TOOLS / hook, stage / hook)
+            # The city probe checks the island profile for read-only imports.
+            # The two campaign runs each need fresh A and B slots.
+            private = task in ('night', 'return')
+            profile = stage / 'profile'
+            retained = stage / ('profile-before-' + task)
+            if private and profile.is_dir():
+                profile.rename(retained)
             try:
                 report = engine_task(app, task)
             finally:
+                if private and profile.is_dir():
+                    shutil.rmtree(profile)
+                if retained.exists():
+                    retained.rename(profile)
                 for image in stage.glob(task + '-*.png'):
                     shutil.copyfile(image, BUILD / image.name)
             if Path(report['profile']).resolve() != stage / 'profile':
@@ -262,7 +274,7 @@ def build(command, all_data=False, debug=False, probe=False):
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description='构建并运行本地《重生》开发版')
-    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit','city-test','city-unit','world-test','kanto-test','close-test'],nargs='?',default='run')
+    parser.add_argument('command',choices=['setup','build','run','debug','check','test','field-test','field-unit','city-test','night-test','return-test','city-unit','world-test','kanto-test','close-test'],nargs='?',default='run')
     parser.add_argument('--all-data',action='store_true',help='编译全部玩法数据表')
     parser.add_argument('--debug-test',action='store_true',help='测试调试入口')
     parser.add_argument('--probe',action='store_true',help='打包前用临时存档实测重生市、蔚蓝岛和原剧情开场')
