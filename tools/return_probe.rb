@@ -2,6 +2,8 @@
 module RebornTask::ReturnDriver
   def main
     @frames=@switches=0;@trips=[];@shots=[]
+    # Exercise the BGM selection for both villages, including resumed reels.
+    $Settings.volume=$Settings.sevolume=1
     super
   rescue StandardError => ex
     STDERR.write("return #{mode} #{game.respond_to?(:kind) ? game.kind : game.step}: #{ex.full_message}\n")

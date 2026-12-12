@@ -194,7 +194,7 @@ module Azure
     def city_music
       if reel?
         return 'Battle- Rival' if game.battle_key
-        return 'Atmosphere- '+%w[Pine Copper Waves Triumph Reconnect Mirage Crystal Smoke Pine].fetch(game.zone-19) if game.zone>=19
+        return 'Atmosphere- '+City::SET_MUSIC.fetch(game.zone) if City::SETS.key?(game.zone)
       end
       if cut=City::CUTS[(mode==:dialogue ? script_id : (game.battle_key || game.step))]
         if mode==:dialogue && script_id==:brake

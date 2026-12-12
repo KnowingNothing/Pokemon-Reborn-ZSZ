@@ -29,6 +29,10 @@ module Azure
     end
 
     SETS={}
+    SET_MUSIC={
+      19=>'Pine', 20=>'Copper', 21=>'Waves', 22=>'Triumph', 23=>'Reconnect',
+      24=>'Mirage', 25=>'Crystal', 26=>'Smoke', 27=>'Pine', 28=>'Copper'
+    }.freeze
     TILE_ZONES=[3,16,19,28].freeze
     LOC=[]; POINT={}; GATES=Array.new(DISTRICTS.size) { {} }
     SHAPES=[]; NESTS=[]; DETAIL=Array.new(DISTRICTS.size) { [] }

@@ -134,6 +134,10 @@ class KantoTest < Minitest::Test
     again=Reel.new(load_copy(r),key)
     assert_equal [r.hero.x,r.hero.y],[again.hero.x,again.hero.y]
   end
+  def test_every_story_map_has_a_soundtrack
+    assert_equal SETS.keys.sort,SET_MUSIC.keys.sort
+    assert_equal 'Copper',SET_MUSIC.fetch(28)
+  end
   def test_all_walks_abilities_and_transcript
     after_supper
     @g.record['home']=0
