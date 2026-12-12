@@ -4,41 +4,27 @@ module Azure
     # A creature seen across the water has a different floor mark from the
     # switch that the player stands on. Camera, light and clicks use that mark.
     def story_mark(npc,x,y)
-      if @g.zone==21 && npc==:gyarados
-        point=@g.kind=='hold' ? [207,242] : [437,138]
-        return [*City.position(21,*point),@g.kind=='hold' ? 2 : 1,:pool]
-      end
-      id=npc.to_s
-      if @collection['mon'].key?(id) && field_envelope(id).max>6.0
-        # Stage a large visitor upstage. Put it on the free side of a paired
-        # switch, keeping both the trainer and the objective ring readable.
-        side=@g.pair && @g.pair[0]>x ? -1 : 1
-        left=City.origin(@g.zone)[0]
-        side=-side unless (x+side*3.0).between?(left+4,left+City.size(@g.zone)[0]-4)
-        return [x+side*3.0,y-2.7,side>0 ? 1 : 2,nil]
-      end
-      [x,y-2.28,0,nil]
+      x,y,dir,placement=@g.speaker_mark(npc,x,y)
+      actor=@g.field_cast[:speaker]
+      [actor ? actor.x : x,actor ? actor.y : y,dir,placement]
     end
     def witnesses(x,y)
       g=@g
       list=Books::EXTRA.dig(g.script.key,g.n)
       return unless list
       list.each_with_index do |who,i|
-        next if who==:red && g.script.key=='twin' && g.n==1 && (!g.event || @scene.page<4)
-        next if who==:celebi && g.pet.id=='celebi'
-        xx,yy=[[-4.6,-0.74],[4.6,-0.74],[-7.2,-0.21],[7.2,-0.21],[-2.92,0.13],[2.95,0.15]][i]
-        if g.script.key=='1999' && g.n==2
-          xx,yy=[[-6.2,0.5],[7.0,0.6],[-5.8,-5.4]][i]
-        end
-        spot=g.world.nearest(x+xx,y+yy)
-        next unless spot
-        u=sx(spot[0]);v=sy(spot[1])
-        dz=depth(spot[1])+i
+        a=g.field_cast[[:witness,i]]
+        next unless a
+        xx=a.x-x;u=sx(a.x);v=sy(a.y);dz=depth(a.y)
         next unless visible?(u,v,@cell*5)
+        clip,frame,dir=a.atlas_pose(g.time)
+        if clip==:idle
+          dir=xx<0 ? 2 : 1;frame=nil
+        end
         if illustrated_person?(who)
-          person(who,u,v,field_height(art_person(who),true),dz,xx<0 ? 2 : 1)
+          person(who,u,v,field_height(art_person(who),true),dz,dir,frame,clip)
         else
-          field_mon(who,u,v,dz,xx<0 ? 2 : 1,:ensemble)
+          field_mon(who,u,v,dz,dir,:ensemble,clip:clip,frame:frame)
         end
       end
     end
@@ -64,27 +50,25 @@ module Azure
       npc=g.local_npc
       return if npc==g.role || (!g.waypoint && g.n>0)
       return if npc.to_s==g.pet.id && g.script.key!='1998'
+      return unless g.field_cast[:speaker]
       human=illustrated_person?(npc)
       id=human ? art_person(npc) : (npc==:copy ? 'meowth' : npc.to_s)
       wx,wy,dir,placement=story_mark(npc,x,y)
       h=field_height(id,human,at:[wx,wy],placement:placement)
       v=sy(wy);u=sx(wx)
-      if human && v<h+94 && sy(g.hero.y)<320
-        u+=@cell*(g.pair ? -3 : 3)
-        v=[v+@cell*2,h+91].max
-      end
-      unless placement==:pool
-        spot=g.world.nearest(*world_point(u,v))
-        return unless spot
-        u,v=sx(spot[0]),sy(spot[1])
-      end
       return unless visible?(u,v,h)
       dz=depth(world_point(u,v)[1])
+      clip,frame,facing=g.field_cast[:speaker].atlas_pose(g.time)
+      if clip==:idle
+        frame=nil
+      else
+        dir=facing
+      end
       if human
-        person(npc,u,v,h,dz)
+        person(npc,u,v,h,dz,dir,frame,clip)
       else
         mark(:glow,u,v-h*0.45,1.4*h,h*1.35,GOLD,dz-1,82,0,true)
-        sprite=field_mon(npc,u,v,dz,dir,placement)
+        sprite=field_mon(npc,u,v,dz,dir,placement,clip:clip,frame:frame)
       end
       if playable
         if human

@@ -68,12 +68,12 @@ module Azure
       @hero=Actor.new("trainer",x,y,120,:trainer)
       @pet=Actor.new("pikachu",x+1.12,y+0.12,104,:party)
       clear_actions
-      restore(state) if state
       world.nests.each do |u,v,seed|
         z=world.zone(u,v)
         id=seed.is_a?(String) ? seed : (seed==0 ? 'eevee' : pool(z)[seed%4])
         @wild << Actor.new(id,u,v,seed==0 ? 64 : 68+[z,6].min*6+seed.to_i%17,:wild)
       end
+      restore(state) if state
       reset_camera
       refresh
     end
@@ -154,13 +154,21 @@ module Azure
     end
     def together
       @post=nil; @manual=0
-      pet.x,pet.y=hero.x,hero.y
-      [[1,0],[-1,0],[0,1],[0,-1]].each do |dx,dy|
-        next unless world.walk_segment?(hero.x,hero.y,hero.x+dx,hero.y+dy)
-        pet.x+=dx; pet.y+=dy
-        break
+      others=mobile_bodies.reject { |b| b.equal?(pet) }
+      others+=field_cast.values if @cast_key && @cast_key[0].equal?(world)
+      gap=[1.0,hero.contact_radius+pet.contact_radius+0.035].max
+      sides=city? ? [[-1,0],[1,0],[0,1],[0,-1]] : [[1,0],[-1,0],[0,1],[0,-1]]
+      spots=sides.map { |dx,dy| [hero.x+dx*gap,hero.y+dy*gap] }.select do |x,y|
+        world.walk_segment?(hero.x,hero.y,x,y) && contact_free?(pet,x,y,others)
       end
-      pet.path=nil
+      # On arrival, keep the partner on the quiet side of a trail when there
+      # is a choice. The player keeps control over starting an encounter.
+      resting=wild.select { |w| !w.down && !w.aggro && w.distance(hero)<7.5 }
+      spot=spots.find { |x,y| resting.none? { |w| w.at(x,y)<5.3 && world.sight?(x,y,w) } } || spots.first
+      spot ||= open_contact_spot(pet,hero.x,hero.y,others)
+      pet.x,pet.y=spot if spot
+      pet.courtesy_until=pet.bypass_side=nil
+      pet.path=pet.contact_path=nil
       pet.dir=hero.dir
     end
     def swap(id=nil)
@@ -172,6 +180,7 @@ module Azure
       pet.clear_expression
       pet.form=pet.aqua_until=nil
       pet.id,pet.hp,pet.max=id,bag[id],max_hp(id)
+      settle_contacts
       pet.stun=pet.lunge=pet.hit=-1
       clear_actions
       @swap_at=time+0.62
@@ -187,11 +196,12 @@ module Azure
         say("让伙伴在训练家身边 6 格内驻守。",1.6)
         return false
       end
-      route=world.route(pet,cell,hero)
+      route=world.route(pet,cell,hero) && route_for(pet,cell,7)
       unless route
         say("伙伴无法到达那里，试试附近的空地。",1.6)
         return false
       end
+      pet.contact_path=pet.plan_after=nil
       @post,@route,@manual=cell,route,0
       emit(:switch,*cell,0.4,color:0x79f7ef)
       true
@@ -200,16 +210,20 @@ module Azure
       if @route.empty?
         pet.walk=0
       else
+        # Skip intermediate cell centres if the final stretch is clear.
+        while @route.size>1 && path_clear?(pet,pet.x,pet.y,*@route[1],nearby_bodies(pet,8))
+          @route.shift
+        end
         x,y=@route.first
-        d=pet.at(x,y)
-        move(pet,x-pet.x,y-pet.y,[d,6.2*dt*speed(pet)].min)
-        @route.shift if pet.at(x,y)<0.02
+        routed_step(pet,x,y,[pet.at(x,y),6.2*dt*speed(pet)].min)
+        @route.shift if pet.at(x,y)<0.025
       end
     end
 
     def refresh
       @near=wild.select { |w| w.distance(hero)<24 }
       @refresh=time+0.36
+      settle_contacts
     end
 
     # k contains simultaneous axes, held moves and one-shot actions, sampled once
@@ -234,6 +248,7 @@ module Azure
       greet_partner(k[:greet]) if k[:greet]
       if k[:recall]
         @manual=0; @post=nil; @locked=nil
+        pet.path=pet.contact_path=pet.plan_after=nil
       end
       if k[:dodge] && @dodge_at<=time
         @windups.clear
@@ -245,6 +260,7 @@ module Azure
       end
       old_pet=[pet.x,pet.y] if pet.id=='pawmo'
       advance_trainer(dt,dx,dy,k[:run])
+      update_bystanders(dt)
       charging=!@windups.empty? && !@windups.first[:landed]
       @post=nil if @post && hero.at(*@post)>6.75
       if pet.distance(hero)>8.5
@@ -252,7 +268,7 @@ module Azure
         pet.clear_motion
         together
         emit(:switch,pet.x,pet.y,0.5,color:0x76edff)
-      elsif charging
+      elsif charging || (pet.courtesy_until && time<pet.courtesy_until && time>=manual && !@post && !@greeting)
         # Plant the caster until contact so the attack really leaves the shown position.
         pet.walk=0
       elsif @greeting
@@ -324,12 +340,20 @@ module Azure
         return 0
       end
       x,y=a.x,a.y
+      others=nearby_bodies(a,amount)
       # Small collision steps for fast dodge rolls and slower macOS frames.
       steps=[1,(amount/0.22).ceil].max
       sx,sy=dx*amount/size/steps,dy*amount/size/steps
       steps.times do
-        a.x+=sx if world.walk?(a.x+sx,a.y)
-        a.y+=sy if world.walk?(a.x,a.y+sy)
+        u,v=floor_step(a,sx,sy)
+        if others.empty?
+          a.x+=u;a.y+=v
+        else
+          hit=contact_step(a,u,v,others)
+          if hit && (a.equal?(hero) || a.equal?(pet)) && amount<0.8 && yielding?(hit)
+            make_room(hit,a,sx,sy,Math.hypot(sx,sy))
+          end
+        end
       end
       length=a.at(x,y)
       dx,dy=a.x-x,a.y-y if length>0.0001
@@ -341,13 +365,9 @@ module Azure
 
     def steer_to(a,tx,ty,amount,stop)
       return a.walk=0 if a.at(tx,ty)<=stop
-      a.path=nil if a.path && (a.at(*a.path)<0.19 || a.reroute+0.23<time)
-      u,v=a.path || [tx,ty]
-      d=move(a,u-a.x,v-a.y,[amount,a.at(u,v)].min)
-      if d<amount*0.5 && time>=a.reroute
-        a.path=world.detour(a.x,a.y,tx,ty)
-        a.reroute=time+0.32
-      end
+      dist=a.at(tx,ty)
+      tx+=(a.x-tx)*stop/dist;ty+=(a.y-ty)*stop/dist
+      routed_step(a,tx,ty,[amount,dist-stop].min)
     end
 
     def clear_walk?(x,y,u,v)
@@ -400,3 +420,5 @@ module Azure
     end
   end
 end
+
+require_relative 'contacts'

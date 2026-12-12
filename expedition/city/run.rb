@@ -213,10 +213,13 @@ module Azure
       end
       def stage_escort
         @escort=Actor.new('luo',hero.x,hero.y,1,:trainer)
+        settle_contacts
       end
       def follow_escort(dt)
+        return if escort.courtesy_until && time<escort.courtesy_until
         if escort.distance(hero)>5.8
-          escort.x,escort.y=world.nearest(hero.x,hero.y+1.6)
+          spot=world.nearest(hero.x,hero.y+1.6)
+          place_clear(escort,*spot,mobile_bodies+field_cast.values) if spot
         else
           steer_to(escort,hero.x,hero.y,7.45*dt,2.15)
         end
@@ -333,3 +336,4 @@ require_relative 'ports'
 require_relative 'kanto/play'
 
 require_relative 'houses'
+require_relative 'population'

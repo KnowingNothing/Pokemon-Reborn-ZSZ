@@ -9,30 +9,15 @@ module Azure
       end
       def walk_to(x,y)
         @wanted=@walking=nil
+        hero.contact_path=hero.plan_after=nil
         return false if battle? || event
         dest=world.nearest(x,y)
         return false unless dest && world.zone(*dest)==zone
-        return !!(@walking=[dest]) if clear_walk?(hero.x,hero.y,*dest)
-        p=world.nav_anchor(*dest)
-        return false unless p && world.zone(*p)==zone
-        root=world.nav_anchor(hero.x,hero.y)
-        return false unless root
-        cells=[root]+world.trail(Grid::Position.new(*root),p,400)
-        return false if cells.last!=p
-        @walking=[]
-        x,y=hero.x,hero.y
-        # Smooth cardinal paths to diagonal segments where corners permit.
-        until cells.empty?
-          n=[cells.length-1,12].min
-          n-=1 while n>0 && !clear_walk?(x,y,*cells[n])
-          unless clear_walk?(x,y,*cells[n])
-            @walking=nil;return false
-          end
-          x,y=cells[n]
-          @walking<<[x,y]
-          cells.shift(n+1)
-        end
-        @walking<<dest if dest!=p && clear_walk?(*p,*dest)
+        path=route_for(hero,dest)
+        return false unless path
+        @walking=simplify_route(hero,path)
+        @walking_goal=dest
+        @walk_retry=nil
         true
       end
       def advance_trainer(dt,dx,dy,run)
@@ -43,7 +28,20 @@ module Azure
         length=[hero.at(x,y),dt*speed(hero)*(run ? 6.8 : 4.5)].min
         moved=move(hero,x-hero.x,y-hero.y,length)
         walking.shift if hero.at(x,y)<0.025
-        @walking=nil if walking.empty? || (length>0.01 && moved<0.0001)
+        if walking.empty?
+          @walking=nil
+        elsif length>0.01 && moved<length*0.20
+          @walk_retry ||= time
+          if time>=@walk_retry
+            path=route_for(hero,@walking_goal)
+            if path
+              @walking=simplify_route(hero,path)
+              @walk_retry=time+0.35
+            else
+              @walking=nil
+            end
+          end
+        end
         moved
       end
     end
@@ -220,12 +218,24 @@ module Azure
       end
       def station
         return if battle_key
-        p=([current]+targets).uniq.find { |id| hero.at(*location(id))<2.16 }
+        contacts=([current]+targets).compact.uniq
+        p=contacts.find { |id| hero.at(*location(id))<2.16 }
         return p if p
         key=sites.find { |k| hero.at(*POINT[k])<2.16 }
         return landmark_id(key) if key
+        # A resident may have stepped aside since the objective was marked.
+        # F also works from the free side of their current position.
+        p=contacts.find { |id| beside_cast?([:contact,id]) }
+        return p if p
+        key=sites.find { |id| beside_cast?([:site,id]) }
+        return landmark_id(key) if key
         routes.each { |dest,xy| return dest if hero.at(*xy)<2.26 }
         nil
+      end
+      def beside_cast?(tag)
+        body=field_cast[tag]
+        body && hero.distance(body)<=hero.contact_radius+body.contact_radius+0.68 &&
+          world.sight?(hero.x,hero.y,body)
       end
       def instruction(id)
         return entry_name(id) if id.is_a?(Integer)

@@ -160,6 +160,10 @@ module Azure
       # A pose may lean over cover, but its planted feet cannot lunge or
       # interpolate a dodge through a wall. Sort at the displayed landing.
       dx=(u-rest_u)/@cell; dy=(v-rest_v)/@cell
+      unless dx.zero? && dy.zero?
+        f=@g.pose_travel(a,dx,dy)
+        dx*=f;dy*=f;u=rest_u+dx*@cell;v=rest_v+dy*@cell
+      end
       steps=(Math.hypot(dx,dy)*12).ceil
       (1..steps).each do |i|
         next if @g.world.walk?(a.x+dx*i/steps,a.y+dy*i/steps)

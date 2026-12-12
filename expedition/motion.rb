@@ -127,7 +127,7 @@ module Azure
         # open diagonal. The older close-range approach also works in alcoves.
         [[side,0],[-side,0],[side*0.8,0.6],[-side*0.8,0.6]].each do |dx,dy|
           x=hero.x+spacing*dx; y=hero.y+spacing*dy
-          next unless clear_walk?(hero.x,hero.y,x,y)
+          next unless clear_walk?(hero.x,hero.y,x,y) && contact_free?(pet,x,y,nearby_bodies(pet,spacing+2))
           @greeting[:place]=[x,y]
           break
         end
@@ -141,6 +141,7 @@ module Azure
         return
       end
       dx,dy=pet.x-hero.x,pet.y-hero.y
+      touch=[1.01,hero.contact_radius+pet.contact_radius+0.025].max
       if @greeting[:contact]
         if !@greeting[:answered] && time>=@greeting[:contact]
           @greeting[:answered]=true
@@ -153,8 +154,8 @@ module Azure
         end
       elsif @greeting[:place] && pet.at(*@greeting[:place])>0.15
         steer_to(pet,*@greeting[:place],dt*5.4*speed(pet),0.09)
-      elsif (!@greeting[:place] && pet.distance(hero)>1.14) || !world.sight?(hero.x,hero.y,pet)
-        steer_to(pet,hero.x,hero.y,dt*5.4*speed(pet),1.01)
+      elsif (!@greeting[:place] && pet.distance(hero)>touch+0.13) || !world.sight?(hero.x,hero.y,pet)
+        steer_to(pet,hero.x,hero.y,dt*5.4*speed(pet),touch)
       else
         hero.face(dx,dy);pet.face(-dx,-dy)
         hero.pose!(:greet,time,Motion::GREET_SECONDS);pet.pose!(:greet,time,Motion::GREET_SECONDS)

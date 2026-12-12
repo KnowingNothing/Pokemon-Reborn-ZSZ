@@ -94,6 +94,7 @@ module Azure
         train(to).delete('attuned')
         if pet.id==id
           clear_actions;pet.clear_expression;pet.id=to;pet.max=max_hp(to);pet.hp=[hp,pet.max].min
+          settle_contacts
           emit(:metamorphosis,pet.x,pet.y,1.15,color:TYPES[pet.type][1],name:pet.name)
         end
       end
@@ -109,6 +110,7 @@ module Azure
       return false unless form && !@form_used && !pet.form && (bond || battle?) && (form=='greninja_ash')==bond
       @calm_since=nil
       pet.form=form; @form_used=true; @form_until=time+(bond ? 3600 : 28)
+      settle_contacts
       emit(:metamorphosis,pet.x,pet.y,1.10,color:bond ? 0x77e7ff : 0xffb8ea,name:Evolution::FORMS.fetch(form))
       sound('Healing Pulse');true
     end

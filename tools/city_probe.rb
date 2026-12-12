@@ -34,7 +34,7 @@ module RebornTask::CityDriver
     @mouse=[-1,-1]; @click=@press=nil; @down=[]
     @frames+=1
     raise "Stalled #{@phase.inspect}" if @frames>4200
-    phase=[mode,game.current,game.battle_key,game.event,choice_open,city_slot]
+    phase=[mode,game.current,game.battle_key,game.battle?,game.event,choice_open,city_slot]
     @t=phase==@phase ? @t+1 : 0
     @phase=phase
     raise "Stalled #{phase.inspect}" if @t>200
@@ -88,16 +88,16 @@ module RebornTask::CityDriver
   end
   def next_goal
     id=game.current
-    if game.battle_key
-      @fights << id if @t==0
+    if game.battle_key || game.battle?
+      @fights << id if game.battle_key && @t==0
       @down=%i[J K L]
       @press=:Q if [game.hero.hp,game.pet.hp].min<=69
-      if @t==2
+      if game.battle_key && @t==2
         raise 'Camera failed to zoom' if game.zoom<1.3
         photo("fight-#{id}")
       end
       9.times do
-        break unless game.battle_key
+        break unless game.battle_key || game.battle?
         game.tick(1.0/30,0=>true,1=>true,2=>true,heal:[game.hero.hp,game.pet.hp].min<=70)
       end
     elsif id==:wreck

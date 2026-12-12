@@ -71,6 +71,7 @@ class IslandTest < Minitest::Test
     bitmap.define_singleton_method(:get_pixel) { |x,y| ink.new(x==12 && y==6 ? 255 : 0) }
     size=Azure::PIXELS*2
     sprite=Struct.new(:src_rect,:x,:y,:zoom_x,:zoom_y,:ox,:oy,:bitmap).new(rect,0,0,size,size,0,0,bitmap)
+    view.instance_variable_set(:@hit_depth,{})
     view.instance_variable_set(:@buttons,[[:street,0,0,10,10],[:giant,0,0,10,10,sprite]])
     assert_equal :giant,view.click(5,5)
     assert_equal :street,view.click(1,1)

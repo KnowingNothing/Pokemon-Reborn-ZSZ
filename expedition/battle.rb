@@ -200,6 +200,7 @@ module Azure
       w.weakened_until=nil
       w.stun=-1
       w.ready=time+1
+      place_clear(w,w.x,w.y)
     end
 
     def enemy_ai(dt)
@@ -233,11 +234,6 @@ module Azure
           else
             stop=(d<2 && !world.sight?(w.x,w.y,prey)) ? 0.5 : 1.85
             steer_to(w,prey.x,prey.y,dt*(w.trial ? 3.65 : 2.6)*speed(w),stop)
-            # Crowds should flank the party instead of stacking in one spot.
-            near.each do |other|
-              next if other.equal?(w) || other.down || w.distance(other)>1.05
-              move(w,w.x-other.x+0.001,w.y-other.y,dt*1.65)
-            end
           end
         elsif d<4.5 && world.sight?(w.x,w.y,prey)
           w.aggro=true

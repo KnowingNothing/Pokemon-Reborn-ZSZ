@@ -251,10 +251,10 @@ module Azure
     def speaking?(who)
       @scene.mode==:dialogue && @scene.lines && @scene.lines[@scene.page][0]==who && @clock-@scene.changed_at<0.9
     end
-    def field_mon(id,x,y,z,dir=0,placement=nil,heading:nil)
+    def field_mon(id,x,y,z,dir=0,placement=nil,heading:nil,clip: :idle,frame:nil)
       key=id==:copy ? 'meowth' : id.to_s
       h=field_height(key,at:world_point(x,y),placement:placement)
-      facing_mesh(heading) { field_art(key,false,dir,nil,x,y,h,z) }
+      facing_mesh(heading) { field_art(key,false,dir,frame,x,y,h,z,255,clip) }
     end
     def facing_mesh(heading)
       previous=@mesh_heading; @mesh_heading=heading

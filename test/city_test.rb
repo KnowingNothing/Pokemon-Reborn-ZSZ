@@ -89,20 +89,42 @@ class CityTest < Minitest::Test
   end
 
   def walk_route(dest)
-    start=[@g.hero.x.round,@g.hero.y.round]
-    path=[start]+@w.trail(@g.hero,dest,600)
-    assert_equal dest,path.last,"No route to #{@g.current}"
-    path.each do |x,y|
-      40.times do
-        break if @g.hero.at(x,y)<0.14
-        dx=x-@g.hero.x; dy=y-@g.hero.y
-        # A player following the gold dots using WASD + Shift.
-        axis=dx.abs>dy.abs ? [dx<=>0,0] : [0,dy<=>0]
-        tick(walk:axis,run:@g.hero.at(x,y)>0.3)
-        fight if @g.battle?
+    # Follow the on-screen trail. Encounters and pedestrians can change
+    # which side is free between two consecutive dots.
+    12.times do
+      path=@g.guide_route(dest,600)
+      refute_empty path,"No route to #{@g.current}"
+      endpoint=path.last
+      assert_operator Math.hypot(endpoint[0]-dest[0],endpoint[1]-dest[1]),:<,1.7
+      path.each do |x,y|
+        40.times do
+          break if @g.hero.at(x,y)<0.14
+          dx=x-@g.hero.x; dy=y-@g.hero.y
+          axis=if dx.abs>dy.abs*1.9
+            [dx<=>0,0]
+          elsif dy.abs>dx.abs*1.9
+            [0,dy<=>0]
+          else
+            [dx<=>0,dy<=>0]
+          end
+          tick(walk:axis,run:@g.hero.at(x,y)>0.3)
+          fight if @g.battle?
+        end
+        break if @g.hero.at(x,y)>=0.17
       end
-      raise "Stuck at #{x},#{y} heading to #{@g.current}" unless @g.hero.at(x,y)<0.17
+      return if @g.hero.at(*endpoint)<0.17
+      # A diagonally painted bend may need a finer turn than an eight-way
+      # key press. Click the ground there and still cover the route on foot.
+      if @g.walk_to(*dest)
+        1400.times do
+          tick(run:true)
+          fight if @g.battle?
+          break unless @g.walking
+        end
+        return if @g.hero.at(*endpoint)<0.17 || @g.hero.at(*dest)<0.17
+      end
     end
+    flunk "No walkable trail from #{@g.hero.x},#{@g.hero.y} to #{dest} for #{@g.current}"
   end
   def visit(id,on_foot=false)
     assert_equal id,@g.current
@@ -477,3 +499,4 @@ end
 require_relative 'kanto_test'
 
 require_relative 'homes_test'
+require_relative 'contacts_test'

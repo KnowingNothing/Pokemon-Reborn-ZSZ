@@ -49,7 +49,8 @@ module Azure
       end
     end
     def furnished_room
-      x,y=@g.world.host
+      host=@g.field_cast.fetch(:resident)
+      x,y=host.x,host.y
       if @g.house.resident=='花子'
         field_art(art_person(:delia),true,0,0,sx(x),sy(y),field_height(art_person(:delia),true,at:[x,y]),depth(y)+2)
       else

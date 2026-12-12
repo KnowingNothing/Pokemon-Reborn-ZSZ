@@ -25,22 +25,20 @@ module Azure
         x,y=@g.location(key)
         next unless City.area(x,y)==@g.zone && visible?(sx(x),sy(y),@cell*4.2)
         a=City::BEATS[key][2]
-        if key==:breaker
-          @people << [x+1.58,y-0.12,a,key]
-        elsif key!=:relay
-          @people << [x,y-0.18,a,key]
+        body=@g.field_cast[[:contact,key]]
+        if body
+          @people << [body.x,body.y,a,key,body]
+        elsif !City::CAST.fetch(a)[1] && key!=:relay
+          @people << [x,y,a,key,nil]
         end
         next unless key==@g.step
         (City::COCAST[key] || []).each_with_index do |other,j|
-          dx,dy=[[1.7,-0.44],[-1.68,-0.35],[3.43,-0.53]][j]
-          dx=-3.51 if key==:park && j==2
-          u,v=@g.world.nearest(x+dx,y+dy)
-          @people<<[u,v,other,nil] if u
+          extra=@g.field_cast[[:support,key,j]]
+          @people<<[extra.x,extra.y,other,nil,extra] if extra
         end
       end
-      if @g.escort
-        a=@g.escort
-        @people<<[a.x,a.y,:luo,nil]
+      if (a=@g.escort)
+        @people<<[a.x,a.y,:luo,nil,a]
       end
       @actors<<@g.ally if @g.ally
     end
@@ -52,25 +50,15 @@ module Azure
       @citizen_mark=nil
     end
     def draw_people
-      @people.each do |x,y,a,key|
+      @people.each do |x,y,a,key,body|
         n=City::CAST.fetch(a)
         important=key && (@g.current==key || @g.step==key)
         if n[1]
-          face=0
-          clip=nil;frame=0
-          if @g.escort && a==:luo
-            clip,frame,face=@g.escort.atlas_pose(@g.time)
-          elsif speaking?(a)
+          clip,frame,face=body.atlas_pose(@g.time)
+          if speaking?(a)
             clip=:greet;frame=greeting_frame(@clock-@scene.changed_at)
           end
-          # Give duels room, including when a supporting trainer is present.
-          if @g.battle_key && key==@g.step
-            y-=1.04
-          elsif @g.battle_key && !key
-            next
-          end
-          xy=@g.world.nearest(x,y)
-          citizen(*xy,n[1],face,frame,clip) if xy
+          citizen(x,y,n[1],face,frame,clip)
         end
         next unless @scene.mode==:play && !@g.battle? && key
         if a==:aspect
@@ -78,7 +66,7 @@ module Azure
           next
         end
         if !City::PADS.key?(key)
-          button([:visit,key,@g.location(key)],sx(x)-29,sy(y)-100,58,103)
+          button([:visit,key,body ? [x,y] : @g.location(key)],sx(x)-29,sy(y)-100,58,103)
         end
         tint=important ? GOLD : (City::BEATS[key][0]==8 ? AQUA : WHITE)
         yy=[sy(y)-90*@g.zoom,39].max
@@ -88,22 +76,24 @@ module Azure
     end
 
     def dock_rescue
-      t=if @g.step==:radio
-          1
-        elsif @scene.mode==:dialogue && @scene.script_id==:quay && @scene.page>=5
-          @scene.page>5 ? 1 : [1,(@clock-@scene.changed_at)*1.1].min
-        else
-          0
-        end
-      cx,cy=City::POINT[:quay]
-      x,y=cx-3.35+t,cy+5.83-t*4.75
+      pup=@g.field_cast[:quay_pup]
+      return unless pup
+      x,y=pup.x,pup.y
+      drift=0
+      if @scene.mode==:dialogue && @scene.script_id==:quay && @scene.page==5
+        # Input is paused during the rescue. The boat docks on its playable mark.
+        drift=1-Motion.ease((@clock-@scene.changed_at)*1.1)
+        x-=drift;y+=4.75*drift
+      end
       mark(:disc,sx(x),sy(y),68,30,0x967049,510)
       walker("pkmn_popplio",2,0,sx(x),sy(y)-3+2*Math.sin(@clock*3),map_metre,depth(y)+5)
-      walker("pkmn_grimer",1,0,sx(x)-57,sy(y)+14,map_metre,depth(y)+20) if @scene.mode==:dialogue && @scene.page>=3
+      if (a=@g.field_cast[:quay_grimer])
+        walker("pkmn_grimer",1,0,sx(a.x-drift),sy(a.y+4.75*drift),map_metre,depth(a.y+4.75*drift))
+      end
     end
     def guide_trail
       goal=@g.waypoint
-      @g.world.trail(@g.hero,goal,16).each_with_index do |(x,y),i|
+      @g.guide_route(goal,16).each_with_index do |(x,y),i|
         glow=1-((@clock*1.25-i*0.13)%1)
         mark(:gem,sx(x),sy(y),15,12,GOLD,650,145+110*glow)
       end
@@ -168,11 +158,12 @@ module Azure
       end
       warning(@g.surge) if @g.surge
       if z==3
-        x,y=City::POINT[:park]
-        if @g.step==:park && !@g.battle_key
-          pulse_sprite(sx(x+3),sy(y),depth(y))
-        elsif @g.step==:uplink || @g.done?(:uplink)
-          walker("pkmn_tangrowth",0,0,sx(x+2),sy(y+1),map_metre,depth(y+1))
+        if (a=@g.field_cast[:park])
+          if a.id=='tangrowth_pulse'
+            pulse_sprite(sx(a.x),sy(a.y),depth(a.y))
+          else
+            walker("pkmn_tangrowth",a.dir,0,sx(a.x),sy(a.y),map_metre,depth(a.y))
+          end
         end
         unless @g.done?(:uplink)
           x,y=City::Grid::ROOTS[1]
@@ -211,8 +202,8 @@ module Azure
     def tide_scene
       if @g.zone==17
         if @g.done?(:verdict)
-          x,y=City::POINT[:bowl]
-          citizen(x+1.55,y,111,0,0)
+          a=@g.field_cast.fetch(:tide_family)
+          citizen(a.x,a.y,111,a.dir,0)
         end
       else
         x,y=altar_mark
@@ -223,7 +214,8 @@ module Azure
         dir=Actor.facing(@g.hero.x-x,@g.hero.y-y)
         @altar_sprite=field_mon('arceus',sx(x),sy(y),z,dir,:altar,heading:Math.atan2(@g.hero.x-x,@g.hero.y-y))
         if @g.second_voice?
-          x,y=City::POINT[:moon]
+          voice=@g.field_cast.fetch(:moon_voice)
+          x,y=voice.x,voice.y
           walker(AVATARS[@g.avatar]+'_walk',2,0,sx(x),sy(y),map_metre,depth(y))
           [:sun,:pawprint].each do |k|
             x,y=City::POINT[k]
@@ -233,8 +225,8 @@ module Azure
             label(sx(x),sy(y)+48,k==:sun ? '林舟' : '伙伴',19,c,:center,44006,true,true)
           end
         elsif !@g.done?(:verdict)
-          x,y=City::POINT[@g.done?(:hinge) ? :verdict : :sun]
-          citizen(x-2.5,y+0.45,111,2,0)
+          a=@g.field_cast.fetch(:tide_family)
+          citizen(a.x,a.y,111,2,0)
         end
       end
     end
@@ -259,13 +251,16 @@ module Azure
         next unless visible?(u,v,95)
         a=City::CAST[City::SITES[id][1]][1]
         special=City::ASPECTS[id]
-        name={shadow:'absol',years:'celebi',sky:'latias',gloves:'lucario',conch:'lapras'}[id]
-        name=nil if (id==:sky && !@g.activated?(:ice)) || (id==:conch && !@g.done?(:ferryman))
-        name='zorua' if id==:masked && @g.done?(:fox)
-        if name && !@g.battle_key && @g.pet.id!=name
-          walker("pkmn_"+name,0,0,u,v+Math.sin(@clock*3)*3,map_metre,depth(y))
-        elsif a
-          citizen(x,y,a,0,0)
+        body=@g.field_cast[[:site,id]]
+        name=@g.site_visitor(id)
+        if body
+          u,v=sx(body.x),sy(body.y)
+          clip,frame,dir=body.atlas_pose(@g.time)
+          if name
+            walker("pkmn_"+name,dir,frame,u,v,map_metre,depth(body.y),255,clip)
+          else
+            citizen(body.x,body.y,a,dir,frame,clip)
+          end
         elsif special
           col=TYPES[special][1]
           glow=@g.activated?(id) ? 222 : 99+46*Math.sin(@clock*3)
@@ -275,7 +270,7 @@ module Azure
           mark(special,u,v-18,35,35,col,865)
         end
         next if @scene.mode!=:play || @g.battle? || h>9.5
-        button([:visit,@g.landmark_id(id),[x,y]],u-30,v-90,60,98)
+        button([:visit,@g.landmark_id(id),body ? [body.x,body.y] : [x,y]],u-30,v-90,60,98)
         y0=[v-((a || name) ? 84 : 36)*@g.zoom,49].max
         found=@g.done?(@g.landmark_id(id)) && (!special || @g.activated?(id))
         col=found ? AQUA : 0xffe5a6
@@ -334,16 +329,13 @@ module Azure
           mark(:spark,u+h*Math.cos(t),v+h*Math.sin(t),23,23,WHITE,59,219,0,true)
         end
       else
-        return if @g.battle? && @g.hero.at(x,y)<6.4
-        return if @people.any? { |l,m,_,_| (l-x)**2+(m-y)**2<4 }
+        a=@g.field_cast[[:pedestrian,x,y,key]]
+        return unless a
         n=key.to_i
-        spot=@g.world.nearest(x,y)
-        return unless spot
-        x,y=spot
-        near=@g.hero.at(x,y)<2.4
-        path=(!near && n.even? && @g.world.walk_segment?(x-1,y,x+1,y) && @g.world.walk?(x-1,y))
-        dir=path ? (Math.cos(t)>0 ? 2 : 1) : 0
-        citizen(x+(path ? Math.sin(t) : 0),y,n,dir,path ? ((t*0.75)%1.0*Motion::COUNTS[:walk]).floor : 0,path ? :walk : nil,[x,y])
+        near=@g.hero.at(a.x,a.y)<2.4
+        clip,frame,dir=a.atlas_pose(@g.time)
+        citizen(a.x,a.y,n,dir,frame,clip,a.mark)
+        u,v=sx(a.x),sy(a.y)
         if near && @scene.mode==:play && !@g.battle?
           line=if @g.morning? && !@g.abroad?
             ['再抬一块木板，咱们就歇一会儿。','今天起得早，坐到第一班车了。','早上好，调查员。'][n%3]

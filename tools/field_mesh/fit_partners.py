@@ -150,9 +150,52 @@ def calibrate(models, output):
     print(f'{len(result)} field statures, {len(ports)} skinned flame rigs, {len(references)} chibi head references')
 
 
+def write_contacts(models, gallery, destination):
+    # The 3-D rest mesh includes tails, wing tips and fire. Measure the
+    # central body in the horizontal plane, in the same units as the camera.
+    targets = json.loads((HERE/'stature.json').read_text())
+    statures = json.loads((gallery/'stature.json').read_text())
+    result = {}
+    for group, entries in targets.items():
+        for name, size in entries.items():
+            attr, _, xyz = mesh(models/(name+'.mesh'))
+            body = ((attr['tag'] >> 16) & 15) != 1
+            row = statures[name]
+            points = xyz[0,body].astype(float) * row['unit'] * row['head_fit'].get('boy',1.0) / 2048
+            y = points[:,1]
+            height = np.ptp(y)
+            trunk = points[(y >= y.min()+.13*height) & (y <= y.min()+.68*height)]
+            axes = np.percentile(np.abs(trunk[:,[0,2]]),92,axis=0)
+            # A long tail or one wide wing cannot inflate the whole footprint.
+            reach = min(max(axes), 1.6*min(axes)+.24*height) * 53/41
+            if group=='span':
+                base = np.clip(.38+size*.17,.57,1.35)
+            elif group=='height':
+                base = np.clip(.23+size*.39,.43,1.42)
+            else:
+                base = np.clip(.23+size*.29,.33,.58)
+            # A round body keeps its established contact distance. Long torsos
+            # extend the footprint; the most expansive appendages fit the stage.
+            radius = base
+            if max(axes) > 1.45*min(axes) and reach > 1.45*base and base < 1.05:
+                extra = .34 if group=='companion_height' else .76
+                if group=='height':
+                    # A muzzle extends past the low torso band on quadrupeds.
+                    # Include it, bounded by trunk thickness so spines stay soft.
+                    outer = np.percentile(np.abs(points[:,[0,2]]),99.5,axis=0).max()
+                    reach = max(reach,min(outer,max(axes)+.55*min(axes))*53/41)
+                radius = min(reach,base+extra)
+            result[name] = round(float(radius),4)
+    destination.write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('models',type=Path)
     parser.add_argument('gallery',type=Path)
+    parser.add_argument('--contacts',type=Path,help='write ground radii from a calibrated gallery')
     a=parser.parse_args()
-    calibrate(a.models,a.gallery)
+    if a.contacts:
+        write_contacts(a.models,a.gallery,a.contacts)
+    else:
+        calibrate(a.models,a.gallery)

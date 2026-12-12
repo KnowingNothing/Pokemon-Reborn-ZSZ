@@ -47,8 +47,8 @@ module Azure
     end
 
     def altar_mark
-      x,y=City::POINT.fetch(:verdict)
-      [x,y-1.45]
+      a=@g.field_cast.fetch(:altar)
+      [a.x,a.y]
     end
 
     # The map and everyone on it use a single lens. Leave room for a large

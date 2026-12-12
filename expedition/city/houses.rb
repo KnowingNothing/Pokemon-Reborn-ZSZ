@@ -168,7 +168,7 @@ module Azure
         move_party(*(xy || world.entry))
         [-1,1].each do |side|
           px=hero.x+side*2.15;py=hero.y-0.2
-          next unless world.walk?(px,py)
+          next unless world.walk?(px,py) && contact_free?(pet,px,py,nearby_bodies(pet,4))
           pet.x=px;pet.y=py;break
         end
         @saving=true;true

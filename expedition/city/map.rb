@@ -345,7 +345,7 @@ module Azure
       w,h=City.size(idx)
       xy=lambda { |x,y| [36+(x-a)*1020/w,112+(y-b)*680/h] }
       if @g.zone==idx && @g.guided && !@g.free?
-        @g.world.trail(@g.hero,@g.waypoint,250).each do |p|
+        @g.guide_route(@g.waypoint,250).each do |p|
           u,v=xy.call(*p)
           mark(:disc,u,v,7,7,GOLD,z+8)
         end
