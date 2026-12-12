@@ -46,7 +46,8 @@ module Azure
       return SUN[:shrine] if [15,18].include?(zone)
       return SUN[:hall] if [8,11,12,13,14].include?(zone)
       return SUN[:rain] if [0,2,7].include?(zone) && !@g.morning?
-      return SUN[:woods] if [3,9,21,25].include?(zone)
+      return SUN[:woods] if [3,9,21,25,29].include?(zone)
+      return SUN[:hall] if zone==31
       return SUN[:coast] if [4,6,10,16,17,22].include?(zone)
       SUN[:stone]
     end

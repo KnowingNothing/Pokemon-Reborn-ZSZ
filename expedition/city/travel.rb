@@ -69,18 +69,18 @@ module Azure
         @paths=chart.fetch('paths').dup
         valid=@paths.all? do |s,tiles|
           z=s.to_i;w,h=City.size(z)
-          z.to_s==s && z.between?(0,LOC.size-1) &&
+          z.to_s==s && City.district?(z) &&
             tiles.size==w*h && /\A[01]*\z/.match?(tiles)
         end
         raise '无法识别探索记录' unless valid
         berth=chart['mooring']
         @mooring=berth if berth.is_a?(Array) && berth.size==2 &&
           berth.all? { |c| c.is_a?(Numeric) && c.finite? && c.between?(0,320) } &&
-          City.area(*berth)<17
+          City.district?(City.area(*berth)) && ![17,18].include?(City.area(*berth))
         @guided=chart['guided']==true
         xy=chart['marker']
         @marker=xy if xy.is_a?(Array) && xy.size==2 && xy.all? { |u| u.is_a?(Integer) } &&
-                      City.area(*xy).between?(0,LOC.size-1)
+                      City.district?(City.area(*xy))
         state
       end
       def survey
@@ -164,8 +164,8 @@ module Azure
         locked=barrier(zone,to)
         return say(locked,4) if locked
         @mooring=[hero.x,hero.y] if to==17 && !abroad?
-        @mooring=nil if to<17
-        clear_marker if (abroad? != (to>=17)) && pin && pin!=to
+        @mooring=nil unless [17,18].include?(to)
+        clear_marker if (abroad? != [17,18].include?(to)) && pin && pin!=to
         x,y=GATES[to].fetch(zone)
         pet.form=pet.aqua_until=nil;@form_used=false
         # Crossing to a neighbour is walking. No supply or health reset.
@@ -189,7 +189,7 @@ module Azure
       def land(i)
         super
         @wanted=@walking=@battle_key=@ally=@surge=nil
-        @mooring=nil if i<17
+        @mooring=nil unless [17,18].include?(i)
         @entered=time
         stage_escort if step==:quay
         discover
@@ -218,6 +218,7 @@ module Azure
       end
       def station
         return if battle_key
+        return :trail_cache if nearby_cache
         contacts=([current]+targets).compact.uniq
         p=contacts.find { |id| hero.at(*location(id))<2.16 }
         return p if p
@@ -238,6 +239,7 @@ module Azure
           world.sight?(hero.x,hero.y,body)
       end
       def instruction(id)
+        return '调查'+nearby_cache[2] if id==:trail_cache && nearby_cache
         return entry_name(id) if id.is_a?(Integer)
         return '查看踏板说明' if PADS.key?(id)
         return '重新挑战' if WAVES.key?(id) && done?(id)
@@ -249,6 +251,8 @@ module Azure
         return if !id || event || battle?
         if id.is_a?(Integer)
           crossing(id)
+        elsif id==:trail_cache
+          inspect_cache
         elsif done?(id) && WAVES.key?(id)
           contest(id)
         else
@@ -256,9 +260,8 @@ module Azure
         end
       end
       # Even in the packed grid only actors in this room participate.
-      def refresh
-        super
-        @near.select! { |a| world.zone(a.x,a.y)==zone }
+      def active_wild?(a)
+        super && world.zone(a.x,a.y)==zone && !concealed?(a)
       end
     end
   end

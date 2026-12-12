@@ -13,7 +13,11 @@ module Azure
     REGION={0=>[133,222],1=>[373,185],2=>[172,132],3=>[627,194],
             4=>[334,346],5=>[614,88],6=>[388,91],7=>[585,323],
             9=>[152,52],10=>[117,378],16=>[532,25]}
-    OUTER={8=>0,11=>0,12=>1,13=>2,14=>5,15=>9}
+    # 19..28 belong to independent story reels. Never change those saved IDs.
+    DISTRICTS[29,3]=%w[栖雾森林 断风岭 辉石洞]
+    STOPS[29,3]=%w[杉木桥 山口石阶 水晶湖]
+    WILDS={29=>'Pine',30=>'Peaks',31=>'Crystal'}.freeze
+    OUTER={8=>0,11=>0,12=>1,13=>2,14=>5,15=>9,29=>3,30=>16,31=>16}
     def self.outer(z); OUTER.fetch(z,z); end
     def self.size(z); (11..14).cover?(z) ? [48,32] : [72,48]; end
     def self.scale(z); (11..14).cover?(z) ? 15 : 10; end
@@ -33,7 +37,10 @@ module Azure
       19=>'Pine', 20=>'Copper', 21=>'Waves', 22=>'Triumph', 23=>'Reconnect',
       24=>'Mirage', 25=>'Crystal', 26=>'Smoke', 27=>'Pine', 28=>'Copper'
     }.freeze
-    TILE_ZONES=[3,16,19,28].freeze
+    TILE_ZONES=([3,16,19,28]+WILDS.keys).freeze
+    GRASS=Hash.new { |hash,z| hash[z]=[] }
+    CAVERNS={}; CACHES={}
+    def self.district?(z); z.is_a?(Integer) && z>=0 && !!LOC[z]; end
     LOC=[]; POINT={}; GATES=Array.new(DISTRICTS.size) { {} }
     SHAPES=[]; NESTS=[]; DETAIL=Array.new(DISTRICTS.size) { [] }
     here=nil
@@ -47,6 +54,15 @@ module Azure
       when 'lane','floor','wall'
         radius=cmd=='lane' ? args.shift.to_i/2.0 : nil
         SHAPES << [here,cmd,radius,args.map { |p| p.split(',').map(&:to_i) }]
+      when 'grass'
+        # Closed rectangles in 32 px cells. The same bounds drive rustling and encounters.
+        GRASS[here].concat(args.map { |arg| arg.split(',').map(&:to_i) })
+      when 'cavern'
+        CAVERNS[here]=args.map { |arg| arg.split(',').map(&:to_i) }
+      when 'cache'
+        pos,kind,name,detail=args
+        CACHES[here] ||= []
+        CACHES[here]<<[position(here,*pos.split(',').map(&:to_i)),kind,name,detail]
       else
         name=args.shift
         args.each do |arg|
@@ -68,7 +84,7 @@ module Azure
     # Only used by the offline bake. The runtime reads the resulting bytes.
     class Plan
       def initialize
-        @solid=Array.new(56*((LOC.size+SETS.size+3)/4)) { '1'*(80*4) }
+        @solid=Array.new(56*((SHAPES.map(&:first).max/4)+1)) { '1'*(80*4) }
         @surfaces={}
         @tilemaps={}
         @foreground=Scenery.read
@@ -84,7 +100,13 @@ module Azure
             floor.polygon([[h.x-7,h.y+1],[h.x+7,h.y+1],[h.x+7,h.y+12],[h.x-7,h.y+12]],"\1")
           end
           if TILE_ZONES.include?(z)
-            @tilemaps[z]={land:floor.pack,lanes:shapes.select { |s| s[1]=='lane' }.map { |s| s.last }}
+            @tilemaps[z]={land:floor.pack,lanes:shapes.select { |s| s[1]=='lane' }.map { |s| s.last },
+                          grass:GRASS[z],caverns:CAVERNS.fetch(z,[])}
+            @foreground[z] ||= []
+          end
+          CAVERNS.fetch(z,[]).each do |x,y|
+            # Leave the threshold open. The cliff behind the entrance is solid.
+            floor.polygon(Scenery.rect(x,y-20,26,13),"\0")
           end
           @foreground[z].each do |item|
             floor.polygon(item['foot'],"\0") if item['foot']

@@ -8,7 +8,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "build/宝可梦 重生 ZSZ 开发版.app/Contents/Game/Expedition"
-TOWNS = {"3", "16", "19", "28"}
+TILE_ZONES = {"3", "16", "19", "28", "29", "30", "31"}
 
 
 @unittest.skipUnless(GAME.is_dir(), "Run ./dev build first")
@@ -16,7 +16,7 @@ class SceneryTest(unittest.TestCase):
     def test_unfiltered_plates(self):
         for folder in ("atlas", "art"):
             for source in (ROOT / "expedition/city" / folder).glob("*.png"):
-                if folder == "atlas" and source.stem in TOWNS:
+                if folder == "atlas" and source.stem in TILE_ZONES:
                     continue
                 with self.subTest(plate=source.name):
                     packed = GAME / "city" / folder / source.name
@@ -25,8 +25,8 @@ class SceneryTest(unittest.TestCase):
     def test_floor_and_depth_layers_reconstruct_the_map(self):
         streets = GAME / "streets"
         index = json.loads((streets / "front/index.json").read_text())
-        self.assertEqual(TOWNS, {z for z, v in index.items() if "cells" in v})
-        for z in sorted(TOWNS):
+        self.assertEqual(TILE_ZONES, {z for z, v in index.items() if "cells" in v})
+        for z in sorted(TILE_ZONES):
             with self.subTest(zone=z):
                 plan = index[z]
                 cells = plan["cells"]

@@ -90,7 +90,7 @@ module Azure
         saved=@mooring if abroad? && key==:reborn
         @mooring=[hero.x,hero.y] if !abroad? && port.scene>=17
         clear_marker
-        if saved && world.walk?(*saved) && City.area(*saved)<17
+        if saved && world.walk?(*saved) && ![17,18].include?(City.area(*saved))
           land(City.area(*saved))
           move_party(*saved)
         else

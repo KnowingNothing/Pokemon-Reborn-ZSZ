@@ -29,6 +29,9 @@ module Azure
         when 'column'
           base=ellipse(x,y-2,w*0.50,[w*0.29,5.5].min)
           ink=[rect(x,y-h*0.49,w*0.36,h*0.47),ellipse(x,y-h*0.91,w*0.50,h*0.09),ellipse(x,y-4,w*0.50,5),base]
+        when 'ridge','crystal'
+          base=ellipse(x,y-1.8,w*(kind=='ridge' ? 0.40 : 0.29),[4.5,h*0.21].min)
+          ink=[ellipse(x,y-h*0.5,w*0.48,h*0.5)]
         when 'tree'
           base=ellipse(x,y-1,w*0.13,[w*0.10,4].min)
           ink=[rect(x,y-h*0.25,w*0.062,h*0.23),ellipse(x,y-h*0.67,w*0.45,h*0.31),

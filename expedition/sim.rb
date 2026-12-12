@@ -106,7 +106,7 @@ module Azure
       return false unless s.is_a?(Hash) && s['v']==1
       return false unless %w[x y].all? { |k| s[k].is_a?(Numeric) && s[k].finite? }
       return false unless %w[xp potions balls].all? { |k| s[k].is_a?(Integer) && s[k]>=0 }
-      ids=(0...world.places.size).to_a
+      ids=world.places.each_index.select { |i| world.places[i] }
       return false unless (0...AVATARS.size).include?(s['avatar']) && s['avatar'].is_a?(Integer)
       return false unless s['pin'].nil? || (ids.include?(s['pin']) && s['pin'].is_a?(Integer))
       return false unless [true,false].include?(s['auto']) && [true,false].include?(s['music'])
@@ -227,8 +227,9 @@ module Azure
       end
     end
 
+    def active_wild?(a); a.distance(hero)<24; end
     def refresh
-      @near=wild.select { |w| w.distance(hero)<24 }
+      @near=wild.select { |w| active_wild?(w) }
       @refresh=time+0.36
       settle_contacts
     end

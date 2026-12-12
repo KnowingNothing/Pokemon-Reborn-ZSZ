@@ -86,7 +86,7 @@ module Azure
       # A blocked direct pursuit sometimes has to increase its distance from
       # the target to get around a rail. Use the same graph as click-to-walk.
       def detour(x,y,tx,ty)
-        return super if zone(x,y)>=19
+        return super if SETS.key?(zone(x,y))
         root=nav_anchor(x,y);goal=nav_anchor(tx,ty)
         return super unless root && goal
         toward=trail(Position.new(*root),goal,1).first
@@ -149,7 +149,7 @@ module Azure
         state=load_map(state)
         if state && !world.walk?(state['x'],state['y'])
           z=world.zone(state['x'],state['y'])
-          xy=world.nearest(state['x'],state['y']) || LOC[z] if z.between?(0,LOC.size-1)
+          xy=world.nearest(state['x'],state['y']) || LOC[z] if City.district?(z)
           state=state.merge('x'=>xy[0],'y'=>xy[1]) if xy
         end
         super(world,power,state)
@@ -344,6 +344,7 @@ module Azure
         manual=keys[:walk] && keys[:walk]!=[0,0]
         @wanted=@walking=nil if manual || keys[:dodge] || keys[:use] || battle?
         super
+        brush_tick unless event
         if @wanted && !battle? && station==@wanted.first && hero.at(*@wanted.last)<=1.6
           x,y=@wanted.last
           hero.face(x-hero.x,y-hero.y)
@@ -370,6 +371,7 @@ module Azure
   end
 end
 require_relative 'travel'
+require_relative 'wilds'
 require_relative 'ports'
 require_relative 'kanto/play'
 

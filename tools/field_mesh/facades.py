@@ -163,6 +163,11 @@ def bake(target):
         if zone in plan["tilemaps"]:
             grid, pieces = bake_tiles(target, int(zone), plan["tilemaps"][zone], items, floor_depth)
             index[zone] = {"scale": [SCALE, SCALE], "cells": grid}
+            if zone == "31":
+                index[zone]["lights"] = [
+                    [x, y, (0xAC8BFF, 0x689BFF, 0xFF70C9, 0x56F7E0)[int(x)%4]]
+                    for x, y, *_ in (i["anchors"] for i in items if i.get("kind") == "crystal")
+                ]
         else:
             with Image.open(target / "city/atlas" / f"{zone}.png") as raw:
                 art = raw.convert("RGB")

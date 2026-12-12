@@ -57,6 +57,30 @@ module RebornTask::ReturnDriver
         return RebornTask.finish(profile:RTP.getSaveFolder,chapters:@trips,handoffs:@switches,combat_handoff:@during_fight,receipt:true,evolved:'quilava',shots:@shots)
       end
       return unless game.bag.key?('quilava')
+      unless @checked_wilds
+        @wild_frames ||= 0
+        @wild_frames+=1
+        if @wild_frames==1
+          game.land(29)
+        elsif @wild_frames==11
+          photo('wild-forest')
+          game.move_party(*Azure::City.position(29,330,390))
+        elsif @wild_frames==14
+          raise 'High grass did not start a field encounter' unless game.battle?
+          photo('wild-grass')
+          game.land(30)
+          game.move_party(*Azure::City.position(30,370,250))
+        elsif @wild_frames==25
+          photo('wild-pass')
+          game.land(31)
+          game.move_party(*Azure::City.position(31,370,280))
+        elsif @wild_frames==35
+          photo('wild-cave')
+          game.land(0)
+          @checked_wilds=true
+        end
+        return
+      end
       raise 'Cannot find the iron gate' unless game.next_journey==:iron_gate
       game.move_party(*game.location(:iron_gate));@press=:F
     elsif mode==:play && reel?

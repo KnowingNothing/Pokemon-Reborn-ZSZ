@@ -20,7 +20,7 @@ module Azure
 
     class Run
       attr_reader :patience
-      def abroad?; zone>=17; end
+      def abroad?; zone==17 || zone==18; end
       def tides
         next_id=TIDE_ORDER.find { |k| !done?(k) }
         next_id==:hinge ? :sun : next_id

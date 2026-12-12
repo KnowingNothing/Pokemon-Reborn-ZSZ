@@ -185,6 +185,23 @@ module Azure
       return story_field if @scene.reel?
       z=@g.zone
       shelter_strips if z==11
+      if z==31
+        @facades.fetch('31').fetch('lights').each do |i,j,color|
+          x,y=City.position(31,i,j)
+          next unless visible?(sx(x),sy(y),@cell*5)
+          a=112+18*Math.sin(@clock*1.8+i)
+          mark(:glow,sx(x),sy(y)-@cell,8*@cell,7*@cell,color,736,a,0,true)
+          mark(:glow,sx(x),sy(y),4*@cell,1.2*@cell,color,737,a,0,true)
+        end
+      end
+      @g.trail_caches.each do |(x,y),kind,title,_|
+        next unless visible?(sx(x),sy(y),70)
+        color=kind=='stone' ? 0x85ebfd : GOLD
+        mark(:glow,sx(x),sy(y)-9,76,42,color,880,161,0,true)
+        pixel_ball(sx(x),sy(y)-10,20,depth(y)+2)
+        mark(:spark,sx(x)+11,sy(y)-24,17,23,WHITE,depth(y)+3,165+82*Math.sin(@clock*3),0,true)
+        placard(x,y,title,color,[:visit,:trail_cache,[x,y]]) if @g.hero.at(x,y).between?(1.9,5.8)
+      end
       @g.city_parcels.each do |key|
         xy=@g.parcel_location(key)
         next unless xy
@@ -410,13 +427,18 @@ module Azure
           mark(:ring,(i*227-@g.view_x*@cell)%W,(i*189-@g.view_y*@cell)%H,54*p,22*p,WHITE,305,166*(1-p)) if i%6==0
         end
       else
-        color=z==16 ? WHITE : ([3,9,15].include?(z) ? AQUA : GOLD)
+        color=[16,30].include?(z) ? WHITE : ([3,9,15,29,31].include?(z) ? AQUA : GOLD)
         31.times do |i|
           u=(i*427.83+Math.sin(i+t*0.89)*30+t*27-@g.view_x*@cell)%W
-          v=(i*337.21+t*(z==16 ? 65 : -23)-@g.view_y*@cell)%H
+          v=(i*337.21+t*([16,30].include?(z) ? 65 : -23)-@g.view_y*@cell)%H
           mark(:glow,u,v,13+i%5,16,color,53001,153+67*Math.sin(t*2+i),0,true)
         end
-        mark(:glow,92,50,1640,1160,0xffcd94,53001,46,0,true) if @g.morning? || z==9
+        if z==31
+          put(file('Expedition/art/media/vignette'),W/2,H/2,W,H,53000,nil,0x080d22,207)
+          [@g.hero,@g.pet].each { |a| mark(:glow,sx(a.x),sy(a.y),8*@cell,5*@cell,0x7ae3ff,829,108,0,true) }
+        elsif @g.morning? || z==9 || z==29
+          mark(:glow,92,50,1640,1160,0xffcd94,53001,46,0,true)
+        end
       end
       if @scene.mode==:play && @g.entered
         f=@g.time-@g.entered

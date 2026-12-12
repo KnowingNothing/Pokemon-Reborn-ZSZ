@@ -113,6 +113,13 @@ module Azure
       u,v=sx(e[:x]),sy(e[:y])
       a=255*(1-t)
       case e[:kind]
+      when :rustle
+        7.times do |i|
+          side=i.odd? ? -1 : 1
+          x=u+side*(0.06+(0.26+i*0.08)*t)*@cell
+          y=v-(0.18+Math.sin(t*Math::PI)*(0.36+i%3*0.16))*@cell
+          medium('leaf',x,y,@cell*0.32,@cell*0.32,44002,@clock+i*0.15,a,side*t*170)
+        end
       when :switch
         d=@cell*(0.44+2.78*t)
         mark(:ring,u,v,d,d*0.59,e[:color],44003,a,0,true)

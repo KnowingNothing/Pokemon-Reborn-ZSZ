@@ -25,7 +25,7 @@ module Azure
       return open_world if tap(:M) || @click==:world
       return resume if back || (tap(:B) && !local_chart) || (tap(:X) && local_chart)
       if tap(:TAB) || tap(:B) || tap(:X) || @click==:atlas_toggle
-        return open_world if index>=17
+        return open_world if [17,18].include?(index)
         if local_chart
           @index=City.outer(index);@local_chart=false
         else
@@ -178,7 +178,7 @@ module Azure
       '从车站北上通往货场，南面的老街藏着电系道馆和一处废渡口。',
       '跨过石桥登上长阶，就是联盟大厅。诊疗站在西岸凉亭。',
       '铁桥将工厂和仓库连在一起。货场西北有条进森林的路。',
-      '下城的树根一直长到温室。沿着台阶往上找，还有人住在这里。',
+      '温室东侧的小径向北通往栖雾森林。走进高草时，留心脚边的声音。',
       '灯塔守着东岬。去潮汐岛的船从西侧码头出发。',
       '山腰是学校，往东有座小天文台。天晴时能从那边上风脊。',
       '过运河有好几条路。自行车行的老板也收旧车铃。',
@@ -187,7 +187,10 @@ module Azure
       '水渠底下有只白色的宝可梦。森林腹地还立着一道古老的门。',
       '村民沿旧铁路绕岛一周。岛西的洞口总能听见歌声。'
     ]
-    TAGLINES[16]='两道山路在吊桥相接。入冬以来，东峰的风铃就再也没响过。'
+    TAGLINES[16]='向西北走，上断风岭。林中藏着穿山的旧道。'
+    TAGLINES[29]='杉木桥以北的草丛有野生宝可梦。西北山洞与东北山道都能到断风岭。'
+    TAGLINES[30]='沿石阶爬上山梁。东面通风脊营地，山腰洞口能绕回栖雾森林。'
+    TAGLINES[31]='水晶湖的两边各有一个出口。西南回森林，东北上山。'
     def city_map
       local=@scene.local_chart
       idx=@scene.index
@@ -199,9 +202,9 @@ module Azure
       label(118,59,title,34,WHITE,:left,z+4,true)
       label(412,61,local ? '街区详图' : '地 区 总 图',18,GOLD,:left,z+4)
       finds=City::SITES.keys.count { |k| @g.inspected?(k) }
-      label(715,57,"探访   #{@g.beacons.length} / #{City::LOC.size}     ·     发现   #{finds} / #{City::SITES.size}",19,WHITE,:center,z+4)
+      label(715,57,"探访   #{@g.beacons.length} / #{City::LOC.compact.size}     ·     发现   #{finds} / #{City::SITES.size}",19,WHITE,:center,z+4)
       pill_map(:world,915,34,137,'M   世界')
-      pill_map(:atlas_toggle,1062,34,210,local ? (idx>=17 ? 'Tab  世界' : 'Tab  地区总图') : 'Tab  街区详图')
+      pill_map(:atlas_toggle,1062,34,210,local ? ([17,18].include?(idx) ? 'Tab  世界' : 'Tab  地区总图') : 'Tab  街区详图')
       pill_map(:back,1283,34,120,'Esc 返回')
       box(26,92,W-52,1,EDGE,z+3)
       box(33,109,1026,686,GOLD,z+2)
@@ -240,7 +243,7 @@ module Azure
         label(x,617,@g.free? ? '自由探索' : "当前目标    #{dest}",18,GOLD,:left,z+5)
       end
       choice(:pin,x,660,314,55,'回车    指路到此',false)
-      if idx>=17
+      if [17,18].include?(idx)
         pill_map(:world,x,739,314,'M    通过世界地图远行')
       elsif @g.can_travel?(here)
         choice(:travel,x,728,314,64,"F    前往#{City::STOPS[here]}",true)
@@ -323,7 +326,11 @@ module Azure
       end
       box(x,403,314,1,EDGE,z)
       label(x,445,'调查过的地点可点击指路',17,MUTE,:left,z)
-      if idx>=17
+      if City::WILDS.key?(idx)
+        label(x,495,'山林手记',20,GOLD,:left,z,true)
+        rows(TAGLINES.fetch(idx),16).each_with_index { |text,i| label(x,530+i*24,text,17,WHITE,:left,z) }
+        return
+      elsif [17,18].include?(idx)
         label(x,495,'间章   ·   门外的人',20,GOLD,:left,z,true)
         line=@g.tides ? City::BEATS[@g.tides][3] : '已完结。可回访神殿与南音馆。'
         label(x,551,line,18,WHITE,:left,z)

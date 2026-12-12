@@ -17,6 +17,74 @@ class CityTest < Minitest::Test
     @g.tick(DT,keys)
   end
 
+  def test_forest_branches_return_to_camp_and_restore_in_cave
+    @g.complete while @g.event
+    @g.wild.clear
+    @g.land(3)
+    [29,31,30,16,30,29,3].each do |dest|
+      from=@g.zone
+      @g.move_party(*GATES[from].fetch(dest))
+      assert_equal dest,@g.station
+      tick(use:true)
+      assert_equal dest,@g.zone
+      refute @g.abroad?
+      assert @g.seen?(dest,GATES[dest].fetch(from))
+      @g=Run.new(@w,{},JSON.parse(JSON.generate(@g.snapshot)))
+      @g.wild.clear
+      assert_equal dest,@g.zone
+    end
+    CAVERNS.each do |z,entries|
+      entries.each do |x,y|
+        assert @w.walk?(*Azure::City.position(z,x,y))
+        refute @w.walk?(*Azure::City.position(z,x,y-20))
+      end
+    end
+    # Players arriving at a gate should be able to walk straight away from it.
+    # A detour found by click-to-walk can hide a rock across the entrance.
+    [[29,3,360,353], [29,31,160,150], [31,29,130,303],
+     [31,30,600,166], [30,31,380,256]].each do |z,from,x,y|
+      assert @w.walk_segment?(*GATES[z].fetch(from),*Azure::City.position(z,x,y)), "#{from} -> #{z}"
+    end
+  end
+
+  def test_only_brushing_the_nest_reveals_the_wild_partner
+    @g.complete while @g.event
+    @g.land(29)
+    w=@g.wild.find { |a| a.id=='eevee' && @w.zone(*a.home)==29 }
+    assert w
+    @g.move_party(*Azure::City.position(29,350,390))
+    refute_includes @g.near,w
+    @g.move_party(*Azure::City.position(29,330,390))
+    tick
+    assert_includes @g.near,w
+    assert w.aggro
+    assert @g.battle?
+    assert @g.fx.any? { |e| e[:kind]==:rustle }
+    assert_equal 29,@g.zone
+  end
+
+  def test_side_path_supplies_are_reachable_and_cannot_be_farmed_by_reloading
+    @g.complete while @g.event
+    @g.wild.clear
+    CACHES.each do |z,items|
+      @g.land(z)
+      items.each do |xy,kind,name,_|
+        assert @g.walk_to(*xy),name
+        1700.times { break unless @g.walking; tick(run:true) }
+        assert_equal :trail_cache,@g.station,name
+        before=[@g.potions,@g.balls,@g.training['credits']]
+        tick(use:true)
+        expected=before.dup
+        expected[%w[heal ball stone].index(kind)]+=kind=='stone' ? 3 : 2
+        assert_equal expected,[@g.potions,@g.balls,@g.training['credits']]
+        @g=Run.new(@w,{},JSON.parse(JSON.generate(@g.snapshot)))
+        @g.wild.clear
+        @g.refresh
+        refute @g.nearby_cache
+      end
+    end
+  end
+
   def test_big_partner_clears_the_player_inside_the_factory_door
     @g.complete while @g.event
     @g.land(2)
@@ -71,6 +139,7 @@ class CityTest < Minitest::Test
       end
     end
     LOC.each_index do |origin|
+      next if SETS.key?(origin)
       start=LOC[origin]
       queue=[start]
       seen={start=>true}
@@ -85,7 +154,7 @@ class CityTest < Minitest::Test
         assert GATES[z][origin]
         assert seen[cell]
       end
-      (LOC+POINT.values+PADS.values.flatten(1)+@w.nests.map { |p| p.first(2) }).each do |cell|
+      (LOC.compact+POINT.values+PADS.values.flatten(1)+@w.nests.map { |p| p.first(2) }).each do |cell|
         assert_equal(@w.zone(*cell)==origin,!!seen[cell],cell.inspect)
       end
     end

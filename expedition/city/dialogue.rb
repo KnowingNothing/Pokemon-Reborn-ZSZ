@@ -211,6 +211,7 @@ module Azure
       return 'Atmosphere- Breath' if [:train,:brake].include?(game.step)
       return 'Atmosphere- Triumph' if game.event==:home
       return 'Atmosphere- Reconnect' if [:shelter,:account,:last].include?(game.event)
+      return 'Atmosphere- '+City::WILDS.fetch(game.zone) if City::WILDS.key?(game.zone)
       rooms=%w[Smoke Pine Waves Flux Majesty Copper Serenity Mirage Peaks Waves Majesty]
       return 'Atmosphere- '+rooms.fetch(game.zone-8) if game.zone>=8
       z=%w[Peridot Opal Peridot Obsidia Coral Onyx Lapis Obsidia][game.zone]

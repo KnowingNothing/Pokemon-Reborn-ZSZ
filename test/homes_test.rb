@@ -17,7 +17,7 @@ class HomesTest < Minitest::Test
     assert_operator game.hero.at(*xy),:<,0.16
   end
   def test_every_door_in_the_connected_street_graph_and_room
-    (LOC+SETS.values).each do |spawn|
+    (LOC.compact+SETS.values).each do |spawn|
       zone=@world.zone(*spawn)
       list=STREETS.fetch(zone,[])
       next if list.empty?
