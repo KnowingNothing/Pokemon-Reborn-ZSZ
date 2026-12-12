@@ -29,6 +29,7 @@ module RebornTask::NightDriver
       if info && %w[msg_food tail_phone wet_ears track_ear knob number_zero act_title].include?(info['cue']) && (clock-changed_at>=0.22 || !info['kind'])
         shot(info['cue'])
       end
+      shot('shelter-lit') if info && info['cue']=='lights_on' && clock-changed_at>1.05
       if info && !info['kind'] && !@paused_line && info['cue']=='msg_food'
         @paused_line=true;return
       end
@@ -50,16 +51,19 @@ module RebornTask::NightDriver
         shot('bag');@click=[:bag_tab,3]
       end
     when :play
-      return @press=:B if !@opened_bag && (@opened_bag=true)
+      unless @opened_bag
+        @opened_bag=true;@press=:B
+        return
+      end
       if game.done?(:volt)
-        raise 'Missing audience lights' if @lamps<1
+        raise 'Missing audience lights' unless @lamps>=1 && game.gym_lights==5 && @shots.key?('shelter-lit')
         flags=Azure::City.story_flags(game.record)
         raise 'Choice lost' unless flags.values_at('intro_tone','ticket_clue','adoption','ledger_choice')==%w[playful knocked cyndaquil aster]
         raise 'Unexpected starter' unless game.bag.key?('cyndaquil') && !game.bag.key?('mudkip')
         raise 'Missing set' unless (Azure::City::CUTS.keys-@seen).empty?
         persist
         RebornTask.finish(profile:RTP.getSaveFolder,flags:flags,scenes:@seen,encounters:@encounters,
-          lamp_rows:@lamps,screens:@shots,frames:@frames,real_time_pacing:false)
+          combat_lamp_rows:@lamps,lamp_rows:game.gym_lights,screens:@shots,frames:@frames,real_time_pacing:false)
       elsif game.battle_key || game.battle?
         key=game.battle_key
         @encounters<<key if key && !@encounters.include?(key)

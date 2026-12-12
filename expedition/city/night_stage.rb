@@ -59,6 +59,22 @@ module Azure
       end
       box(0,0,W,H,0x131b39,44300,(5-lit)*9)
     end
+    def shelter_stage_lights(lit)
+      [80,W-381].each do |side|
+        5.times do |row|
+          y=77+row*17
+          box(side,y+3,301,2,0x35333c,5)
+          6.times do |col|
+            x=side+17+col*52
+            box(x-9,y-2,19,9,NIGHT_INK,6)
+            next unless row<lit
+            mark(:glow,x,y+2,63,27,0xf3b06a,7,115,0,true)
+            box(x-7,y,15,4,0xffe4a8,8)
+          end
+        end
+      end
+      box(0,0,W,540,0xffcf86,9,lit*4)
+    end
     def voltorb_sprite(x,y,height,z)
       b=file('Graphics/Battlers/voltorb')
       # Reborn's local battler sheet is divided into four regular columns.
@@ -100,6 +116,11 @@ module Azure
       put(b,W/2+shift,310,W*zoom,tall*zoom,1,rect)
       box(0,0,W,550,0x1e2645,3,set=='electric_gym_shelter' && @scene.script_id==:gym ? 81 : 26)
       light=SET_LIGHT.fetch(City::CUT_MAPS.fetch(set)['filter'])
+      if set=='electric_gym_shelter'
+        lit=@scene.script_id==:volt ? (cue=='lights_on' ? (1+age*6).to_i.clamp(1,5) : 5) : 0
+        shelter_stage_lights(lit)
+        light=[light[0]+lit*2,light[1]+lit,light[2]]
+      end
       shots=cut.fetch('shots').map { |v| v['cue'] }
       i=shots.index(cue)
       SET_CAST.fetch(set).sort_by { |v| v[2] }.each do |role,x,y,h|
