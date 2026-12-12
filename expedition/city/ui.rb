@@ -67,10 +67,8 @@ module Azure
     end
 
     def portrait(who)
-      faces={you:(AVATARS[@g.avatar].start_with?('girl') ? 1 : 0),zhou:2,kid:3,he:4,ame:5,julia:6,cain:7}
-      faces[:lin]=faces[:you]
-      if (i=faces[who])
-        put(file(CITY_ART+'travelers'),216,684,231,231,MENU+6,[(i%4)*400,(i/4)*400,400,400])
+      if (rect=traveler_rect(who))
+        put(file(CITY_ART+'travelers'),216,684,231,231,MENU+6,rect)
       elsif illustrated_person?(who) || who==:aspect || who==:copy || @collection['mon'].key?(who.to_s)
         id=who==:aspect ? 'arceus' : who==:copy ? 'meowth' : art_person(who)
         fitted(art_file('portraits/'+id),216,684,282,231,MENU+6)

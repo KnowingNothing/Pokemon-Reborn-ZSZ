@@ -1,15 +1,14 @@
-"""Bake the same pixel grid into navigation plates and their foreground cutouts."""
+"""Prepare UI assets and transparent set dressing. Leave the source plates intact."""
 from pathlib import Path
-from PIL import Image, ImageEnhance, ImageDraw, ImageFilter, ImageOps
-import json
+from PIL import Image, ImageDraw, ImageFilter
 import sys
 
 
 def shelter(im):
     d = ImageDraw.Draw(im)
     # Benches on the raised side galleries, away from the playable centre.
-    for x in (34, 80, 128, 548, 597, 645):
-        for y in (125, 148):
+    for x in (34, 80, 128, 426, 472, 518):
+        for y in (98, 119):
             d.rectangle((x,y,x+32,y+4), fill="#483438")
             d.line((x,y,x+32,y), fill="#bd916b", width=2)
             for xx in (x+3,x+27):
@@ -32,13 +31,6 @@ def station(im):
     d.rectangle((446,150,448,153),fill="#8de3ac")
     d.line((421,198,420,192,416,189,406,189),fill="#483c39",width=5)
     d.line((421,195,419,191,415,188,405,188),fill="#b19e8a",width=2)
-
-
-def district_sources(target):
-    for path in sorted((target/"city/atlas").glob("*.png")):
-        yield path, path.stem
-    for name in ("arrival","wreck-night","cityvista","service-platforms"):
-        yield target/("city/art/"+name+".png"),name
 
 
 def keepsakes(target):
@@ -115,33 +107,11 @@ def portraits(target):
 def bake(target):
     portraits(target)
     keepsakes(target)
-    sources=list(district_sources(target))
-    palette=Image.new("RGB",(96,64*len(sources)))
-    for i,(path,_) in enumerate(sources):
-        with Image.open(path) as f:
-            palette.paste(ImageEnhance.Color(f.convert("RGB").resize((96,64))).enhance(.70),(0,i*64))
-    palette=palette.quantize(colors=160,method=Image.Quantize.MEDIANCUT)
-    for path,key in sources:
-        with Image.open(path) as f:
-            size=f.size
-            resolution=(1200,1200) if key=="service-platforms" else (720,720)
-            low=ImageOps.contain(f.convert("RGB"),resolution,Image.Resampling.LANCZOS)
-        if key in ("0","11"):
-            low=low.resize((720,480),Image.Resampling.LANCZOS)
-            (station if key=="0" else shelter)(low)
-        low=ImageEnhance.Color(low.filter(ImageFilter.MedianFilter(3))).enhance(.70)
-        if key in ("0","2","7","arrival"):
-            low=Image.blend(low, Image.new("RGB",low.size,"#476283"),.11)
-        elif key in ("18","19","20"):
-            low=Image.blend(low, Image.new("RGB",low.size,"#ffdba0" if key!="18" else "#a29dce"),.08)
-        low.quantize(palette=palette,dither=Image.Dither.NONE).resize(size,Image.Resampling.NEAREST).save(path)
-    # Small map chunks are already authored on a grid. Keep joined edges intact.
-    for path in (target/"land").glob("*_*.png"):
-        with Image.open(path) as f:
-            low=f.convert("RGB").resize((max(1,f.width//2),max(1,f.height//2)),Image.Resampling.BOX)
-            tinted=ImageEnhance.Color(low).enhance(.70).quantize(palette=palette,dither=Image.Dither.NONE)
-            tinted.resize(f.size,Image.Resampling.NEAREST).save(path)
+    for district, draw in ((0, station), (11, shelter)):
+        overlay = Image.new("RGBA", (720, 480))
+        draw(overlay)
+        overlay.save(target / "city/art" / f"fixture-{district}.png")
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     bake(Path(sys.argv[1]))

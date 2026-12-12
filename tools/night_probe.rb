@@ -26,7 +26,7 @@ module RebornTask::NightDriver
     when :dialogue
       info=current_shot
       @seen<<script_id unless @seen.include?(script_id)
-      if info && %w[msg_food tail_phone wet_ears track_ear knob number_zero act_title].include?(info['cue']) && (clock-changed_at>=0.22 || !info['kind'])
+      if info && %w[msg_food tail_phone wet_ears track_ear knob rear_exit addresses queue number_zero act_title].include?(info['cue']) && (clock-changed_at>=0.22 || !info['kind'])
         shot(info['cue'])
       end
       shot('shelter-lit') if info && info['cue']=='lights_on' && clock-changed_at>1.05

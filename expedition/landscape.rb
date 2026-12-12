@@ -78,7 +78,12 @@ module Azure
     def visible?(u,v,size)
       u>=-size && u<=W+size && v>=-size && v<=H+size
     end
-    def depth(y); 4500+y*100; end
+    # Only the current district is visible. Local depth keeps the farthest
+    # story maps below the HUD as new rows are added to the packed world.
+    def depth(y)
+      y-=City.origin(@g.zone)[1] if @g.city?
+      4500+y*100
+    end
     def scenery(x,y,i)
       u=sx(x); v=sy(y)
       if (home=City::ISLAND_HOMES[[x,y]])
@@ -189,7 +194,7 @@ module Azure
         mark(selected ? :target : :ring,u,v+lift,span*1.52,span*0.78,color,959,250)
       end
       sprite.color.set(255,255,255,255) if @now-a.hit<2.0/60
-      sprite.color.set(255,157,98,70+Math.sin(@now*15)*45) if a.cast
+      sprite.color.set(255,157,98,31+Math.sin(@now*15)*12) if a.cast
       at=(trainer ? v-body : top)-9
       if !friendly
         if @scene.mode==:play && !down

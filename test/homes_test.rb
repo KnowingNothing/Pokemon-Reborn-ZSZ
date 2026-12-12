@@ -36,8 +36,11 @@ class HomesTest < Minitest::Test
         assert_equal h,@g.nearest_home
         assert @g.enter_house(h)
         assert_equal @g.world.entry,[@g.hero.x,@g.hero.y]
-        @g.world.furniture.each do |_,x,y,_,_|
+        @g.world.furniture.each do |_,x,y,w,d|
           refute @g.world.walk?(*@g.world.point(x,y)),h.id
+          refute @g.world.walk?(*@g.world.point(x+w/2+0.25,y)),h.id
+          refute @g.world.walk?(*@g.world.point(x,y+d/2+0.14)),h.id
+          assert @g.world.walk?(*@g.world.point(x+w/2+0.28,y+d/2+0.15)),h.id
         end
         walk(@g,@g.world.evidence);@g.tick(1.0/30,use:true)
         assert_equal [h.title,h.clue],@g.room_text

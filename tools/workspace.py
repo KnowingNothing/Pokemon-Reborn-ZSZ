@@ -210,16 +210,21 @@ def stage_island(game):
         clone(textures / name, packed / name)
     for face in (gallery / 'people').glob('*-face.png'):
         shutil.copy2(face, packed / 'people' / face.name)
+    # Use the original transparent bust on each reference sheet for the
+    # supporting cast. Their small field portraits stay in the dialogue UI.
+    for actor in ('aster', 'eclipse', 'sirius', 'flo'):
+        shutil.copyfile(ROOT / f'expedition/illustrations/cast/{actor}.png',
+                        packed / 'people' / f'{actor}-stage.png')
     bake_field_audio(game)
     write_knocks(game / 'Expedition/city/art')
     subprocess.run(['python3',ROOT/'tools/night_score.py',target/'city/art/score'],check=True)
     clone(bake_island(), game / 'Expedition/land')
     clone(bake_island('city'), game / 'Expedition/streets')
     subprocess.run(['python3',ROOT/'tools/field_mesh/field_effects.py',target/'art/media'],check=True)
-    subprocess.run(['python3',ROOT/'tools/field_mesh/paint_scenery.py',target],check=True)
-    subprocess.run(['python3',ROOT/'tools/field_mesh/build_structures.py',target/'structures'],check=True)
     subprocess.run(['python3',ROOT/'tools/hd_districts.py',target],check=True)
     subprocess.run(['python3',ROOT/'tools/field_mesh/facades.py',target],check=True)
+    # Hinged doors sample the exact facade used in the street, including tiled streets.
+    subprocess.run(['python3',ROOT/'tools/field_mesh/build_structures.py',target/'structures'],check=True)
     subprocess.run(['node',ROOT/'tools/artstudio/lightmaps.cjs',target],cwd=ROOT,check=True)
     art = game / 'Expedition/art'
     subprocess.run(['/usr/bin/sips','-s','format','png',art/'marks.svg','--out',art/'marks.png'],

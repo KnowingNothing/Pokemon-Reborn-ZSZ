@@ -30,8 +30,8 @@ module Azure
     end
     def story_field
       g=@g
-      if g.dual_plane? && @scene.mode==:play
-        box(0,0,W,H,g.plane==0 ? 0x174274 : 0x825d34,44300,28)
+      if g.dual_plane? && @scene.mode==:play && (g.plane!=0 || @sun!=SUN[:shrine])
+        box(0,0,W,H,g.plane==0 ? 0x174274 : 0x825d34,11,28)
       end
       return if g.battle_key
       pos=g.waypoint || [g.hero.x,g.hero.y]
@@ -60,7 +60,7 @@ module Azure
       h=field_height(id,human,at:[wx,wy],placement:placement)
       v=sy(wy);u=sx(wx)
       return unless visible?(u,v,h)
-      dz=depth(world_point(u,v)[1])
+      dz=depth(placement==:altar ? y : wy)
       clip,frame,facing=g.field_cast[:speaker].atlas_pose(g.time)
       if clip==:idle
         frame=nil

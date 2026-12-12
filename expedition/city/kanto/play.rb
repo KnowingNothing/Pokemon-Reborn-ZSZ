@@ -47,7 +47,7 @@ module Azure
         base=STREETS.fetch(zone,[])
         return base if base.empty?
         @local_houses[[zone,cue.place]] ||= base.map do |h|
-          next h if zone==19 && cue.place.include?('真新镇')
+          next h if [19,28].include?(zone) && cue.place.include?('真新镇')
           room=h.dup
           room.title=cue.place.split('·').first.strip+' · '+(zone==19 ? '林间驿舍' : h.title)
           if zone==19
@@ -99,7 +99,14 @@ module Azure
         clear_actions
         fresh=cue.spawn || !@pet.is_a?(Guest)
         here=cue.spawn || [hero.x,hero.y]
-        here=save['xy'] if save && world.walk?(*save['xy']) && world.zone(*save['xy'])==cue.z
+        if save
+          saved=save.fetch('xy')
+          # The challenger town previously shared district 20 with the gym.
+          if cue.z==28 && world.zone(*saved)==20
+            saved=saved.zip(City.origin(28),City.origin(20)).map { |v,a,b| v+a-b }
+          end
+          here=world.nearest(*saved) || here if world.zone(*saved)==cue.z
+        end
         here=script.cues.take(n+1).reverse.find(&:spawn).spawn if world.zone(*here)!=cue.z
         @page=0
         @pair=@lit=@event=@post=@focus=@locked=@battle_key=@walking=@wanted=@won_at=nil

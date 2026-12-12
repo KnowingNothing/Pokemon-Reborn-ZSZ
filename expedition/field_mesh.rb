@@ -144,6 +144,13 @@ module Azure
       put(bmp,x+(l+w/2.0)*unit,y+(t+h/2.0)*unit,w*unit,h*unit,z,[0,0,w,h],nil,alpha)
     end
 
+    # The pivot is the planted sole (or the point directly underneath a
+    # hovering body). Cast shadows, lunges and airborne poses use a separate offset.
+    def contact_shadow(x,y,height,width,z,alpha=255)
+      span=(width*0.64).clamp(height*0.33,height*1.08)
+      mark(:disc,x,y,span,(span*0.34).clamp(height*0.085,height*0.2),0x0f1423,z,(115*alpha/255.0).round)
+    end
+
     def model_preview(id,human,x,y,height,z)
       key=human ? "trainer-#{id}" : id
       figure=@mesh_figures[[:preview,key]] ||= MeshFigure.new(MeshMotion.new(human))
@@ -157,7 +164,7 @@ module Azure
       bmp,unit,l,t,w,h=mesh_surface(figure,key,id,human,height,yaw,0.0,poses,SUN[:stone])
       # Centre the stage on the same floor pivot throughout the rotation.
       cx=x+(l+w/2)*unit; cy=y+(t+h/2)*unit
-      mark(:disc,x,y,w*unit*0.62,height*0.069,INK,z-1,130)
+      contact_shadow(x,y,height,w*unit,z-1)
       put(bmp,cx,cy,w*unit,h*unit,z,[0,0,w,h])
     end
 
@@ -190,8 +197,9 @@ module Azure
       bitmap,unit,l,t,bw,bh,sl,st,sw,sh=mesh_surface(figure,key,id,human,height,motion.yaw,motion.bank,poses,@sun,look)
       body=[0,0,bw,bh];cx=x+(l+bw/2)*unit;cy=y+(t+bh/2)*unit
       contact=@sun.density*alpha/255.0; gap=(lift/height).clamp(0.0,0.65)
-      mark(:glow,ax,ay+height*0.014,height*(0.46+gap*0.36),height*0.14,0x202c35,753,contact*(1.15-gap))
-      mark(:disc,ax,ay+height*0.006,height*0.26,height*0.060,0x172532,754,contact*(0.66-gap))
+      # Do not pump the contact ellipse with the animated bounding box.
+      span=human ? height*0.62 : height*standing_extent(id).first/field_height(id,false,1.0)
+      contact_shadow(ax,ay,height,span,956,alpha)
       shade=unit*2
       put(bitmap,ax+(sl+sw/2)*shade+@sun.dx*lift,ay+(st+sh/2)*shade+@sun.dy*lift,
           sw*shade,sh*shade,755,[0,bh+2,sw,sh],nil,contact*(1-gap*0.55)*(1+(luma-120)*0.0012))

@@ -29,6 +29,7 @@ module Azure
     end
 
     SETS={}
+    TILE_ZONES=[3,16,19,28].freeze
     LOC=[]; POINT={}; GATES=Array.new(DISTRICTS.size) { {} }
     SHAPES=[]; NESTS=[]; DETAIL=Array.new(DISTRICTS.size) { [] }
     here=nil
@@ -65,6 +66,7 @@ module Azure
       def initialize
         @solid=Array.new(56*((LOC.size+SETS.size+3)/4)) { '1'*(80*4) }
         @surfaces={}
+        @tilemaps={}
         @foreground=Scenery.read
         SHAPES.group_by(&:first).each do |z,shapes|
           floor=Surface.new
@@ -76,6 +78,9 @@ module Azure
           houses=STREETS.fetch(z,[])
           houses.each do |h|
             floor.polygon([[h.x-7,h.y+1],[h.x+7,h.y+1],[h.x+7,h.y+12],[h.x-7,h.y+12]],"\1")
+          end
+          if TILE_ZONES.include?(z)
+            @tilemaps[z]={land:floor.pack,lanes:shapes.select { |s| s[1]=='lane' }.map { |s| s.last }}
           end
           @foreground[z].each do |item|
             floor.polygon(item['foot'],"\0") if item['foot']
@@ -91,7 +96,7 @@ module Azure
         end
       end
       def export
-        {foreground:@foreground,surfaces:@surfaces,places:LOC,props:[],nests:NESTS,solid:@solid,tiles:@solid,zones:[],maze:[0]*4,scarf:[-1,-1]}
+        {foreground:@foreground,tilemaps:@tilemaps,surfaces:@surfaces,places:LOC,props:[],nests:NESTS,solid:@solid,tiles:@solid,zones:[],maze:[0]*4,scarf:[-1,-1]}
       end
     end
   end

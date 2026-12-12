@@ -359,7 +359,6 @@ module Azure
           @haze.fill_rect(3*a,3*b,3,3,clear ? seen : (floor ? street : unknown))
         end
       end
-      @haze.blur if @haze.respond_to?(:blur)
       @haze
     end
     def local_art(idx)

@@ -105,6 +105,7 @@ module Azure
                      latias_mega lugia mewtwo moltres ninetales onix palkia raichu_y rayquaza
                      reshiram xerneas yveltal zapdos zekrom].freeze
       def speaker_mark(who,x,y)
+        return [x,y-1.45,0,:altar] if zone==18 && who==:arceus
         if zone==21 && who==:gyarados
           point=kind=='hold' ? [207,242] : [437,138]
           return [*City.position(21,*point),kind=='hold' ? 2 : 1,:pool]
@@ -126,7 +127,8 @@ module Azure
           id=who==:copy ? 'meowth' : who.to_s
           u,v,_,place=speaker_mark(who,x,y)
           over_water=place==:pool || (script.key=='1999' && who==:lugia)
-          yield :speaker,id,u,v,!Contacts::RADII.key?(id),over_water ? :water : :stand
+          behaviour=place==:altar ? :altar : (over_water ? :water : :stand)
+          yield :speaker,id,u,v,!Contacts::RADII.key?(id),behaviour
         end
         list=Stories::EXTRA.dig(script.key,n) || []
         list.each_with_index do |other,i|

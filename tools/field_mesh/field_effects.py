@@ -94,3 +94,22 @@ for kind in ('fire','smoke','dark','steam','ring','waterjet','wind','psychic','e
     atlas=Image.new('RGBA',(N*8,N*4))
     for i in range(COUNT):atlas.paste(frame(kind,i/COUNT),(i%8*N,i//8*N))
     atlas.save(DEST/(kind+'.png'))
+
+# White alpha masks, tinted at draw time. The fan's near half-width matches
+# the 0.18-cell allowance on both sides of the caster in Battle#contains?.
+cone = Image.new("RGBA", (512, 512))
+half = round(256 * 0.18 / (0.18 + 2.15))
+ImageDraw.Draw(cone).polygon([(0, 256 - half), (511, 0), (511, 511), (0, 256 + half)], fill="white")
+cone.save(DEST / "cone.png")
+
+
+def mask(name, alpha):
+    out = Image.new("RGBA", (alpha.shape[1], alpha.shape[0]), "white")
+    out.putalpha(Image.fromarray(np.uint8(255 * np.clip(alpha, 0, 1))))
+    out.save(DEST / (name + ".png"))
+
+
+v, u = np.mgrid[-1:1:512j, -1:1:768j]
+mask("vignette", fade(0.48, 1.48, np.hypot(u, v)))
+v, u = np.mgrid[-1:1:128j, 0:1:768j]
+mask("ray", (1 - fade(0.45, 1.0, u)) * (1 - fade(u * .63, u + .02, np.abs(v))))

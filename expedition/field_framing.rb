@@ -13,7 +13,7 @@ module Azure
       case @g.zone
       when 8,12,13,14,23,25 then :room
       when 11,20,21,22,26 then :arena
-      when 9,10,16,19,27 then :outdoors
+      when 9,10,16,19,27,28 then :outdoors
       when 15,18,24 then :sanctuary
       else :street
       end

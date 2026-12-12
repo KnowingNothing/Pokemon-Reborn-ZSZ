@@ -87,8 +87,10 @@ module Azure
           list.each do |h|
             foot,ink=house(h)
             half,tall=City.door_size(h.w,h.h)
-            out[z]<<{'foot'=>foot,'ink'=>ink,'base'=>h.y,'home'=>h.id,
-                     'door'=>[h.x-half,h.y-tall,h.x+half,h.y]}
+            building={'foot'=>foot,'ink'=>ink,'base'=>h.y,'home'=>h.id,
+                      'door'=>[h.x-half,h.y-tall,h.x+half,h.y]}
+            building['bounds']=[h.x,h.y,h.w,h.h,h.kind] if TILE_ZONES.include?(z)
+            out[z]<<building
           end
         end
         File.foreach(File.join(__dir__,'architecture.txt')) do |line|
@@ -110,7 +112,11 @@ module Azure
           else
             foot,ink=prop(kind,values.map(&:to_f))
           end
-          out[zone.to_i]<<{'foot'=>foot,'ink'=>ink,'kind'=>kind}
+          piece={'foot'=>foot,'ink'=>ink,'kind'=>kind}
+          if TILE_ZONES.include?(zone.to_i)
+            piece['anchors']=values.flat_map { |p| p.split(',').map(&:to_f) }
+          end
+          out[zone.to_i]<<piece
         end
         out
       end

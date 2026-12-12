@@ -295,8 +295,8 @@ module Azure
       unit=[height/[hm,ph].max,width/(hw+gap+pw)].min
       left=x-(hw+gap+pw)*unit/2
       hx=left+hw*unit/2; px=left+(hw+gap+pw/2)*unit
-      mark(:disc,hx,y,hw*unit*0.75,hm*unit*0.075,INK,z-1,130)
-      mark(:disc,px,y,pw*unit*0.70,pm*unit*0.09,INK,z-1,130)
+      contact_shadow(hx,y,hm*unit,hw*unit,z-1)
+      contact_shadow(px,y,pm*unit,pw*unit,z-1)
       person(role,hx,y,hm*unit,z,2)
       field_art(mon,false,1,nil,px,y,pm*unit,z)
     ensure

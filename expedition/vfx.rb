@@ -16,9 +16,9 @@ module Azure
       fade=[1,(p[:until]-@now)*1.4].min
       base={fire:0xa32510,grass:0x459818,ice:0x4fd9ef,water:0x218fd4,
             electric:0xe6951b,psychic:0xb25acc,dark:0x3e2b78}.fetch(type,0xdcb278)
-      mark(:field,x,y,r*2,r*2,base,710,216*fade)
+      mark(:field,x,y,r*2,r*2,base,710,72*fade)
       mark(:ring,x,y,r*1.99,r*1.99,p[:team]==:wild ? RED : color,719,144*fade)
-      mark(:glow,x,y,r*1.9,r*1.9,color,731,79*fade,0,true)
+      mark(:glow,x,y,r*1.9,r*1.9,color,731,32*fade,0,true)
       6.times do |i|
         rot=i*2.4+p[:x]
         u=x+r*(i+4)*0.088*Math.cos(rot)
@@ -48,32 +48,64 @@ module Azure
       mark(:ring,x,y,r*1.83*age,r*1.83*age,WHITE,739,98*fade)
     end
 
+    # Rasterize one silhouette, with the rim inside the actual damage area.
+    # The fill has one alpha even at the end of the windup. Its width never
+    # depends on how many timing markers or sprites are drawn above it.
+    def warning_disc(diameter)
+      side=[(diameter*PIXELS/4).round*4,4].max
+      cached=@warnings.delete(side)
+      return @warnings[side]=cached if cached
+      radius=side/2.0
+      inner=[radius-2*PIXELS,0].max
+      clear=[0,0,0,0].pack('C*')
+      edge=[255,105,73,255].pack('C*')
+      inside=[243,67,36,45].pack('C*')
+      data=String.new(encoding:Encoding::BINARY)
+      side.times do |i|
+        y=i+0.5-radius
+        outer=Math.sqrt(radius**2-y*y).round
+        solid=y.abs<inner ? Math.sqrt(inner**2-y*y).round : 0
+        wing=clear*(side/2-outer)+edge*(outer-solid)
+        data<<wing<<inside*(solid*2)<<edge*(outer-solid)<<clear*(side/2-outer)
+      end
+      bitmap=Bitmap.new(side,side)
+      bitmap.raw_data=data
+      @warnings[side]=bitmap
+    end
+
+    def warning_edge(x,y,u,v,color)
+      put(@white,(x+u)/2,(y+v)/2,Math.hypot(u-x,v-y),2,895,nil,color,248,degrees(u-x,v-y))
+    end
+
     def warning(a)
-      t=(@now-a[:start])/(a[:end]-a[:start])
+      t=((@now-a[:start])/(a[:end]-a[:start])).clamp(0.0,1.0)
       u,v=sx(a[:x]),sy(a[:y])
       w=a[:rad]*2*@cell
-      color=0xfc4535
+      edge=t>0.8 ? 0xffe29a : 0xff6949
       move_animation(a,((t-0.54)/0.46).clamp(0.0,1.0)) if a[:caster] && t>0.54
-      if a[:style]==:cone
-        x,y=sx(a[:ox]),sy(a[:oy]);d=a[:len]*@cell
-        18.times do |i|
-          q=(i+0.5)/18.0
-          put(@white,x+a[:ux]*d*q,y+a[:uy]*d*q,d/18.0+1,w*q,891,nil,q<t ? 0xff792d : color,110,degrees(a[:ux],a[:uy]))
-        end
-      elsif a[:style]==:line || (!a[:style] && a[:slot]==1)
-        x,y=sx(a[:ox]),sy(a[:oy]); d=a[:len]*@cell
-        angle=degrees(a[:ux],a[:uy])
-        put(@white,(u+x)/2,(v+y)/2,d,w,891,nil,color,102,angle)
-        put(@white,x+(u-x)*t/2,y+(v-y)*t/2,d*t,w,892,nil,0xff5e1f,95,angle)
-        mark(:lane,(u+x)/2,(v+y)/2,d,w,color,895,218,angle)
-        mark(:lane,x+(u-x)*t/2,y+(v-y)*t/2,d*t,w*0.94,0xffbd63,896,177,angle)
-      else
-        mark(:disc,u,v,w,w,color,891,119)
-        mark(:disc,u,v,w*t,w*t,0xff6b23,892,78)
-        mark(:alarm,u,v,w,w,color,895,219)
-        mark(:alarm,u,v,w*t,w*t,0xffad71,896,129)
-        mark(:target,u,v,w*0.51,w*0.51,WHITE,897,230)
+      unless a[:style]==:cone || a[:style]==:line || (!a[:style] && a[:slot]==1)
+        sp=put(warning_disc(w),u,v,w,w,891)
+        sp.tone.set(0,105,69,0) if t>0.8
+        return
       end
+      x,y=sx(a[:ox]),sy(a[:oy])
+      length=a[:len]*@cell
+      return if length<1
+      angle=degrees(a[:ux],a[:uy])
+      start=a[:style]==:cone ? 0.18*@cell : w/2
+      finish=a[:style]==:cone ? start+w/2 : w/2
+      if a[:style]==:cone
+        # A continuous trapezoid, matching the perpendicular test in contains?.
+        put(file('Expedition/art/media/cone'),(u+x)/2,(v+y)/2,length,finish*2,891,nil,0xf34324,45,angle)
+      else
+        put(@white,(u+x)/2,(v+y)/2,length,w,891,nil,0xf34324,45,angle)
+      end
+      dx,dy=-a[:uy],a[:ux]
+      [-1,1].each do |sign|
+        warning_edge(x+sign*dx*start,y+sign*dy*start,u+sign*dx*finish,v+sign*dy*finish,edge)
+      end
+      warning_edge(u-dx*finish,v-dy*finish,u+dx*finish,v+dy*finish,edge)
+      warning_edge(x-dx*start,y-dy*start,x+dx*start,y+dy*start,edge)
     end
 
     def effect(e)

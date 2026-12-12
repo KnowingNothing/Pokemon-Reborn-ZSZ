@@ -119,6 +119,21 @@ class KantoTest < Minitest::Test
     assert_equal ['call','supper'],@g.missing(Stories::ALL['twin'])
     assert_empty @g.pending
   end
+  def test_challenger_town_restores_an_old_gym_coordinate
+    key='return_rift'
+    @g.record['home']=0
+    act=Stories::ALL.fetch(key).cues.index { |c| c.z==28 }
+    old=Azure::City.position(20,360,300)
+    @g.pending[key]={'act'=>act,'pick'=>0,'known'=>@g.testimony,'page'=>0,
+                     'xy'=>old,'spoken'=>false,'fighting'=>false,'pet'=>@g.pet.id}
+    r=Reel.new(load_copy(@g),key)
+    assert_equal Azure::City.position(28,360,300),[r.hero.x,r.hero.y]
+    assert_equal 28,r.zone
+    assert_equal 2,r.street_addresses.size
+    assert r.world.walk?(r.hero.x,r.hero.y)
+    again=Reel.new(load_copy(r),key)
+    assert_equal [r.hero.x,r.hero.y],[again.hero.x,again.hero.y]
+  end
   def test_all_walks_abilities_and_transcript
     after_supper
     @g.record['home']=0

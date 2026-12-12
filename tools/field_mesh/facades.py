@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from tilemaps import bake_tiles, SCALE
 
 
 def roof_contour(polygon, art):
@@ -155,26 +156,42 @@ def fragments(art, item, doors):
 def bake(target):
     front = target / "streets/front"
     front.mkdir(exist_ok=True, parents=True)
-    source = json.loads((target / "streets/city.json").read_text())["foreground"]
+    plan = json.loads((target / "streets/city.json").read_text())
+    source = plan["foreground"]
     index = {}
     for zone, items in source.items():
-        with Image.open(target / "city/atlas" / f"{zone}.png") as raw:
-            art = raw.convert("RGB")
-        doors = [(item["home"], item["door"]) for item in items if "home" in item]
-        pieces = [p for item in items for p in fragments(art, item, doors)]
+        if zone in plan["tilemaps"]:
+            grid, pieces = bake_tiles(target, int(zone), plan["tilemaps"][zone], items, floor_depth)
+            index[zone] = {"scale": [SCALE, SCALE], "cells": grid}
+        else:
+            with Image.open(target / "city/atlas" / f"{zone}.png") as raw:
+                art = raw.convert("RGB")
+            fixture = target / "city/art" / f"fixture-{zone}.png"
+            if fixture.exists():
+                with Image.open(fixture) as overlay:
+                    details = overlay.resize(art.size, Image.Resampling.NEAREST)
+                    art.paste(details, mask=details.getchannel("A"))
+            doors = [(item["home"], item["door"]) for item in items if "home" in item]
+            pieces = [p for item in items for p in fragments(art, item, doors)]
+            index[zone] = {"scale": [art.width / 720, art.height / 480]}
         if not pieces:
             continue
         # Pack one texture per area. Tile origins stay registered to the original map.
         width = max(1024, max(p.width + 2 for _, _, _, p in pieces))
         x = y = row = 0
         entries = []
+        packed = {}
         for depth, left, top, patch in sorted(pieces, key=lambda a: -a[3].height):
             w, h = patch.size
+            if id(patch) in packed:
+                entries.append((depth, left, top, *packed[id(patch)], patch))
+                continue
             if x + w + 1 > width:
                 x = 0
                 y += row + 2
                 row = 0
             entries.append((depth, left, top, x, y, patch))
+            packed[id(patch)] = (x, y)
             row = max(row, h)
             x += w + 2
         sheet = Image.new("RGBA", (width, y + row + 1))
@@ -184,7 +201,7 @@ def bake(target):
             w, h = patch.size
             rows.append([depth, left, top, x, y, w, h])
         sheet.save(front / f"{zone}.png", compress_level=3)
-        index[zone] = {"scale": [art.width / 720, art.height / 480], "pieces": rows}
+        index[zone]["pieces"] = rows
     (front / "index.json").write_text(json.dumps(index, separators=(",", ":")))
 
 

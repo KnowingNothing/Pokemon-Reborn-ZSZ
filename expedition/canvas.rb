@@ -29,7 +29,7 @@ module Azure
       @viewport.z=400_001
       @pool=[]; @buttons=[]
       @files={}; @chunks={}; @labels={}; @plates={}
-      @areas={}
+      @areas={};@warnings={}
       prepare_illustrations
       prepare_field_meshes
       prepare_field_light
@@ -43,7 +43,7 @@ module Azure
     def dispose
       @front_sheets&.each_value(&:dispose)
       @pool.each(&:dispose)
-      [@files,@chunks,@labels,@plates,@areas].each { |d| d.each_value(&:dispose) }
+      [@files,@chunks,@labels,@plates,@areas,@warnings].each { |d| d.each_value(&:dispose) }
       @drawings.each_value { |b,_| b.dispose }
       @expressions.each_value { |entry| entry[0].dispose }
       @architecture.each_value { |e| e[0].dispose } if @architecture
@@ -117,6 +117,7 @@ module Azure
       end
       @chunks.shift.last.dispose while @chunks.size>28
       @areas.shift.last.dispose while @areas.size>5
+      @warnings.shift.last.dispose while @warnings.size>16
       @labels.shift.last.dispose while @labels.size>410
       @plates.shift.last.dispose while @plates.size>160
     end

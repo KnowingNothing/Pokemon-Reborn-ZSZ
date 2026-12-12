@@ -84,7 +84,13 @@ module Azure
       def walk?(x,y)
         u=x-origin[0];v=y-origin[1]
         u.abs<=11.62 && v.between?(-7.53,7.52) &&
-          furniture.none? { |_,a,b,w,d| (u-a).abs<w/2+0.17 && (v-b).abs<d/2+0.12 }
+          furniture.none? do |_,a,b,w,d|
+            # The shoe contact is an ellipse. Clear the desk edge and bench feet
+            # while still allowing the player to round the corners.
+            dx=[(u-a).abs-w/2,0].max
+            dy=[(v-b).abs-d/2,0].max
+            (dx/0.32)**2+(dy/0.18)**2<1
+          end
       end
       def nearest(x,y)
         return [x,y] if walk?(x,y)

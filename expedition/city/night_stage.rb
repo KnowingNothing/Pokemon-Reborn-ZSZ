@@ -7,39 +7,7 @@ module Azure
       'cold_rain_blue'=>[-17,-6,12], 'warm_amber'=>[12,5,-9], 'tape_green'=>[-10,3,-3],
       'rain_iron'=>[-13,-5,4], 'factory_copper'=>[8,-3,-12], 'shelter_lamps'=>[8,2,-8]
     }.freeze
-    SET_CAST={
-      'train_interior_night'=>[[:you,554,558,194],['pikachu',579,503,87],[:ame,849,498,165],[:kid,1037,492,124],[:he,1194,474,150]],
-      'peridot_station_wreck'=>[[:you,517,519,173],['pikachu',628,514,101],[:julia,375,499,166],[:kid,939,493,127],[:ame,770,472,157]],
-      'league_hall'=>[[:you,556,521,168],['partner',663,531,94],[:ame,836,485,163],[:cain,984,493,163]],
-      'north_depot'=>[[:you,366,516,166],['partner',471,518,96],[:cain,623,484,163]],
-      'moss_factory_exterior'=>[[:julia,364,492,157],[:flo,528,481,161],[:kid,662,491,125],[:you,898,522,166],['partner',1022,519,99]],
-      'moss_factory_interior'=>[[:you,361,512,169],['partner',484,522,98],[:aster,819,501,169],[:eclipse,984,493,161],[:sirius,1095,445,141]],
-      'electric_gym_shelter'=>[[:elder,168,403,123],[:clerk,300,402,120],[:luo,1162,408,118],[:guard,1272,403,125],
-                               [:you,440,526,163],['partner',544,527,96],[:julia,829,478,169],[:kid,1040,497,126],[:flo,1110,479,152]]
-    }.freeze
     PLATFORM_PLATES=%w[north_depot moss_factory_exterior moss_factory_interior electric_gym_shelter].freeze
-    PRESSURE_POSES={'pull_up'=>[:julia,:greet], 'wrist'=>[:kid,:greet], 'hand'=>[:he,:greet], 'wink'=>[:kid,:greet],
-      'throw_ball'=>[:julia,:toss], 'hot_water'=>[:kid,:mend], 'number_zero'=>[:kid,:command], 'erase'=>[:ame,:mend],
-      'loose_pages'=>[:aster,:mend], 'punch'=>[:he,:mend], 'ticket_hand'=>[:he,:greet], 'yellow_coat'=>[:julia,:greet],
-      'pipe'=>[:kid,:command], 'glass'=>[:kid,:command], 'heel'=>[:he,:walk], 'hands_up'=>[:julia,:greet],
-      'roster'=>[:ame,:command], 'hush'=>[:cain,:mend], 'dry_coat'=>[:julia,:greet]}.freeze
-    def cut_figure(role,x,y,height,heading,clip,phase,light,z,bank=0)
-      human=role.is_a?(Symbol)
-      id=human ? art_person(role) : role
-      return if human && !@collection['people'].key?(id)
-      key=human ? "trainer-#{id}" : id
-      figure=@mesh_figures[[:cut,role]] ||= MeshFigure.new(MeshMotion.new(human))
-      figure.last=@art_frame
-      pose=figure.motion.update(@clock,heading,clip,phase,HOVER.include?(id))
-      bmp,unit,l,t,bw,bh=mesh_surface(figure,key,id,human,height,figure.motion.yaw,figure.motion.bank+bank,pose,SUN[:hall])
-      cx=x+(l+bw/2.0)*unit;cy=y+(t+bh/2.0)*unit
-      mark(:disc,x,y+1,bw*unit*0.65,height*0.085,0x182333,z-3,115)
-      rect=[0,0,bw,bh]
-      [[-1,0],[1,0],[0,-1],[0,1]].each { |dx,dy| put(bmp,cx+dx,cy+dy,bw*unit,bh*unit,z-1,rect,0x1a1c2c) }
-      sprite=put(bmp,cx,cy,bw*unit,bh*unit,z,rect)
-      sprite.tone.set(*light,0)
-      sprite
-    end
     def cut_bubble(x,y,text,color=SEAL)
       panel(x-20,y-17,40,33,PAPER,NIGHT_INK,850,255,8)
       label(x,y,text,22,color,:center,852,true)
@@ -78,13 +46,95 @@ module Azure
     def voltorb_sprite(x,y,height,z)
       b=file('Graphics/Battlers/voltorb')
       # Reborn's local battler sheet is divided into four regular columns.
+      contact_shadow(x,y,height,height,956)
       put(b,x,y-height/2,height,height,z,[62,80,66,64])
     end
+    TRAVELERS={zhou:2,kid:3,he:4,ame:5,julia:6,cain:7}.freeze
+    STAGE_CROPS={aster:[0,0,608,604],eclipse:[0,0,614,622],
+                 sirius:[0,0,614,614],flo:[0,0,610,634]}.freeze
+    # Blocking by beat, including silent gestures and both sides of a cut.
+    # The role on the left is closest to the camera for solo inserts.
+    STAGE_ROLES={
+      night_message:[:you],train:[:you,:ame],brake:[:kid,:he],
+      crash:[:julia,:ame],wreck:[:you,:kid],hall:[:you,:ame],cain:[:ame,:cain],
+      cain_after:[:you,:cain],depot:[:cain],fern:[:kid,:julia],
+      breaker:[:you],factory:[:aster,:eclipse],ledger:[:aster,:you],
+      gym:[:you,:julia],volt:[:kid,:julia]
+    }.freeze
+    STAGE_CUTS={
+      msg_food:[:you,:zhou],msg_photo:[:you,:zhou],ame_walk:[:you,:ame],crumbs:[:you,:ame],badges:[:you,:ame],
+      lean_seat:[:kid,:he],ticket_protest:[:kid,:he],punch:[:kid,:he],of_course:[:kid,:he],
+      ticket_hand:[:kid,:he],wink:[:kid,:he],watch_this:[:kid,:he],glass:[:kid,:he],heel:[:kid,:he],
+      wet_ears:[:you],pull_up:[:you,:julia],liar:[:kid,:ame],pipe:[:kid],free:[],
+      yellow_coat:[:kid,:julia],shelter_pets:[:ame],hot_water:[:kid],
+      old_line:[:kid,:flo],dry_coat:[:kid,:julia]
+    }.freeze
+    def traveler_rect(who)
+      i=[:you,:lin].include?(who) ? (AVATARS[@g.avatar].start_with?('girl') ? 1 : 0) : TRAVELERS[who]
+      [i%4*400,i/4*400,400,400] if i
+    end
+
+    def stage_backdrop(set,zoom,shake)
+      if (cell=PLATFORM_PLATES.index(set))
+        b=file(CITY_ART+'service-platforms')
+        w=b.width/2;h=b.height/2
+        rect=[cell%2*w+2,cell/2*h+2,w-4,h-4]
+      elsif set=='train_interior_night'
+        b=file(CITY_ART+'arrival')
+        rect=[0,0,b.width,b.height/2-2]
+      elsif set=='peridot_station_wreck'
+        b=file(CITY_ART+'wreck-night')
+        rect=[0,0,b.width,b.height]
+      else
+        b=paper(12)
+        rect=[0,0,b.width,b.height]
+      end
+      # Cover the full screen at the source's aspect ratio, even behind the
+      # dialogue panel. Rain is anchored to the moving window, not the HUD.
+      fit=[W.to_f/rect[2],H.to_f/rect[3]].max*zoom
+      w=rect[2]*fit;h=rect[3]*fit
+      x=W/2+shake;y=H/2+shake*0.28
+      put(b,x,y,w,h,1,rect)
+      if set=='train_interior_night'
+        58.times do |i|
+          phase=(@clock*(0.47+0.031*(i%17))+i*0.387)%1
+          fx=0.149+0.329*((i*0.61803)%1)-phase*0.037
+          fy=0.26*fx+0.109+phase*(0.482-fx*0.36)
+          u=x+(fx-0.5)*w;v=y+(fy-0.5)*h
+          alpha=(90+14*(i%6))*Math.sin(phase*Math::PI)
+          mark(:streak,u,v,18+i%5*4,5,0xc0e6ff,2,alpha,-103,true)
+          mark(:disc,u-1,v+5,2,4,0xdeedff,2,alpha)
+        end
+      end
+      box(0,0,W,H,0x101a34,3,set=='electric_gym_shelter' && @scene.script_id==:gym ? 78 : 22)
+      put(file('Expedition/art/media/vignette'),W/2,H/2,W,H,4,nil,0x081025,131)
+    end
+
+    def stage_portrait(role,x,base,light,active,age,alpha=255)
+      rect=traveler_rect(role)
+      if rect
+        b=file(CITY_ART+'travelers')
+      else
+        b=art_file("people/#{role}-stage")
+        rect=STAGE_CROPS.fetch(role)
+      end
+      size={kid:379,zhou:409}.fetch(role,446)
+      # Pivot at the lower crop so breathing and speaking never open a gap.
+      pulse=active ? Math.sin([age*5.1,Math::PI].min)**2 : 0
+      h=size+3*Math.sin(@clock*2.3+x*0.02)+7*pulse
+      w=h*rect[2]/rect[3]
+      z=active ? 87 : 71
+      mark(:glow,x,base-h*0.48,w*1.52,h*1.4,0xffe4a5,z-1,alpha*0.23,0,true) if active
+      image=put(b,x,base-h/2+5,w,h,z,rect,nil,alpha)
+      exposure=active ? 6 : -38
+      image.tone.set(*light.map { |v| v+exposure },active ? 0 : 29)
+    end
+
     def night_stage(cut,shot)
-      set=cut.fetch('map'); cue=shot.fetch('cue')
+      set=cut.fetch('map');cue=shot.fetch('cue')
       age=@clock-@scene.changed_at
-      progress=Motion.ease(age/([shot.fetch('seconds',1.0),0.1].max))
-      if %w[derail black shout jump silence zero].include?(cue)
+      progress=Motion.ease(age/[shot.fetch('seconds',1.0),0.1].max)
+      if %w[black shout jump silence zero].include?(cue)
         box(0,0,W,H,0x090b13,1)
         return
       end
@@ -95,97 +145,49 @@ module Azure
         label(W/2,507,'第二幕　根下的十三人',22,0xc9ba98,:center,8)
         return
       end
-      bg={'train_interior_night'=>'arrival','peridot_station_wreck'=>'wreck-night'}[set]
-      if (cell=PLATFORM_PLATES.index(set))
-        b=file(CITY_ART+'service-platforms')
-        w,h=b.width/2,b.height/2
-        rect=[cell%2*w+1,cell/2*h+1,w-2,h-2]
-        tall=W*h.to_f/w
-      elsif bg
-        b=file(CITY_ART+bg)
-        rect=[0,0,b.width,bg=='arrival' ? b.height/2 : b.height]
-        tall=800
-      else
-        b=paper(12)
-        # Frame the adoption floor at foot level, below the hall's counter.
-        rect=[b.width*0.23,b.height*0.32,b.width*0.54,b.height*0.58].map(&:round)
-        tall=865
-      end
-      zoom=cue=='window_push' ? 1.20-0.20*progress : 1
-      shift=cue=='falling_ticket' ? 2*Math.sin(age*36)*(1-progress) : 0
-      put(b,W/2+shift,310,W*zoom,tall*zoom,1,rect)
-      box(0,0,W,550,0x1e2645,3,set=='electric_gym_shelter' && @scene.script_id==:gym ? 81 : 26)
+      impact={'falling_ticket'=>4,'tail_phone'=>5,'hull'=>7,'derail'=>22,'door_kick'=>11,
+              'throw_ball'=>6,'rear_exit'=>7,'lights_on'=>6}.fetch(cue,0)
+      shake=impact*Math.sin(age*67)*(1-Motion.ease(age*1.8))
+      zoom=cue=='window_push' ? 1.01+0.09*progress : 1.01+shake.abs/300.0
+      stage_backdrop(set,zoom,shake)
       light=SET_LIGHT.fetch(City::CUT_MAPS.fetch(set)['filter'])
       if set=='electric_gym_shelter'
         lit=@scene.script_id==:volt ? (cue=='lights_on' ? (1+age*6).to_i.clamp(1,5) : 5) : 0
         shelter_stage_lights(lit)
         light=[light[0]+lit*2,light[1]+lit,light[2]]
       end
-      shots=cut.fetch('shots').map { |v| v['cue'] }
-      i=shots.index(cue)
-      SET_CAST.fetch(set).sort_by { |v| v[2] }.each do |role,x,y,h|
-        if set=='train_interior_night'
-          next if role==:ame && @scene.script_id==:night_message && i<shots.index('ame_walk')
-          next if [:kid,:he].include?(role) && (@scene.script_id==:night_message || (@scene.script_id==:train && i<shots.index('lean_seat')))
-        end
-        next if role==:cain && set=='league_hall' && @scene.script_id==:hall
-        next if role==:sirius && @scene.script_id!=:factory
-        role=@g.pet.id if role=='partner'
-        clip=:idle; phase=(@clock*0.72+x*0.038)%1
-        yaw=x<710 ? 0.98 : -0.98
-        bank=0.0; bump=Math.sin(progress*Math::PI)
-        if set=='train_interior_night' && [:you,:kid].include?(role)
-          clip=:sit
-        elsif role==:you && cue=='wet_ears'
-          clip=:kneel
-        end
-        if PRESSURE_POSES[cue] && role==PRESSURE_POSES[cue][0]
-          clip=PRESSURE_POSES[cue][1];phase=progress
-        elsif shot['who']==role.to_s && age<0.82
-          clip=:greet;phase=[age/0.82,1].min
-        end
-        if (role==:ame && cue=='ame_walk') || (role==:cain && cue=='door_kick')
-          x+=200*(1-progress);clip=:walk;phase=(age*1.9)%1
-        elsif role==:sirius && cue=='rear_exit'
-          x+=390*progress; y-=96*progress;clip=:run;phase=(age*2.3)%1
-        elsif role=='pikachu'
-          case cue
-          when 'tail_phone'
-            yaw=2.7;bank=0.22*bump;x+=20*bump;clip=:strike;phase=progress
-          when 'wake','cheeks','wet_ears','echo_glass'
-            clip=cue=='cheeks' ? :beam : :greet;phase=progress
-            x-=cue=='wet_ears' ? 72*bump : 0
-            y-=cue=='wet_ears' ? 77*bump : 0
-          when 'track_ear'
-            y+=16*[age*3,1].min;bank=-0.49*[age*3,1].min
-            yaw=age<3 ? -0.6 : 1.46;clip=:hurt;phase=0.43
-          end
-        end
-        z=100+y.to_i
-        cut_figure(role,x,y,h,yaw,clip,phase,light,z,bank)
-        if role=='pikachu' && %w[wake wet_ears cheeks track_ear].include?(cue)
-          cut_bubble(x+29,y-h-23,{'wake'=>'💢','wet_ears'=>'♥','cheeks'=>'!','track_ear'=>'!'}[cue]) if cue!='track_ear' || age>=3
-          5.times { |n| mark(:spark,x+12+Math.sin(15*age+n)*22,y-50+Math.cos(n*2+age*11)*17,8,16,GOLD,z+7) } if cue=='cheeks'
-        end
-        voltorb_sprite(x+13,y-40,54,z+7) if role==:kid && set=='moss_factory_exterior'
-        cut_figure('nidorino',x+18,y-h*0.62,51,-1,:idle,phase,light,z+6) if role==:cain && cue=='door_kick'
+      caption=shot['kind'] && !@scene.choice_open
+      base=caption ? 637 : 551
+      speaker=shot['who']&.to_sym
+      roles=STAGE_CUTS.fetch(cue.to_sym) { STAGE_ROLES.fetch(@scene.script_id) }
+      if cue=='rear_exit' && progress<0.86
+        stage_portrait(:sirius,W/2+220*progress,base,light,false,age,255*(1-progress/0.86))
       end
+      unless @scene.choice_open && cut['choice_ui']=='adoption'
+        roles.each_with_index do |role,i|
+          right=i==1
+          x=right ? 1126 : 309
+          if @scene.choice_open
+            next unless role==(roles.include?(speaker) ? speaker : roles.first)
+            x=300
+          end
+          x+=150*(1-progress) if (role==:ame && cue=='ame_walk') || (role==:cain && cue=='door_kick')
+          active=role==speaker || !roles.include?(speaker)
+          stage_portrait(role,x+shake*0.6,base,light,active,age)
+        end
+      end
+      box(0,base,W,H-base,0x101c2c,105,255) if caption
       cut_inserts(set,cue,age,progress)
+      box(0,0,W,H,0xfff4bf,900,142*Math.sin(progress*Math::PI)**6) if cue=='cheeks'
       box(0,0,W,H,0x091a28,900,(1-progress)*235) if cue=='wet_ears'
+      box(0,0,W,H,0x090b13,900,255*Motion.ease(age*2.5)) if cue=='derail'
       box(0,0,W,54,0x172333,950,228)
       label(56,28,'第一幕　零号夜车',20,PAPER,:left,952,true)
       label(W-56,28,City::CUT_MAPS.fetch(set)['name'],20,0xf2ce90,:right,952)
     end
     def cut_inserts(set,cue,age,t)
-      if set=='train_interior_night' && %w[phone voice msg_food msg_photo wake tail_phone].include?(cue)
-        on=cue!='tail_phone' || t<0.47
-        panel(608,467,38,21,0x211f27,0x404854,794,255,4)
-        box(614,471,24,11,on ? 0xabe3ef : 0x344052,796)
-        crumbs=cue=='tail_phone' && t>0.48 ? [596-20*t,484-25*t] : [647,481]
-        3.times { |i| box(crumbs[0]+4*i,crumbs[1]-i%2*3,5,7,0xc69d61,797) }
-      end
       if %w[phone voice msg_food msg_photo wake tail_phone].include?(cue) && (cue!='tail_phone' || t<0.47)
-        x=960;y=93
+        x=538;y=166
         panel(x,y,364,203,0x1b3242,0x8ba7a5,810,255,14)
         label(x+26,y+30,'林舟（弟弟）',22,PAPER,:left,814,true)
         39.times do |i|
@@ -195,7 +197,7 @@ module Azure
         label(x+25,y+156,cue=='msg_photo' ? '拍张徽章照！' : '泉州　　家庭语音',18,0xc8e8dc,:left,817)
       elsif %w[falling_ticket ticket_back crease punch ticket_hand the_river].include?(cue)
         small=cue=='falling_ticket'
-        x=small ? 771+Math.sin(t*7)*24 : 912;y=small ? 94+286*t : 103
+        x=small ? 710+Math.sin(t*7)*24 : 542;y=small ? 94+286*t : 103
         panel(x,y,small ? 108 : 356,small ? 49 : 171,0xecd8a3,0x635449,810,255,5)
         unless small
           label(x+24,y+29,'跨海铁路　家属乘车凭证',19,NIGHT_INK,:left,815,true)
@@ -204,7 +206,7 @@ module Azure
           9.times { |i| box(x+237,y+5+i*16,2,8,0x9d8964,816) }
         end
       elsif set=='north_depot'
-        x=805;y=181
+        x=764;y=181
         panel(x,y,482,200,0x374743,0xb4b8a3,810,250,7)
         2.times do |i|
           u=x+28+i*228
@@ -219,14 +221,14 @@ module Azure
         mark(:arrow,x+418,y+145,27,13,0xedce91,820,255,turned ? 42 : 140)
         button(:knob,x+377,y+105,84,78) if cue=='knob'
       elsif %w[roster not_listed erase warrant loose_pages addresses number_zero].include?(cue)
-        x=905;y=94
+        x=550;y=133
         panel(x,y,341,172,0xe5dac2,0x776b65,810,255,4)
         label(x+22,y+30,cue=='addresses' || cue=='loose_pages' ? '临时站台票 · 十二张' : cue=='number_zero' ? '阿满的拓片' : '乘客签收记录',20,NIGHT_INK,:left,815,true)
         3.times { |i| box(x+22,y+54+29*i,292,1,0xa89b89,814) }
         label(x+38,y+92,cue=='number_zero' ? '０' : '沈禾　　　阿满',cue=='number_zero' ? 52 : 23,0x585361,:left,818,true) unless cue=='not_listed' || (cue=='erase' && t>0.78)
       elsif cue=='badge'
-        mark(:gem,1050,203,89,113,0x633e38,810)
-        mark(:gem,1050,200,74,96,GOLD,811);mark(:electric,1050,200,48,58,0x704343,812)
+        mark(:gem,716,230,89,113,0x633e38,810)
+        mark(:gem,716,227,74,96,GOLD,811);mark(:electric,716,227,48,58,0x704343,812)
       end
     end
   end

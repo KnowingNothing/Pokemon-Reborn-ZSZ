@@ -33,7 +33,10 @@ module RebornTask::ReturnDriver
     elsif mode==:evolution
       @press=:RETURN
     elsif mode==:ceremony
-      photo('evolution') if clock-ceremony[2]>3.1
+      t=clock-ceremony[2]
+      photo('ascent') if t>1.5
+      photo('flash') if (t-2.8).abs<0.05
+      photo('evolution') if t>3.1
     elsif mode==:dialogue
       if choice_open
         @click=[:vote,1] if clock-changed_at>0.24
@@ -44,7 +47,7 @@ module RebornTask::ReturnDriver
       if game.endings.key?('return_train')
         raise 'Missing key items' unless %w[receipt sketch].all? { |id| game.count_item(id)==1 }
         raise 'Sibling handoff did not run' unless @switches==2 && @during_fight
-        raise 'Evolution lost' unless game.bag.key?('quilava') && @shots.include?('evolution')
+        raise 'Evolution lost' unless game.bag.key?('quilava') && (%w[ascent flash evolution]-@shots).empty?
         raise 'Missing chapter' unless @trips==%w[return_rift return_train]
         persist
         restored=Azure::City::Run.new(game.world,@power,@store.read)
@@ -56,6 +59,13 @@ module RebornTask::ReturnDriver
       game.move_party(*game.location(:iron_gate));@press=:F
     elsif mode==:play && reel?
       g=game;@trips<<g.script.key unless @trips.include?(g.script.key)
+      if [19,28,18].include?(g.zone) && !g.battle_key && !g.lit
+        @arrivals||={}
+        stay=clock-(@arrivals[[g.zone,g.n,g.plane]] ||= clock)
+        return if stay<0.7
+        photo("town-#{g.zone}") if g.zone!=18
+        photo("temple-#{g.n}") if g.zone==18
+      end
       if g.battle_key
         if g.dual_plane? && !@during_fight
           @during_fight=true;@press=:C

@@ -86,7 +86,7 @@ module Azure
         x-=drift;y+=4.75*drift
       end
       mark(:disc,sx(x),sy(y),68,30,0x967049,510)
-      walker("pkmn_popplio",2,0,sx(x),sy(y)-3+2*Math.sin(@clock*3),map_metre,depth(y)+5)
+      walker("pkmn_popplio",2,0,sx(x),sy(y),map_metre,depth(y)+5)
       if (a=@g.field_cast[:quay_grimer])
         walker("pkmn_grimer",1,0,sx(a.x-drift),sy(a.y+4.75*drift),map_metre,depth(a.y+4.75*drift))
       end
@@ -110,6 +110,30 @@ module Azure
     def paper(z)
       @areas[z]=@areas.delete(z) || Bitmap.new("Expedition/city/atlas/#{z}.png")
     end
+    # Each area has its own 32 px tileset. Batch the grid into one cached
+    # texture on first entry, avoiding both per-frame tile uploads and seams
+    # while zooming. Houses, trees and fence rails are always drawn separately.
+    def tile_floor(z,w,h)
+      key=[:floor,z]
+      old=@areas.delete(key)
+      return @areas[key]=old if old
+      cells=@facades.fetch(z.to_s).fetch('cells')
+      sheet=Bitmap.new("Expedition/streets/tiles/#{z}.png")
+      stride=sheet.width*4
+      columns=sheet.width/32
+      rgba=sheet.raw_data
+      sheet.dispose
+      pixels=String.new(capacity:w*h*32*32*4,encoding:Encoding::BINARY)
+      cells.each do |row|
+        offsets=row.map { |id| (id/columns)*stride*32+(id%columns)*128 }
+        32.times do |line|
+          offsets.each { |offset| pixels<<rgba.byteslice(offset+stride*line,128) }
+        end
+      end
+      floor=Bitmap.new(w*32,h*32)
+      floor.raw_data=pixels
+      @areas[key]=floor
+    end
     def draw_district
       z=@g.zone
       w,h=City.size(z)
@@ -123,9 +147,19 @@ module Azure
       hi=y+h-(H*(1-@anchor)-margin)/@cell
       @vy=@vy.clamp(lo,[hi,lo].max)
       box(0,0,W,H,0x111a2a,0)
-      plate=put(paper(z),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
-      street_houses
       @facades ||= JSON.parse(File.binread('Expedition/streets/front/index.json'))
+      ground=City::TILE_ZONES.include?(z) ? tile_floor(z,w,h) : paper(z)
+      plate=put(ground,sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,1)
+      if z==0 || z==11
+        put(file(CITY_ART+"fixture-#{z}"),sx(x+w*0.5),sy(y+h*0.5),w*@cell,h*@cell,2)
+      end
+      if @sun==SUN[:shrine]
+        box(0,0,W,H,0x102652,10,38)
+        [@g.hero,@g.pet].each do |a|
+          mark(:glow,sx(a.x),sy(a.y),@cell*3.8,@cell*1.35,0x98ddff,704,96+16*Math.cos(@clock*2),0,true)
+        end
+      end
+      street_houses
       atlas=@facades[z.to_s]
       return unless atlas
       kx,ky=atlas.fetch('scale')
@@ -143,6 +177,7 @@ module Azure
         patch.ox=patch.oy=0
         patch.x=(plate.x+(left-plate.ox)*plate.zoom_x).round
         patch.y=(plate.y+(top-plate.oy)*plate.zoom_y).round
+        patch.tone.set(-19,-14,-2,0) if @sun==SUN[:shrine]
         @cover<<patch
       end
     end
@@ -219,7 +254,7 @@ module Azure
         end
       else
         x,y=altar_mark
-        z=depth(y)
+        z=depth(City::POINT[:verdict][1])
         h=field_height('arceus',at:[x,y],placement: :altar)
         mark(:ring,sx(x),sy(y)-h*0.25,h*0.93,h*0.80,GOLD,z-4,170,-@clock*8,true)
         mark(:glow,sx(x),sy(y)-h*0.42,h*1.40,h*1.36,GOLD,z-3,136,0,true)

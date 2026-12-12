@@ -94,22 +94,63 @@ module Azure
       end
       label(129,740,'← →　分类　　 ↑ ↓　选择　　 B / Esc　收起',18,0x685e59,:left,MENU+8)
     end
+    def evolution_light(t)
+      energy=Motion.ease(t/2.70)
+      power=(0.36+0.64*energy)*(1-0.75*Motion.ease((t-2.85)/1.65))
+      mark(:glow,W/2,H/2,1460,1240,0x315bab,MENU+1,185,0,true)
+      rays=file('Expedition/art/media/ray')
+      22.times do |i|
+        direction=i*Math::PI/11+Math.sin(i*19)*0.042
+        direction+=i.even? ? 0.21*t : -0.115*t
+        length=575+192*Math.sin(37*i+0.65*t)+energy*210
+        x=W/2+Math.cos(direction)*length/2
+        y=H/2+Math.sin(direction)*length/2
+        put(rays,x,y,length,54+i*43%108,MENU+2,nil,0xffffff,
+            power*(102+44*Math.cos(t*3+i)),-direction*180/Math::PI,true)
+      end
+      size=360+energy*440
+      mark(:glow,W/2,H/2,size,size,0xbdeeff,MENU+3,214*power,0,true)
+      mark(:glow,W/2,552,440,78,0x9ed8ff,MENU+3,154,0,true)
+      # Near and far halves of each rising helix pass in front of and
+      # behind the subject. Their angular speed builds to the reveal.
+      46.times do |i|
+        q=(i*0.618+t*(0.26+i%5*0.033))%1
+        a=i*2.4+t*2.6+energy*3.4
+        r=(140+85*Math.sin(q*Math::PI)+28*Math.cos(i*13))*(1-0.28*energy)
+        x=W/2+r*Math.cos(a)
+        y=625-q*520+42*Math.sin(a)
+        z=Math.sin(a)>0 ? MENU+7 : MENU+3
+        size=(10+i%7*2)*(0.8+0.3*Math.sin(i+t*7))
+        alpha=255*Math.sin(q*Math::PI)
+        mark(:glow,x,y,size*2,size*2,0x7fd2ff,z,alpha*0.52,0,true)
+        mark(:spark,x,y,size,1.4*size,i%3==0 ? GOLD : WHITE,z+1,alpha,t*29+i*67,true)
+      end
+    end
+
     def evolution_film
       from,to,start=@scene.ceremony;t=@clock-start
-      box(0,0,W,H,0x142342,MENU)
-      52.times do |i|
-        u=(i*311+73)%W;v=(i*193+83)%H
-        mark(:spark,u,v,3+i%5,4+i%9,0xc4dafa,MENU+1,120+90*Math.sin(t*2+i))
-      end
-      key=t<2.7 && (t*3+t*t*2).to_i.even? ? from : to
-      spr=cut_figure(key,W/2,543,224+14*Math.sin(t*3),0.14,:idle,(t*0.7)%1,[2,4,12],MENU+4)
-      spr.color.set(255,255,255,225*(Math.sin(t*(4+t*3))**2)) if spr && t<2.8
-      if t>2.55 && t<3.15
-        box(0,0,W,H,PAPER,MENU+8,225*[1-(t-2.7).abs/0.45,0].max)
-      end
+      box(0,0,W,H,0x101b42,MENU)
+      evolution_light(t)
+      id=t<2.7 && (t*3+t*t*2).to_i.even? ? from : to
+      figure=@mesh_figures[[:ceremony,id]] ||= MeshFigure.new(MeshMotion.new)
+      figure.last=@art_frame
+      pose=figure.motion.update(@clock,0.14,:idle,(t*0.7)%1,HOVER.include?(id))
+      height=246+14*Math.sin(t*3)
+      bmp,unit,l,top,w,h=mesh_surface(figure,id,id,false,height,0.14,0,pose,SUN[:hall])
+      x=W/2+(l+w/2.0)*unit
+      y=547+(top+h/2.0)*unit
+      contact_shadow(W/2,547,height,w*unit,MENU+4)
+      sprite=put(bmp,x,y,w*unit,h*unit,MENU+6,[0,0,w,h])
+      sprite.tone.set(2,4,12,0)
+      sprite.color.set(255,255,255,225*(Math.sin(t*(4+t*3))**2)) if t<2.70
       if t>=2.85
-        label(W/2,655,"恭喜！你的#{SPECIES[from][0]}进化成了#{SPECIES[to][0]}！",34,PAPER,:center,MENU+12,true)
-        label(W/2,716,"学会了#{@g.move_for(to,0)[1]}！",23,GOLD,:center,MENU+12) if @g.move_for(to,0)!=@g.move_for(from,0)
+        label(W/2,655,"恭喜！你的#{SPECIES[from][0]}进化成了#{SPECIES[to][0]}！",34,PAPER,:center,MENU+12,true,true)
+        label(W/2,716,"学会了#{@g.move_for(to,0)[1]}！",23,GOLD,:center,MENU+12,false,true) if @g.move_for(to,0)!=@g.move_for(from,0)
+      end
+      # One 300 ms peak, timed to the new partner's cry at 2.8 s.
+      if t>=2.7 && t<3.0
+        flash=t<2.8 ? (t-2.7)/0.10 : (3.0-t)/0.20
+        box(0,0,W,H,0xffffff,MENU+15,255*Motion.ease(flash))
       end
     end
   end
